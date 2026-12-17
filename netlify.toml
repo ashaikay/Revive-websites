@@ -1,0 +1,8 @@
+# Keep production settings independent of the commercial review build.
+[context.deploy-preview]
+  command = "node commercial/preview.mjs"
+  publish = "rev-preview"
+
+[context.branch-deploy]
+  command = "node commercial/preview.mjs"
+  publish = "rev-preview"
