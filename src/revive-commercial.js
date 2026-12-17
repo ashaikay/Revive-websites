@@ -84,6 +84,23 @@ document.addEventListener("DOMContentLoaded", () => {
     field.dispatchEvent(new Event("change",{bubbles:true}));
   }
 
+  const leadInterest = document.getElementById("rv-leads");
+  const interestNote = "REV lead generation: interest only, excluded from pricing.";
+  document.getElementById("rv-leads-only").addEventListener("click", () => {
+    if (!form) return;
+    const details = form.querySelector('[name="project_details"]');
+    const notes = details.value.replace(/\[REVIVE PACKAGE\][\s\S]*?\[END PACKAGE\]\s*/g,"").trim();
+    details.value = ["[REVIVE PACKAGE]",interestNote,"[END PACKAGE]",notes].join("\n");
+    setField("project_type","multiple_services");
+    setField("selected_package","unsure");
+    setField("page_count","not_applicable");
+    setField("budget","discuss");
+    setField("payment_option","discuss");
+    setField("maintenance_plan","none");
+    form.querySelectorAll('[name="design_addons"]').forEach(e => { e.checked=false; });
+    document.getElementById("quote").scrollIntoView({behavior:"smooth"});
+  });
+
   document.getElementById("rv-request").addEventListener("click", () => {
     if (!form) return;
 
@@ -132,6 +149,7 @@ document.addEventListener("DOMContentLoaded", () => {
         "[REVIVE PACKAGE]",
         "Selection v1: " + JSON.stringify({tier:type,addons:chosenNames}),
         "Solution: " + type,
+        ...(leadInterest.checked ? [interestNote] : []),
         "Extras: " + (chosenNames.join(", ") || "None"),
         ...(campaign ? ["Social campaign: " + campaign.parentElement.innerText.trim().replace(/\s+/g," ")] : []),
         "Estimated project: " + money(total),

@@ -41,3 +41,6 @@ Server handlers are unmounted. Before integration confirm the commercial hosting
 
 ## Social media pricing • 17 December 2026
 Proposed one-off prices on the commercial branch. One edited advert £49 for self-posting, 30 daily image posts £149 or 30 daily Reels including a launch advert £299. Daily campaigns cover one Instagram or Facebook account, using client assets with approval and access before posting. No filming or ad spend. Confirm delivery time and margins before launch. Available via Design & Social or alongside a website. One campaign per estimate. No social publishing automation enabled. Fifteen automated tests passed. Browser layout verification pending.
+
+## Lead generation • 17 December 2026
+Added coming-soon interest to the commercial builder. Record requests in quote notes, standalone or with a package. No price, deposit adjustment, automatic outreach or delivery promise. Future fulfilment belongs to REV. Scheduling and Annual Leave still come first. Verify live quote storage and Telegram alert separately before promoting.
