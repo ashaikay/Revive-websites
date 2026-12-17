@@ -1,0 +1,81 @@
+# Revive Websites commercial launch
+17 December 2026 · Step 47 · Pre-integration
+
+## Decisions
+Preserve the Premium Design Standard and existing work. Keep REV Scheduling and Annual Leave in the separate software project. No additional spending or external marketing email without approval.
+
+| Package | Scope | From | Exact half |
+|---|---|---:|---:|
+| Starter | 2 pages | £349 | £174.50 |
+| Business | Up to 6 pages | £699 | £349.50 |
+| Growth | Up to 12 pages | £1,299 | £649.50 |
+| Enterprise | Bespoke | £2,499 | £1,249.50 |
+
+Prior handover rates for reconciliation with the builder include logo £49, flyer £29, cards £19, favicon £9, brand pack £89, booking £149 and automation from £499. Confirm inclusions before activation. Draft holds Enterprise, automation and overlapping brand items for review. Old Starter button shows £175. Draft uses exact halves. Preserve full payment option.
+
+## Progress
+Prior handover reports premium styling and an estimate builder in Revive-Websites-commercial on feature/revive-commercial-upgrade-20261217. Branch absent from connected GitHub. Earlier pricing extract contains a single-page FAQ and fixed Stripe links. Verify against local copy before edits.
+Step 47 produced an isolated Node sandbox module and seven passing local tests. Run node --test checkout.test.mjs. No website changes or Stripe calls.
+
+## Integration queue
+1. Obtain commercial worktree. Compare src/revive-commercial.js and pricing copy, reconcile every option, remove stale fixed links and verify mobile layout.
+2. Connect quote form to private commercial storage. Authorise customer access, rate limit and create immutable server-priced orders with unique UUIDs, selection, total, due, approved status and expires in epoch milliseconds. Use integer pence. Invalidate old sessions on replacement. Never accept client totals.
+3. Inject official Stripe SDK constructor and test key on server. Implement orders.get, bindOnce (atomic single-session binding with identical retries allowed), recordOnce (transaction checking order, status, session, amount and unique event and intent, applying deposit or paid status and queueing confirmation once). Reconcile abandoned, expired, disputed and refunded orders. Handle remaining balances separately.
+4. Verify return URLs and endpoint routes. Pass untouched webhook body and Stripe signature with endpoint secret. Retry transient failures. Test real sandbox signatures, retries, cancellations, double clicks, ownership and price tampering. Return page must read verified payment state.
+5. Connect booking availability, prevent conflicting slots, test customer and staff notifications in isolation. Review privacy, permissions, secret handling and deployment rollback before production.
+6. Verify interactive AI, automation and industry demos. Update promotional video using approved site footage. Check end-to-end staging and production configuration before enabling live payments.
+
+## Leads and campaigns
+Previous shortlist not recovered. No outreach sent. Import verified contacts, deduplicate and check suppression before campaign review. Keep personal contact details in restricted storage.
+
+| Lead ID | Business | Source | Sector | Stage | Last contact | Next action | Approval |
+|---|---|---|---|---|---|---|---|
+
+## Step 48 update • supersedes Step 47 status
+Commercial source verified at c56c5e0. Builder selection now travels in the existing quote details. The quote form fails closed when the database client is absent. Server preview checks the selected package and design choices, recalculates pence and separates care (£39/79/149 per month). Test-only checkout requires staff-approved orders. Branding overlap is rejected. AI, automation and nonstandard packages require review. No live activation.
+Run node --test commercial/checkout.test.mjs from the repository root. Nine tests passed locally with a mock Stripe client. Next implement private order storage and approval, hosted endpoints, webhook reconciliation and notifications. Confirm the commercial database and hosting destination separately from REV before migration. No outreach or production changes.
+
+## Step 48C • commercial sandbox
+Local checkout and storage tests pass using Node 24, in-memory SQLite and simulated Stripe events. Run node --test commercial/*.test.mjs. Test order approval lasts one hour for initiating checkout. This does not expire a Stripe session already issued. One order per quote. Payment confirmation sets notification to pending only. No mail worker or live payments.
+Server handlers are unmounted. Before integration confirm the commercial hosting target, private database schema and quotes primary key type. Use a private server connection with a fixed search path, restrict schema access and test PostgreSQL permissions and concurrency before deployment. Do not run orders.sql in the public schema. Supply authenticated staff review and customer ownership callbacks with CSRF protection and rate limits. Verify real Stripe test signatures and retry handling. Prepare session expiry, replacements, refunds and notification delivery before launch. REV remains separate.
+
+## Social media pricing • 17 December 2026
+Proposed one-off prices on the commercial branch. One edited advert £49 for self-posting, 30 daily image posts £149 or 30 daily Reels including a launch advert £299. Daily campaigns cover one Instagram or Facebook account, using client assets with approval and access before posting. No filming or ad spend. Confirm delivery time and margins before launch. Available via Design & Social or alongside a website. One campaign per estimate. No social publishing automation enabled. Fifteen automated tests passed. Browser layout verification pending.
+
+## Lead generation • 17 December 2026
+Added coming-soon interest to the commercial builder. Record requests in quote notes, standalone or with a package. No price, deposit adjustment, automatic outreach or delivery promise. Future fulfilment belongs to REV. Scheduling and Annual Leave still come first. Verify live quote storage and Telegram alert separately before promoting.
+
+## Step 49 • commercial branch only
+Header, footer and booking page now use REV WEB artwork. The existing Calendly
+endpoint is unchanged. Verify its duration, availability, timezone, conflict
+rules and both emails in the provider dashboard. The browser only confirms
+a booking on an event from the embedded Calendly frame. The main quote form
+still writes to the configured quotes table. Test with synthetic details on
+an isolated Supabase project before any public deployment.
+
+### Isolated test setup
+Run Node 24 and npm install inside commercial on a private server. Keep the
+database, secrets, operational files and source outside the public web root.
+Use a separate test database. Create the private schema rev_commercial_test,
+revoke PUBLIC privileges, set search_path to rev_commercial_test,pg_catalog
+and run orders.sql there. Provide a read-only view commercial_quote_source
+in the same schema over the test quotes, exposing id as text, project_details,
+payment_option, selected_package, maintenance_plan and design_addons as text[].
+Grant the runtime role only schema usage, view SELECT and order SELECT/INSERT/UPDATE.
+Use an encrypted database connection with certificate verification.
+Set REV_TEST_DB, REV_TEST_ORIGIN (dedicated HTTPS origin without trailing slash),
+REV_STRIPE_TEST_KEY and REV_TEST_WEBHOOK_SECRET in the private runtime.
+Run npm start behind a TLS reverse proxy. Forward /commercial/webhook unchanged
+and /commercial/return and /commercial/cancel to port 8787. Disable query logging,
+limit request rates and configure checkout.session.completed in Stripe test mode.
+Never expose the CLI or publish its output.
+
+Run node server.mjs review QUOTE_ID. Check the original scope, customer identity,
+price and care plan manually. Then node server.mjs approve QUOTE_ID DIGEST STAFF_ID
+returns an order ID. Run node server.mjs checkout ORDER_ID to generate a test
+link. Treat it as private. No public order creation or email delivery is enabled.
+Use only synthetic quotes. The test receipt adapter requires an idempotent test
+sink and a caller. No production worker is configured.
+20 simulated tests pass via node --test commercial/*.test.mjs from repo root.
+Pending real provider tests, browser layout checks, database permissions, test
+delivery, separate production payment implementation, refunds and deployment.

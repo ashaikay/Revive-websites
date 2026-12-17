@@ -1,0 +1,269 @@
+/* REVIVE PREMIUM CONSULTATION */
+
+#booking {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at 25% 50%,
+    #142b5144,
+    transparent 65%
+  );
+}
+
+.revive-consultation-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: clamp(30px, 5vw, 80px);
+  align-items: center;
+}
+
+.revive-consultation-visual {
+  position: relative;
+  height: 470px;
+  min-width: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #38bdf822;
+  border-radius: 26px;
+  background: radial-gradient(
+    ellipse at center,
+    #1d397855,
+    #080f20 70%
+  );
+  perspective: 1000px;
+}
+
+.revive-consultation-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(#38bdf810 1px, transparent 1px),
+    linear-gradient(90deg,#38bdf810 1px,transparent 1px);
+  background-size: 35px 35px;
+  animation: reviveConsultGrid 15s linear infinite;
+}
+
+.revive-consultation-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 75%;
+  height: 42%;
+  border: 1px solid #38bdf866;
+  border-radius: 50%;
+  box-shadow: 0 0 20px #38bdf822;
+}
+
+.ring-a {
+  animation: reviveConsultOrbit 12s linear infinite;
+}
+
+.ring-b {
+  border-color: #a78bfa66;
+  animation: reviveConsultOrbit 18s linear infinite reverse;
+}
+
+.ring-c {
+  width: 85%;
+  height: 55%;
+  border-style: dashed;
+  animation: reviveConsultOrbit 24s linear infinite;
+}
+
+.revive-holo-calendar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 54%;
+  max-width: 290px;
+  padding: 22px;
+  border: 1px solid #67e8f988;
+  border-radius: 20px;
+  background: linear-gradient(145deg,#192e50,#0b1428);
+  box-shadow: 0 0 55px #2563eb44,0 25px 50px #0006;
+  animation: reviveCalendarFloat 7s ease-in-out infinite;
+}
+
+.revive-calendar-heading {
+  display: flex;
+  justify-content: space-between;
+  color: #67e8f9;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.revive-calendar-title {
+  color: #c4d5f3;
+  font-size: 11px;
+  margin: 15px 0;
+}
+
+.revive-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7,1fr);
+  gap: 6px;
+}
+
+.revive-calendar-grid i {
+  display: block;
+  aspect-ratio: 1;
+  background: #1e3355;
+  border: 1px solid #60a5fa33;
+  border-radius: 4px;
+}
+
+.revive-calendar-grid i:nth-child(4n) {
+  background: #2563eb66;
+}
+
+.revive-calendar-grid i:nth-child(17) {
+  background: #22d3ee;
+  box-shadow: 0 0 18px #22d3ee;
+  animation: reviveCalendarPulse 2s infinite;
+}
+
+.revive-calendar-progress {
+  height: 5px;
+  margin-top: 20px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,#4338ca,#22d3ee,#4338ca
+  );
+  background-size: 200% 100%;
+  animation: reviveFlow 3s linear infinite;
+}
+
+.revive-consultation-chip {
+  position: absolute;
+  padding: 13px 18px;
+  border: 1px solid #818cf866;
+  border-radius: 10px;
+  background: #101e35e8;
+  color: #c4d5f3;
+  font-size: 10px;
+  letter-spacing: 2px;
+  box-shadow: 0 0 25px #38bdf822;
+  animation: reviveFloat 6s ease-in-out infinite;
+}
+
+.revive-consultation-chip span {
+  color: #67e8f9;
+  margin-right: 7px;
+}
+
+.chip-one { top: 12%; left: 5%; }
+.chip-two { top: 27%; right: 4%; animation-delay: -2s; }
+.chip-three { bottom: 15%; left: 6%; animation-delay: -4s; }
+
+.revive-consultation-caption {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #94a3b8;
+}
+
+.revive-consultation-copy h2 {
+  font-size: clamp(2.2rem,4vw,3.8rem);
+  line-height: 1.15;
+  margin: 25px 0;
+  letter-spacing: -.04em;
+}
+
+.revive-consultation-copy p {
+  color: #b9c6df;
+  max-width: 460px;
+  font-size: 1.05rem;
+}
+
+.revive-consultation-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 25px 0 30px;
+}
+
+.revive-consultation-benefits span::before {
+  content: "\2713";
+  color: #67e8f9;
+  margin-right: 12px;
+}
+
+.revive-consultation-copy small {
+  display: block;
+  margin-top: 15px;
+  color: #94a3b8;
+}
+
+@keyframes reviveConsultOrbit {
+  from {
+    transform: translate(-50%,-50%) rotateX(55deg) rotateZ(0deg);
+  }
+  to {
+    transform: translate(-50%,-50%) rotateX(55deg) rotateZ(360deg);
+  }
+}
+
+@keyframes reviveCalendarFloat {
+  0%,100% {
+    transform: translate(-50%,-50%) rotateY(-14deg) rotateX(8deg);
+  }
+  50% {
+    transform: translate(-50%,-56%) rotateY(14deg) rotateX(-5deg);
+  }
+}
+
+@keyframes reviveCalendarPulse {
+  50% { opacity: .45; }
+}
+
+@keyframes reviveConsultGrid {
+  to { background-position: 35px 35px; }
+}
+
+@media(max-width:900px) {
+  .revive-consultation-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .revive-consultation-copy {
+    text-align: center;
+  }
+
+  .revive-consultation-copy p {
+    margin: auto;
+  }
+
+  .revive-consultation-visual {
+    height: 380px;
+  }
+}
+
+@media(max-width:480px) {
+  .revive-consultation-visual {
+    height: 310px;
+  }
+
+  .revive-holo-calendar {
+    padding: 12px;
+  }
+
+  .revive-consultation-chip {
+    padding: 8px;
+    font-size: 8px;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  .revive-consultation-visual * {
+    animation: none !important;
+  }
+
+  .revive-holo-calendar,
+  .revive-consultation-ring {
+    transform: translate(-50%,-50%);
+  }
+}
