@@ -54,6 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   packages.forEach(p => p.addEventListener("click", () => selectPackage(p)));
   extras.forEach(e => e.addEventListener("change", () => updateExtras(e)));
+  document.querySelector('[name="rv-social"]:not([data-extra])').addEventListener("change", calculate);
   care.forEach(e => e.addEventListener("change", calculate));
 
   document.querySelectorAll(".rv-add").forEach(button => {
@@ -89,10 +90,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const {total,monthly,chosen} = calculate();
 
     if (total === 0) {
-      alert("Please choose at least one design service.");
+      alert("Please choose a design or social media service.");
       return;
     }
 
+    const campaign = chosen.find(e => e.name === "rv-social");
     const type = selected.dataset.package;
     const website = ["starter","business","growth","custom"].includes(type);
 
@@ -131,6 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
         "Selection v1: " + JSON.stringify({tier:type,addons:chosenNames}),
         "Solution: " + type,
         "Extras: " + (chosenNames.join(", ") || "None"),
+        ...(campaign ? ["Social campaign: " + campaign.parentElement.innerText.trim().replace(/\s+/g," ")] : []),
         "Estimated project: " + money(total),
         "Monthly support: " + money(monthly),
         "Subject to final scope and approval.",

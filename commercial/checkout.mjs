@@ -1,16 +1,18 @@
 // Server only. Pass a test Stripe SDK client and a private commercial order store.
 const packages = new Map(Object.entries({starter:349,business:699,growth:1299,custom:2499,ai_business_systems:999,business_automation:499,website_enhancements:299,design_only:0}))
-const extras = new Map(Object.entries({logo:49,flyer:29,business_cards:19,favicon:9,brand_pack:89,ai:999,booking:149,automation:499}))
+const social = {social_ad:49,social_posts:149,social_reels:299}
+const extras = new Map(Object.entries({...social,logo:49,flyer:29,business_cards:19,favicon:9,brand_pack:89,ai:999,booking:149,automation:499}))
 export function estimate(input){
   const {tier,addons,plan}=input
   if(Object.keys(input).sort().join()!=='addons,plan,tier'||!packages.has(tier)||
     !['deposit','full'].includes(plan)||!Array.isArray(addons)||addons.length>extras.size||
     new Set(addons).size!==addons.length||!addons.every(x=>extras.has(x))) throw Error('Invalid selection')
+  if(addons.filter(x=>Object.hasOwn(social,x)).length>1) throw Error('Choose one campaign')
   const total=100*(packages.get(tier)+addons.reduce((sum,x)=>sum+extras.get(x),0))
   if(!total || (addons.includes('brand_pack') && addons.some(x=>['logo','flyer','business_cards','favicon'].includes(x)))) throw Error('Invalid bundle')
   const due=plan==='deposit'?total/2:total
   return {tier,addons:[...addons].sort(),plan,total,due,balance:total-due,
-    review:!['starter','business','growth'].includes(tier)||addons.includes('automation')||addons.includes('ai')}
+    review:!(['starter','business','growth'].includes(tier)||(tier==='design_only'&&addons.length===1&&Object.hasOwn(social,addons[0])))||addons.includes('automation')||addons.includes('ai')}
 }
 
 // Read a stored quote for staff review only. Never use this to approve an order.
@@ -21,7 +23,7 @@ export function previewQuote(row){
   const selection=JSON.parse(lines[1].slice(14))
   const q=estimate({...selection,plan:row.payment_option})
   const care=new Map([['none',0],['care_starter',3900],['care_growth',7900],['care_pro',14900]])
-  const design=q.addons.filter(x=>!['ai','booking','automation'].includes(x))
+  const design=q.addons.filter(x=>!Object.hasOwn(social,x)&&!['ai','booking','automation'].includes(x))
   if(!care.has(row.maintenance_plan)||row.selected_package!==(['starter','business','growth','custom'].includes(q.tier)?q.tier:'unsure')||
     JSON.stringify(design)!==JSON.stringify([...(row.design_addons||[])].sort())) throw Error('Review changed scope')
   return {...q,monthly:care.get(row.maintenance_plan)}

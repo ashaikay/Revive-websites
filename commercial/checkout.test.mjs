@@ -38,7 +38,7 @@ import {readFileSync} from 'node:fs'
 test('catalogue agrees with page',()=>{
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
  const items=[...html.matchAll(/data-(package|extra)="(\w+)" data-price="(\d+)"/g)]
- assert.equal(items.length,16)
+ assert.equal(items.length,19)
  for(const [,kind,id,n] of items){
  const addons=kind==='extra'?[id]:id==='design_only'?['logo']:[]
  const tier=kind==='extra'?'starter':id
@@ -52,4 +52,17 @@ test('quote review keeps monthly separate and detects changes',()=>{
  assert.equal(q.monthly,14900)
  assert.throws(()=>previewQuote({...row,selected_package:'growth'}))
  assert.throws(()=>estimate({...selection,addons:['brand_pack','logo']}))
+})
+test('social offers work alone or alongside a site, never as recurring care',()=>{
+ for(const [code,price] of Object.entries({social_ad:4900,social_posts:14900,social_reels:29900})){
+   const pick={tier:'design_only',addons:[code]}
+   const q=previewQuote({project_details:'[REVIVE PACKAGE]\nSelection v1: '+JSON.stringify(pick),
+     payment_option:'deposit',selected_package:'unsure',maintenance_plan:'none'})
+   assert.equal(q.total,price)
+   assert.equal(q.due,price/2)
+   assert.equal(q.review,false)
+   assert.equal(q.monthly,0)
+   assert.equal(estimate({...pick,tier:'starter',plan:'full'}).due,34900+price)
+ }
+ assert.throws(()=>estimate({...selection,addons:['social_ad','social_reels']}))
 })
