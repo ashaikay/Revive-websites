@@ -1,0 +1,36 @@
+# Revive Websites commercial launch
+17 December 2026 · Step 47 · Pre-integration
+
+## Decisions
+Preserve the Premium Design Standard and existing work. Keep REV Scheduling and Annual Leave in the separate software project. No additional spending or external marketing email without approval.
+
+| Package | Scope | From | Exact half |
+|---|---|---:|---:|
+| Starter | 2 pages | £349 | £174.50 |
+| Business | Up to 6 pages | £699 | £349.50 |
+| Growth | Up to 12 pages | £1,299 | £649.50 |
+| Enterprise | Bespoke | £2,499 | £1,249.50 |
+
+Prior handover rates for reconciliation with the builder include logo £49, flyer £29, cards £19, favicon £9, brand pack £89, booking £149 and automation from £499. Confirm inclusions before activation. Draft holds Enterprise, automation and overlapping brand items for review. Old Starter button shows £175. Draft uses exact halves. Preserve full payment option.
+
+## Progress
+Prior handover reports premium styling and an estimate builder in Revive-Websites-commercial on feature/revive-commercial-upgrade-20261217. Branch absent from connected GitHub. Earlier pricing extract contains a single-page FAQ and fixed Stripe links. Verify against local copy before edits.
+Step 47 produced an isolated Node sandbox module and seven passing local tests. Run node --test checkout.test.mjs. No website changes or Stripe calls.
+
+## Integration queue
+1. Obtain commercial worktree. Compare src/revive-commercial.js and pricing copy, reconcile every option, remove stale fixed links and verify mobile layout.
+2. Connect quote form to private commercial storage. Authorise customer access, rate limit and create immutable server-priced orders with unique UUIDs, selection, total, due, approved status and expires in epoch milliseconds. Use integer pence. Invalidate old sessions on replacement. Never accept client totals.
+3. Inject official Stripe SDK constructor and test key on server. Implement orders.get, bindOnce (atomic single-session binding with identical retries allowed), recordOnce (transaction checking order, status, session, amount and unique event and intent, applying deposit or paid status and queueing confirmation once). Reconcile abandoned, expired, disputed and refunded orders. Handle remaining balances separately.
+4. Verify return URLs and endpoint routes. Pass untouched webhook body and Stripe signature with endpoint secret. Retry transient failures. Test real sandbox signatures, retries, cancellations, double clicks, ownership and price tampering. Return page must read verified payment state.
+5. Connect booking availability, prevent conflicting slots, test customer and staff notifications in isolation. Review privacy, permissions, secret handling and deployment rollback before production.
+6. Verify interactive AI, automation and industry demos. Update promotional video using approved site footage. Check end-to-end staging and production configuration before enabling live payments.
+
+## Leads and campaigns
+Previous shortlist not recovered. No outreach sent. Import verified contacts, deduplicate and check suppression before campaign review. Keep personal contact details in restricted storage.
+
+| Lead ID | Business | Source | Sector | Stage | Last contact | Next action | Approval |
+|---|---|---|---|---|---|---|---|
+
+## Step 48 update • supersedes Step 47 status
+Commercial source verified at c56c5e0. Builder selection now travels in the existing quote details. The quote form fails closed when the database client is absent. Server preview checks the selected package and design choices, recalculates pence and separates care (£39/79/149 per month). Test-only checkout requires staff-approved orders. Branding overlap is rejected. AI, automation and nonstandard packages require review. No live activation.
+Run node --test commercial/checkout.test.mjs from the repository root. Nine tests passed locally with a mock Stripe client. Next implement private order storage and approval, hosted endpoints, webhook reconciliation and notifications. Confirm the commercial database and hosting destination separately from REV before migration. No outreach or production changes.

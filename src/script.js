@@ -244,6 +244,8 @@ function initQuoteForm() {
         const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
         const { error } = await supabase.from('quotes').insert([payload]);
         if (error) throw error;
+      } else {
+        throw new Error('Quote storage unavailable');
       }
       // Show success state
       form.style.display = 'none';
@@ -602,3 +604,4 @@ function initVideoPlayer() {
     }
   });
 }
+

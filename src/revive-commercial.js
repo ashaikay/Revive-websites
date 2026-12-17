@@ -104,16 +104,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (type === "business") setField("page_count","6-10");
     if (type === "growth") setField("page_count","10+");
 
+    if (type === "custom") setField("page_count","");
     const careField = form.querySelector('[name="maintenance_plan"]');
 
     if (careField?.tagName === "SELECT") {
-      const option = [...careField.options].find(o =>
-        monthly > 0
-          ? o.textContent.includes(String(monthly))
-          : /none|no maintenance|no care|not required/i.test(o.textContent)
-      );
-
-      if (option) setField("maintenance_plan",option.value);
+      setField("maintenance_plan", ({
+        0:"none",39:"care_starter",79:"care_growth",149:"care_pro"
+      })[monthly]);
     }
 
     const chosenNames = chosen.map(e => e.dataset.extra);
@@ -131,6 +128,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       details.value = [
         "[REVIVE PACKAGE]",
+        "Selection v1: " + JSON.stringify({tier:type,addons:chosenNames}),
         "Solution: " + type,
         "Extras: " + (chosenNames.join(", ") || "None"),
         "Estimated project: " + money(total),
