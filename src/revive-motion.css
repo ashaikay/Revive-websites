@@ -1,0 +1,327 @@
+/* REVIVE PREMIUM MOTION SYSTEM */
+
+#hero {
+  min-height: min(850px, 100svh);
+  padding: 110px 0 65px;
+  display: flex;
+  align-items: center;
+}
+
+#hero .revive-cinematic {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  align-items: center;
+  gap: 28px;
+  width: 100%;
+  max-width: 1440px;
+  padding: 0 clamp(20px, 4vw, 65px);
+  margin: auto;
+  text-align: left;
+}
+
+.revive-hero-copy {
+  min-width: 0;
+  animation: reviveEnterLeft 1s ease both;
+}
+
+#hero .revive-hero-copy h1 {
+  font-size: clamp(2.8rem, 5vw, 5.3rem);
+  line-height: 1.08;
+  letter-spacing: -.055em;
+  margin: 24px 0;
+}
+
+#hero .revive-hero-copy h1 .text-gradient {
+  font-size: 1em;
+}
+
+.revive-hero-tagline {
+  font-size: clamp(1.1rem, 2vw, 1.6rem);
+  color: #c4d5f3;
+  font-weight: 500;
+  margin-bottom: 15px;
+}
+
+#hero .hero-subtitle {
+  font-size: 1.05rem;
+  max-width: 460px;
+  margin: 0 0 26px;
+}
+
+#hero .btn-group {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.revive-price-line {
+  margin-top: 22px;
+  color: #a5b4fc;
+  font-size: .9rem;
+  letter-spacing: .5px;
+}
+
+.revive-technology-scene {
+  position: relative;
+  min-width: 0;
+  height: clamp(390px, 43vw, 570px);
+  border-radius: 28px;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(
+    ellipse at center,
+    #172b5566,
+    transparent 75%
+  );
+  animation: reviveEnterRight 1.2s ease both;
+}
+
+#revive-neural-sphere {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.revive-float-panel {
+  position: absolute;
+  min-width: 125px;
+  padding: 14px;
+  border: 1px solid #60a5fa55;
+  border-radius: 12px;
+  background: rgba(12,23,45,.82);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 35px #0005, 0 0 25px #38bdf818;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #a5f3fc;
+  pointer-events: none;
+  animation: reviveFloat 6s ease-in-out infinite;
+}
+
+.revive-float-panel small {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #b9c6df;
+  margin: 6px 0 10px;
+}
+
+.panel-one { top: 8%; left: 2%; }
+.panel-two { top: 18%; right: 2%; animation-delay: -1.5s; }
+.panel-three { bottom: 17%; left: 2%; animation-delay: -3s; }
+.panel-four { bottom: 10%; right: 2%; animation-delay: -4.5s; }
+
+.revive-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #22d3ee;
+  border-radius: 50%;
+  box-shadow: 0 0 12px #22d3ee;
+}
+
+.revive-signal,
+.revive-mini-bars {
+  display: flex;
+  gap: 5px;
+  align-items: flex-end;
+  height: 27px;
+}
+
+.revive-signal i,
+.revive-mini-bars i {
+  width: 9px;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(#67e8f9,#4338ca);
+  transform-origin: bottom;
+  animation: reviveSignal 2s ease-in-out infinite alternate;
+}
+
+.revive-signal i:nth-child(2),
+.revive-mini-bars i:nth-child(2) { animation-delay: -.4s; }
+
+.revive-signal i:nth-child(3),
+.revive-mini-bars i:nth-child(3) { animation-delay: -.8s; }
+
+.revive-signal i:nth-child(4),
+.revive-mini-bars i:nth-child(4) { animation-delay: -1.2s; }
+
+.revive-signal i:nth-child(5) { animation-delay: -1.6s; }
+
+.revive-flow {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+
+.revive-flow i {
+  width: 17px;
+  height: 17px;
+  border: 1px solid #67e8f9;
+  border-radius: 4px;
+  background: #22d3ee22;
+}
+
+.revive-flow b {
+  width: 20px;
+  height: 2px;
+  background: linear-gradient(90deg,#4338ca,#67e8f9,#4338ca);
+  background-size: 200% 100%;
+  animation: reviveFlow 1.5s linear infinite;
+}
+
+.revive-mini-screen {
+  padding: 6px;
+  border: 1px solid #818cf877;
+  border-radius: 4px;
+}
+
+.revive-mini-screen i {
+  display: block;
+  height: 3px;
+  background: #818cf8;
+  margin: 4px 0;
+  border-radius: 3px;
+  animation: reviveScan 3s ease-in-out infinite alternate;
+}
+
+.revive-mini-screen i:nth-child(2) { width: 65%; }
+.revive-mini-screen i:nth-child(3) { width: 80%; }
+
+.revive-scene-caption {
+  position: absolute;
+  bottom: 1%;
+  width: 100%;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: #94a3b8;
+}
+
+/* Reusable interactive lighting */
+
+.revive-interactive-card {
+  --revive-x: 50%;
+  --revive-y: 50%;
+  isolation: isolate;
+}
+
+.revive-interactive-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--revive-x) var(--revive-y),
+    rgba(56,189,248,.13),
+    transparent 75%
+  );
+  transition: opacity .3s ease;
+}
+
+.revive-interactive-card:hover::after {
+  opacity: 1;
+}
+
+.revive-motion-left {
+  animation: reviveEnterLeft .8s ease both;
+}
+
+.revive-motion-right {
+  animation: reviveEnterRight .8s ease both;
+}
+
+@keyframes reviveEnterLeft {
+  from { opacity: 0; transform: translateX(-40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes reviveEnterRight {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes reviveFloat {
+  0%,100% { transform: translateY(0); }
+  50% { transform: translateY(-13px); }
+}
+
+@keyframes reviveSignal {
+  from { transform: scaleY(.25); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes reviveFlow {
+  to { background-position: 200% 0; }
+}
+
+@keyframes reviveScan {
+  from { opacity: .3; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+  #hero .revive-cinematic {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 15px;
+  }
+
+  #hero .hero-subtitle {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #hero .btn-group {
+    justify-content: center;
+  }
+
+  .revive-technology-scene {
+    width: 100%;
+    max-width: 600px;
+    height: 410px;
+    margin: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  #hero {
+    min-height: auto;
+    padding: 100px 0 35px;
+  }
+
+  .revive-technology-scene {
+    height: 320px;
+  }
+
+  .revive-float-panel {
+    min-width: 95px;
+    padding: 8px;
+    font-size: 8px;
+  }
+
+  .revive-float-panel small {
+    font-size: 8px;
+  }
+
+  .revive-scene-caption {
+    font-size: 7px;
+    letter-spacing: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revive-cinematic *,
+  .revive-motion-left,
+  .revive-motion-right {
+    animation: none !important;
+    transition: none !important;
+  }
+}
