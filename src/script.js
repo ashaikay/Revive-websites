@@ -197,7 +197,19 @@ function initQuoteForm() {
   // Form submission
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!validateStep(currentStep)) return;
+    if (submitBtn.disabled) return;
+    if (currentStep < steps.length - 1) {
+      nextBtn.click();
+      return;
+    }
+    for (let i=0; i<steps.length; i++) {
+      if (!validateStep(i)) {
+        currentStep=i;
+        updateForm();
+        steps[i].querySelector('.error')?.focus();
+        return;
+      }
+    }
 
     submitBtn.classList.add('loading');
     submitBtn.disabled = true;
@@ -251,9 +263,10 @@ function initQuoteForm() {
       form.style.display = 'none';
       document.querySelector('.form-progress').style.display = 'none';
       formSuccess.classList.add('active');
+      formSuccess.focus();
     } catch (error) {
-      console.error('Form submission error:', error);
-      alert('There was an error submitting your request. Please try again or email us directly.');
+
+      alert('There was an error submitting your request. Please try again or email info@revivementors.com.');
     } finally {
       submitBtn.classList.remove('loading');
       submitBtn.disabled = false;
@@ -295,10 +308,10 @@ function initQuoteForm() {
     currentStepEl.querySelectorAll('.error').forEach(el => el.classList.remove('error'));
     
     // Validate required fields
-    const requiredFields = currentStepEl.querySelectorAll('[required]');
+    const requiredFields = currentStepEl.querySelectorAll('[required],input[type=url],input[type=tel]');
     
     requiredFields.forEach(field => {
-      if (!field.value.trim()) {
+      if (field.required && !field.value.trim()) {
         isValid = false;
         showError(field, 'This field is required');
       } else if (field.type === 'email' && !isValidEmail(field.value)) {

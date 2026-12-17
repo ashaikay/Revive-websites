@@ -28,7 +28,8 @@ export function previewQuote(row){
     JSON.stringify(design)!==JSON.stringify([...(row.design_addons||[])].sort())) throw Error('Review changed scope')
   return {...q,monthly:care.get(row.maintenance_plan)}
 }
-export function sandbox(key,Stripe,orders){
+export function sandbox(key,Stripe,orders,origin='https://revivementors.com'){
+  if(new URL(origin).origin!==origin || !origin.startsWith('https://')) throw Error('Invalid return origin')
   if(!/^sk_test_[a-zA-Z0-9]+$/.test(key)) throw Error('Test mode only')
   const stripe=new Stripe(key)
   return {
@@ -42,8 +43,8 @@ export function sandbox(key,Stripe,orders){
         payment_method_types:['card'],
         line_items:[{quantity:1,price_data:{currency:'gbp',unit_amount:q.due,
           product_data:{name:'Revive Websites • '+q.tier+' • '+q.plan,description:q.addons.join(', ')||'Website package'}}}],
-        success_url:'https://revivementors.com/?checkout=returned',
-        cancel_url:'https://revivementors.com/?checkout=cancelled#quote'
+        success_url:origin+'/commercial/return?session_id={CHECKOUT_SESSION_ID}',
+        cancel_url:origin+'/commercial/cancel'
       },{idempotencyKey:'revive-v1-'+id})
       if(session.livemode!==false||session.amount_total!==q.due||session.currency!=='gbp'||!session.url?.startsWith('https://checkout.stripe.com/')) throw Error('Unexpected session')
       await orders.bindOnce(id,session.id)

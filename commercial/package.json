@@ -1,0 +1,7 @@
+{
+  "name": "rev-web-commercial-sandbox",
+  "private": true,
+  "engines": {"node": ">=24"},
+  "scripts": {"test": "node --test *.test.mjs", "start": "node server.mjs serve"},
+  "dependencies": {"pg": "^8.13.0", "stripe": "^18.0.0"}
+}

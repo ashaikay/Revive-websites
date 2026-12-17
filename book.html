@@ -1,39 +1,28 @@
-<!DOCTYPE html>
-<html>
-<head>
-<title>Book Consultation</title>
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Free consultation | REV WEB</title>
 <style>
-body{
-font-family:Arial;
-background:#0f172a;
-color:white;
-margin:0;
-}
-.container{
-max-width:1000px;
-margin:auto;
-padding:60px 20px;
-text-align:center;
-}
-</style>
-</head>
-
-<body>
-
-<div class="container">
-
-<h1>Book Your Website Consultation</h1>
-
-<p>Select a time that works for you.</p>
-
-<div class="calendly-inline-widget"
-data-url="https://calendly.com/mike-blackwood11/30min"
-style="min-width:320px;height:700px;">
-</div>
-
-</div>
-
-<script src="https://assets.calendly.com/assets/external/widget.js"></script>
-
-</body>
-</html>
+body{background:#030921;color:#f7fbff;margin:0;text-align:center;font:16px/1.55 system-ui}
+main{max-width:1050px;margin:auto;padding:16px 0}a{color:#56ebff}h1{font-size:clamp(26px,4vw,42px);margin:0}p{padding:0 16px}
+img{vertical-align:middle}header{display:flex;align-items:center;justify-content:space-between;padding:0 6%}
+</style></head><body><main>
+<header><a href="./"><img src="public/rev-web.webp" alt="REV WEB home" width="90" height="90"></a>
+<a href="./#quote">Request a quote</a></header>
+<h1>Book a free consultation</h1>
+<p>Choose a time to discuss your website, AI or automation project.</p>
+<p><a href="https://calendly.com/mike-blackwood11/30min" target="_blank" rel="noopener">Open the calendar in a new tab</a> or <a href="mailto:info@revivementors.com">email us</a>.</p>
+<p id="result" role="status" tabindex="-1"></p>
+<div class="calendly-inline-widget" data-url="https://calendly.com/mike-blackwood11/30min" style="height:780px"></div>
+<script>
+addEventListener('message', e=>{
+  const frame=document.querySelector('.calendly-inline-widget iframe')
+  if(!frame || e.origin!=='https://calendly.com' || e.source!==frame.contentWindow ||
+      e.data?.event!=='calendly.event_scheduled') return
+  const result=document.getElementById('result')
+  result.textContent='Your consultation is booked. Check your calendar for the appointment details.'
+  result.focus()
+})
+</script>
+<script async src="https://assets.calendly.com/assets/external/widget.js"></script>
+</main></body></html>

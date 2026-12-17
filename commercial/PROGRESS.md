@@ -44,3 +44,38 @@ Proposed one-off prices on the commercial branch. One edited advert £49 for sel
 
 ## Lead generation • 17 December 2026
 Added coming-soon interest to the commercial builder. Record requests in quote notes, standalone or with a package. No price, deposit adjustment, automatic outreach or delivery promise. Future fulfilment belongs to REV. Scheduling and Annual Leave still come first. Verify live quote storage and Telegram alert separately before promoting.
+
+## Step 49 • commercial branch only
+Header, footer and booking page now use REV WEB artwork. The existing Calendly
+endpoint is unchanged. Verify its duration, availability, timezone, conflict
+rules and both emails in the provider dashboard. The browser only confirms
+a booking on an event from the embedded Calendly frame. The main quote form
+still writes to the configured quotes table. Test with synthetic details on
+an isolated Supabase project before any public deployment.
+
+### Isolated test setup
+Run Node 24 and npm install inside commercial on a private server. Keep the
+database, secrets, operational files and source outside the public web root.
+Use a separate test database. Create the private schema rev_commercial_test,
+revoke PUBLIC privileges, set search_path to rev_commercial_test,pg_catalog
+and run orders.sql there. Provide a read-only view commercial_quote_source
+in the same schema over the test quotes, exposing id as text, project_details,
+payment_option, selected_package, maintenance_plan and design_addons as text[].
+Grant the runtime role only schema usage, view SELECT and order SELECT/INSERT/UPDATE.
+Use an encrypted database connection with certificate verification.
+Set REV_TEST_DB, REV_TEST_ORIGIN (dedicated HTTPS origin without trailing slash),
+REV_STRIPE_TEST_KEY and REV_TEST_WEBHOOK_SECRET in the private runtime.
+Run npm start behind a TLS reverse proxy. Forward /commercial/webhook unchanged
+and /commercial/return and /commercial/cancel to port 8787. Disable query logging,
+limit request rates and configure checkout.session.completed in Stripe test mode.
+Never expose the CLI or publish its output.
+
+Run node server.mjs review QUOTE_ID. Check the original scope, customer identity,
+price and care plan manually. Then node server.mjs approve QUOTE_ID DIGEST STAFF_ID
+returns an order ID. Run node server.mjs checkout ORDER_ID to generate a test
+link. Treat it as private. No public order creation or email delivery is enabled.
+Use only synthetic quotes. The test receipt adapter requires an idempotent test
+sink and a caller. No production worker is configured.
+20 simulated tests pass via node --test commercial/*.test.mjs from repo root.
+Pending real provider tests, browser layout checks, database permissions, test
+delivery, separate production payment implementation, refunds and deployment.
