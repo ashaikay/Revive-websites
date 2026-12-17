@@ -6,3 +6,7 @@
 [context.branch-deploy]
   command = "node commercial/preview.mjs"
   publish = "rev-preview"
+
+[context.production]
+  command = "node commercial/publish.mjs"
+  publish = "rev-public"
