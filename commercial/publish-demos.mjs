@@ -8,7 +8,7 @@ export function publishDemos(out){
   mkdirSync(target.slice(0,target.lastIndexOf('/')),{recursive:true});
   if(rel.endsWith('.html')){
    const html=readFileSync(input,'utf8');
-   assert.match(html,/Fictional business/);
+   assert.match(html,/Interactive website demo/);
    assert.match(html,/noindex, nofollow/);
    assert.match(html,/No actual bookings, messages or payments are made/);
    assert.doesNotMatch(html,/base44\.app|Edit with Base44|@base44\/sdk/i);
