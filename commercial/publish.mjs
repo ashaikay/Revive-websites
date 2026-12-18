@@ -17,7 +17,7 @@ const html=read('index.html')+read('book.html')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
 assert(html.includes('src="config.js"')&&html.includes('calendly-inline-widget'))
 for(const match of html.matchAll(/(?:href|src)="([^"]+)"/g)){
- const ref=match[1].split('#')[0]
+ const ref=match[1].split(/[?#]/)[0]
  if(ref&&!ref.includes(':'))assert(existsSync(out+'/'+ref),ref)
 }
 writeFileSync(out+'/_headers',`/*

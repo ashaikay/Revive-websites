@@ -33,7 +33,7 @@ for(const path of ['src/styles.css','src/revive-commercial.css','src/revive-cons
 }
 publishDemos(out)
 for(const match of (home+book).matchAll(/(?:href|src)="([^"]+)"/g)){
- const ref=match[1].split('#')[0]
+ const ref=match[1].split(/[?#]/)[0]
  if(ref&&!ref.includes(':'))assert(existsSync(out+'/'+ref),ref)
 }
 write('_headers',`/*
