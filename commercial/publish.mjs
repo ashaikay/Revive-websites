@@ -1,6 +1,7 @@
 // Only the commercial frontend belongs in the public directory.
 import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {publishDemos} from './publish-demos.mjs'
 const out='rev-public'
 assert.equal(process.env.CONTEXT,'production')
 assert(!existsSync(out),'Use a clean directory')
@@ -11,6 +12,7 @@ assert.match(read('config.js').trim(),/^window\.SUPABASE_URL = "https:\/\/ntbowg
 for(const file of ['book.html','index.html','config.js','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp']){
  copyFileSync(file,out+'/'+file)
 }
+publishDemos(out)
 const html=read('index.html')+read('book.html')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
 assert(html.includes('src="config.js"')&&html.includes('calendly-inline-widget'))

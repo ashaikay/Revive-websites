@@ -1,0 +1,1 @@
+import { createElement } from 'react'; import { renderToString } from 'react-dom/server'; import DemoPage from './DemoPage.jsx'; export function render(data){return renderToString(createElement(DemoPage,{data}));}

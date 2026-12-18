@@ -1,0 +1,259 @@
+{
+  "roofing": {
+    "brand": "Northline Roofing",
+    "short": "Northline",
+    "industry": "Roofing & Building",
+    "mark": "NR",
+    "headline": "Protection built to last.",
+    "sub": "Explore a modern roofing and building website that makes it simple to request an inspection, understand your options and plan your next project.",
+    "image": 30503925,
+    "alt": "Modern pitched-roof house",
+    "color": "#f5bd62",
+    "dark": "#111b25",
+    "light": "#f5f3ed",
+    "services": [
+      [
+        "Roof repairs",
+        "Identify leaks, damaged tiles and maintenance needs."
+      ],
+      [
+        "New roofs",
+        "Explore pitched and flat roof replacement options."
+      ],
+      [
+        "Gutters & fascias",
+        "Keep the exterior protected and looking its best."
+      ]
+    ],
+    "cta": "Try the quote builder",
+    "demo": "Roof inspection request",
+    "detail": "Property type",
+    "options": [
+      "Terraced house",
+      "Semi-detached house",
+      "Detached house",
+      "Commercial property"
+    ],
+    "slots": [
+      "Morning visit",
+      "Afternoon visit",
+      "Flexible"
+    ],
+    "workflow": [
+      "Enquiry captured",
+      "Site inspection requested",
+      "Quote prepared"
+    ],
+    "features": [
+      "Photo-ready quote enquiries",
+      "Project gallery design",
+      "Automatic lead follow-up"
+    ],
+    "photo": "https://www.pexels.com/photo/modern-house-against-clear-blue-sky-30503925/"
+  },
+  "garage": {
+    "brand": "Shift Auto Centre",
+    "short": "Shift",
+    "industry": "Garage & MOT",
+    "mark": "SA",
+    "headline": "Keep moving with confidence.",
+    "sub": "A streamlined garage website with service selection, appointment requests and a clear path from enquiry to workshop booking.",
+    "image": 8985455,
+    "alt": "Mechanic examining a car engine",
+    "color": "#ff774c",
+    "dark": "#101723",
+    "light": "#f3f5f8",
+    "services": [
+      [
+        "MOT appointment",
+        "Choose an example MOT appointment."
+      ],
+      [
+        "Vehicle servicing",
+        "See how customers can choose a service."
+      ],
+      [
+        "Diagnostics & repairs",
+        "Request a callback for a repair concern."
+      ]
+    ],
+    "cta": "Try workshop booking",
+    "demo": "Workshop booking",
+    "detail": "Vehicle category",
+    "options": [
+      "Small car",
+      "Family car",
+      "SUV",
+      "Van"
+    ],
+    "slots": [
+      "09:00",
+      "11:30",
+      "14:30"
+    ],
+    "workflow": [
+      "Service selected",
+      "Booking request created",
+      "Reminder scheduled"
+    ],
+    "features": [
+      "Online booking requests",
+      "MOT reminder workflow",
+      "Workshop enquiry dashboard"
+    ],
+    "photo": "https://www.pexels.com/photo/a-mechanic-repairing-a-car-8985455/"
+  },
+  "dental": {
+    "brand": "Aster Dental Studio",
+    "short": "Aster",
+    "industry": "Dental Practice",
+    "mark": "AD",
+    "headline": "A brighter approach to your smile.",
+    "sub": "A welcoming dental website that explains services clearly and helps visitors explore appointment requests without complicated forms.",
+    "image": 4971500,
+    "alt": "Person smiling in a dental chair",
+    "color": "#b5f3dc",
+    "dark": "#133c3b",
+    "light": "#f0f8f5",
+    "services": [
+      [
+        "New patient visit",
+        "Find out how a first appointment works."
+      ],
+      [
+        "Routine check-up",
+        "Explore routine appointment options."
+      ],
+      [
+        "Smile consultation",
+        "Discuss available treatment options with a qualified team."
+      ]
+    ],
+    "cta": "Try appointment booking",
+    "demo": "Appointment request",
+    "detail": "Visit preference",
+    "options": [
+      "New patient",
+      "Existing patient",
+      "General enquiry"
+    ],
+    "slots": [
+      "09:30",
+      "12:00",
+      "15:00"
+    ],
+    "workflow": [
+      "Request captured",
+      "Reception review",
+      "Confirmation sent"
+    ],
+    "features": [
+      "Appointment request journey",
+      "Clear treatment pages",
+      "Reception follow-up workflow"
+    ],
+    "photo": "https://www.pexels.com/photo/portrait-of-woman-in-dentist-chair-4971500/"
+  },
+  "aesthetics": {
+    "brand": "Luma Skin Studio",
+    "short": "Luma",
+    "industry": "Aesthetics Clinic",
+    "mark": "LS",
+    "headline": "Confidence begins with care.",
+    "sub": "A calm, modern studio website that lets people explore treatments and request a private consultation before deciding what's right for them.",
+    "image": 3985332,
+    "alt": "Skincare professional performing a facial",
+    "color": "#f2c7bc",
+    "dark": "#3b282c",
+    "light": "#fcf3ef",
+    "services": [
+      [
+        "Skin consultation",
+        "Discuss skin goals in a private appointment."
+      ],
+      [
+        "Facial treatments",
+        "Explore example treatment categories."
+      ],
+      [
+        "Skincare guidance",
+        "Request general information and next steps."
+      ]
+    ],
+    "cta": "Try consultation booking",
+    "demo": "Private consultation",
+    "detail": "Interest",
+    "options": [
+      "General consultation",
+      "Skincare enquiry",
+      "Facial treatment enquiry"
+    ],
+    "slots": [
+      "10:00",
+      "13:00",
+      "16:00"
+    ],
+    "workflow": [
+      "Consultation requested",
+      "Studio review",
+      "Follow-up offered"
+    ],
+    "features": [
+      "Consultation request flow",
+      "Treatment guide layout",
+      "Automated follow-up concept"
+    ],
+    "photo": "https://www.pexels.com/photo/woman-getting-a-facial-treatment-3985332/"
+  },
+  "care": {
+    "brand": "Willow Home Support",
+    "short": "Willow",
+    "industry": "Private Care",
+    "mark": "WH",
+    "headline": "Support that feels like home.",
+    "sub": "A warm, accessible home-support website that helps families understand non-clinical options and request a conversation.",
+    "image": 29372727,
+    "alt": "Caregiver supporting an older adult at home",
+    "color": "#f7d6ab",
+    "dark": "#25443d",
+    "light": "#f6f5ed",
+    "services": [
+      [
+        "Companionship",
+        "Friendly conversation and everyday connection."
+      ],
+      [
+        "Everyday support",
+        "Explore assistance with daily routines."
+      ],
+      [
+        "Family consultation",
+        "Find out how a support conversation could work."
+      ]
+    ],
+    "cta": "Try a family enquiry",
+    "demo": "Family consultation request",
+    "detail": "Preferred contact",
+    "options": [
+      "Telephone",
+      "Email",
+      "Video call"
+    ],
+    "slots": [
+      "Morning",
+      "Afternoon",
+      "Flexible"
+    ],
+    "workflow": [
+      "Enquiry captured",
+      "Coordinator review",
+      "Conversation arranged"
+    ],
+    "features": [
+      "Accessible service pages",
+      "Family enquiry workflow",
+      "Coordinator follow-up concept"
+    ],
+    "photo": "https://www.pexels.com/photo/elderly-caregiver-assisting-senior-woman-at-home-29372727/"
+  }
+}

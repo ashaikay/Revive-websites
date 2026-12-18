@@ -84,6 +84,22 @@ document.addEventListener("DOMContentLoaded", () => {
     field.dispatchEvent(new Event("change",{bubbles:true}));
   }
 
+  // Product interest only: reuse existing quote type values and never calculate a price.
+  document.querySelectorAll("[data-rev-interest]").forEach(link => {
+    link.addEventListener("click", () => {
+      if (!form) return;
+      setField("project_type", link.dataset.projectType);
+      const details = form.querySelector('[name="project_details"]');
+      if (details) {
+        const note = "REV interest: " + link.dataset.revInterest + " (coming soon; no price or commitment).";
+        if (!details.value.includes(note)) details.value = [note, details.value.trim()].filter(Boolean).join("\n");
+      }
+      for (const [name,value] of Object.entries({page_count:"not_applicable",budget:"discuss",selected_package:"unsure",payment_option:"discuss",maintenance_plan:"none"})) {
+        if (!form.querySelector(`[name="${name}"]`)?.value) setField(name,value);
+      }
+    });
+  });
+
   const leadInterest = document.getElementById("rv-leads");
   const interestNote = "REV lead generation: interest only, excluded from pricing.";
   document.getElementById("rv-leads-only").addEventListener("click", () => {

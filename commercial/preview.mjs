@@ -1,6 +1,7 @@
 // Build a static review copy with no access to live quote storage or booking.
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {publishDemos} from './publish-demos.mjs'
 const out='rev-preview'
 assert(!existsSync(out),'Use a clean build directory')
 mkdirSync(out)
@@ -30,6 +31,7 @@ write('src/script.js',script)
 for(const path of ['src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp']){
  copyFileSync(path,out+'/'+path)
 }
+publishDemos(out)
 for(const match of (home+book).matchAll(/(?:href|src)="([^"]+)"/g)){
  const ref=match[1].split('#')[0]
  if(ref&&!ref.includes(':'))assert(existsSync(out+'/'+ref),ref)
