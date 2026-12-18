@@ -79,3 +79,7 @@ sink and a caller. No production worker is configured.
 20 simulated tests pass via node --test commercial/*.test.mjs from repo root.
 Pending real provider tests, browser layout checks, database permissions, test
 delivery, separate production payment implementation, refunds and deployment.
+
+
+## 18 December 2026 — REV WEB demonstration transfer and software roadmap
+Original Base44 demo React components, five industry datasets and styles transferred to standalone static demo pages under /demos/{roofing,garage,dental,aesthetics,care}/. Retain the sample-only form interactions, original photo credits and separate fictional branding. No Base44 SDK, live data capture, automated email, payments or backend functionality. Public production and preview build allowlists include only generated demo assets, not source or service secrets. Keep REV Scheduling and Annual Leave as the first software release priorities; Lead Generation, CRM, Email Automation, and Bookings & Reminders are in development. Interest links use existing quote types and append a note; no price, new payment or release claim. The existing website quotation/booking services are unchanged. Source and reproducible build are in commercial/demo-source. Verify local and Netlify preview interactions and URLs before production publication.
