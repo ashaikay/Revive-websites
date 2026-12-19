@@ -89,3 +89,13 @@ Service cards sorted £299, £349, £499, £999. Managed packages separately int
 
 ## 18 December 2026 — approved commercial changes
 Owner approved £1,299 minimum full business automation, both standalone and package add-on. The service cards now ascend £299, £349, £999, £1,299. Existing quote-only calculator uses the same base amount and £649.50 indicative 50% deposit; no server-side checkout changes or live payments enabled. Historic £499 references are superseded. Small integrations quoted separately. Partner pilot: 50/50 distributable net profit for partner-sourced contracts, no existing IP/equity transfer.
+
+## REV WEB phone test • 19 December 2026
+Branch feature/rev-web-enquiry-form-20261219 (off main). Mike approved a switched-off test
+area in the live REV database ("REV WEB Pilot" workspace) and a hidden Netlify branch deploy.
+The staging page's quote form calls submit_rev_web_enquiry (REV CRM) instead of the quotes
+table: one contact, one website_enquiry opportunity, one alert queued for info@revivementors.com.
+Repeat submissions return the same reference. Live site and quotes alert are unchanged.
+Database side: feature/rev-web-enquiry-intake-20261219 (migrations, tests, alert sender).
+Business Automation is £1,299 plus add-ons in the checkout catalogue (Mike, 19 Dec).
+Still to verify: alert delivery to Outlook from the live project, real-phone submission.
