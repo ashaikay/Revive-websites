@@ -289,7 +289,7 @@ export function WorkerUnavailabilityPanel({workspaceId,userId,workerId,workerNam
   <ul className="space-y-3 mt-3">{list.map(period=>{
    let dates:string|null=null;
    if(period.category==='sickness'&&workspaceTimezone){try{const value=utcSicknessDates(period.startAt,period.endAt,workspaceTimezone);dates=`${formatSchedulingDate(value.firstDate)} to ${formatSchedulingDate(value.lastDate)} inclusive (${workspaceTimezone})`;}catch{dates=null;}}
-   return <li key={period.unavailabilityId} className="border rounded p-3">
+   return <li key={period.unavailabilityId} id={`scheduling-period-${period.unavailabilityId}`} tabIndex={-1} className="border rounded p-3">
     <p className="font-medium">{periodLabel(period)} · {period.status==='active'?'Recorded':'Cancelled'}</p>
     <p>{dates??`${formatSchedulingLocal(utcLeaveToLocal(period.startAt,timezone))} to ${formatSchedulingLocal(utcLeaveToLocal(period.endAt,timezone))} (${timezone})`}</p>
     {period.status==='active'&&period.category!=='leave'&&cancel?.unavailabilityId!==period.unavailabilityId&&<><button className="btn-secondary mt-2" disabled={controlsDisabled||!active||!!cancel||!!legacyCancel} onClick={()=>editPeriod(period)}>EDIT PERIOD</button><button className="btn-secondary mt-2 ml-2" disabled={controlsDisabled||editing||!!cancel||!!legacyCancel} onClick={()=>setCancel(period)}>CANCEL PERIOD</button></>}
