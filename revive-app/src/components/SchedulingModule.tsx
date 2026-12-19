@@ -13,6 +13,8 @@ import {loadWorkspaceStaffNames} from '@/services/workspaceTeam';
 import {loadMyWorkerId,loadWorkerLogins,type WorkerLogin} from '@/services/schedulingWorkerLogins';
 import {MyRotaView} from './MyRotaView';
 import {WorkerLoginPanel} from './WorkerLoginPanel';
+import {LeaveRequestsPanel} from './LeaveRequestsPanel';
+import {WorkspaceTeamPanel} from './WorkspaceTeamPanel';
 import '@/styles/rev-business-hub.css';
 interface Draft {workerId:string|null;displayName:string;roles:string;skills:string;active:boolean;version:number;}
 const blank=():Draft=>({workerId:null,displayName:'',roles:'',skills:'',active:true,version:0});
@@ -63,9 +65,11 @@ export function SchedulingModule({workspaceId,userId}:{workspaceId:string;userId
  <nav aria-label="Scheduling views" className="rev-scheduling-views"><button className={view==='planner'?'btn-primary':'btn-secondary'} aria-pressed={view==='planner'} onClick={()=>setView('planner')}>WEEKLY PLANNER</button>{organisationManager&&<button className={view==='annual_leave'&&organisationManager?'btn-primary':'btn-secondary'} aria-pressed={view==='annual_leave'&&organisationManager} onClick={()=>setView('annual_leave')}>ANNUAL LEAVE</button>}</nav>
  {view==='annual_leave'&&organisationManager?<AnnualLeaveView key={`annual-leave:${workspaceId}:${userId}`} workspaceId={workspaceId} userId={userId} workers={workers} disabled={childLock.editsBlocked} retryDisabled={childLock.retriesBlocked} parentDisabledReason={childLock.reason}/>:
  <>
+ {organisationManager&&<LeaveRequestsPanel workspaceId={workspaceId} workerNames={new Map(workers.map(w=>[w.workerId,w.displayName]))}/>}
  <SchedulingWeeklyPlanner key={`planner:${workspaceId}:${userId}`} workspaceId={workspaceId} userId={userId} workspaceTimezone={workspaceTimezone} />
  <section className="rev-hub-surface rev-scheduling-workers" aria-labelledby="scheduling-workers-heading">
  <h2 id="scheduling-workers-heading" className="text-xl font-semibold">Worker management</h2>
+ {organisationManager&&<details className="my-3 rounded-lg border border-neutral-200 p-3"><summary className="cursor-pointer font-medium">Invite staff and manage logins</summary><p className="text-sm my-2">Invite a worker to your team, then use Staff login on their card so they can see their own rota and request leave.</p><WorkspaceTeamPanel workspaceId={workspaceId} userId={userId} onChanged={async()=>{setStaff(await loadWorkspaceStaffNames(workspaceId));}} onLocked={()=>{}}/></details>}
  <p className="text-sm mt-2 text-neutral-600">Manage roles, skills, working availability and time off. Archived workers remain in history.</p>
  {pending&&<button className="btn-secondary my-3" disabled={busy||storageBlocked||!ready} onClick={()=>void save(true)}>{busy?'RETRYING...':pending.workerId?(pending.active?'RETRY SAME RESTORE / UPDATE':'RETRY SAME ARCHIVE'):'RETRY SAME SAVE'}</button>}
  <button className="btn-primary my-3" disabled={busy||!!pending||!ready||storageBlocked} onClick={()=>{setDraft(blank());setEditing(true);setMessage(''); requestAnimationFrame(()=>document.getElementById("worker-edit-form")?.scrollIntoView({behavior:"smooth",block:"start"}));}}>ADD WORKER</button>

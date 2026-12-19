@@ -29,7 +29,7 @@ describe('My rota (worker view)',()=>{
   expect(screen.getByText('Walsall')).toBeInTheDocument();
   expect(screen.getByText('Sickness')).toBeInTheDocument();
   expect(screen.getByText(/25 days left/)).toBeInTheDocument();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button').map(b=>b.textContent)).toEqual(['REQUEST LEAVE']);
  });
  it('says so plainly when there is nothing booked',async()=>{
   mocks.rows.scheduling_assignments=[];mocks.rows.scheduling_worker_unavailability=[];mocks.rows.annual_leave_accounts=[];

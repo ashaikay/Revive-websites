@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import {formatSchedulingInstant} from '@/services/schedulingDisplay';
 import {formatLeaveBalance,loadMyRota,type MyRota} from '@/services/schedulingWorkerLogins';
+import {MyLeaveRequests} from './MyLeaveRequests';
 
 const timeOffLabel={leave:'Annual leave',unavailable:'Unavailable',sickness:'Sickness'} as const;
 
@@ -15,6 +16,7 @@ export function MyRotaView({workspaceId,workerId,timezone}:{workspaceId:string;w
  return <section className="rev-scheduling rev-my-rota w-full max-w-3xl" aria-labelledby="my-rota-heading">
   <header className="rev-hub-heading"><div><p className="rev-hub-eyebrow">Hello {rota.workerName}</p><h1 id="my-rota-heading">My rota</h1></div></header>
   {rota.balance&&<p className="rev-hub-surface p-4 my-4 text-lg"><strong>Annual leave:</strong> {formatLeaveBalance(rota.balance)}</p>}
+  <MyLeaveRequests workspaceId={workspaceId}/>
   <section className="rev-hub-surface p-4 my-4" aria-labelledby="my-shifts-heading">
    <h2 id="my-shifts-heading" className="text-xl font-semibold">My shifts</h2>
    {rota.shifts.length===0?<p className="mt-2">You have no upcoming shifts.</p>:
