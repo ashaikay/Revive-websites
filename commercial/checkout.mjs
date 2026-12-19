@@ -1,7 +1,7 @@
 // Server only. Pass a test Stripe SDK client and a private commercial order store.
-const packages = new Map(Object.entries({starter:349,business:699,growth:1299,custom:2499,ai_business_systems:999,business_automation:499,website_enhancements:299,design_only:0}))
+const packages = new Map(Object.entries({starter:349,business:699,growth:1299,custom:2499,ai_business_systems:999,business_automation:1299,website_enhancements:299,design_only:0}))
 const social = {social_ad:49,social_posts:149,social_reels:299}
-const extras = new Map(Object.entries({...social,logo:49,flyer:29,business_cards:19,favicon:9,brand_pack:89,ai:999,booking:149,automation:499}))
+const extras = new Map(Object.entries({...social,logo:49,flyer:29,business_cards:19,favicon:9,brand_pack:89,ai:999,booking:149,automation:1299}))
 export function estimate(input){
   const {tier,addons,plan}=input
   if(Object.keys(input).sort().join()!=='addons,plan,tier'||!packages.has(tier)||

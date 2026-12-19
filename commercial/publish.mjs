@@ -12,6 +12,14 @@ assert.match(read('config.js').trim(),/^window\.SUPABASE_URL = "https:\/\/ntbowg
 for(const file of ['book.html','index.html','config.js','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp']){
  copyFileSync(file,out+'/'+file)
 }
+// REV CRM intake on the live form: off unless the Netlify production env sets REV_WEB_INTAKE_LIVE=true.
+// The form falls back to the quotes table whenever REV is unavailable.
+if(process.env.REV_WEB_INTAKE_LIVE==='true'){
+ writeFileSync(out+'/config.js',read('config.js').trim()+'\nwindow.REV_WEB_INTAKE = { url: window.SUPABASE_URL, key: window.SUPABASE_ANON_KEY };\n')
+ const page=read(out+'/index.html').replace('No payment has been taken.','No payment has been taken. <span id="rev-web-reference"></span>')
+ assert(page.includes('id="rev-web-reference"'))
+ writeFileSync(out+'/index.html',page)
+}
 publishDemos(out)
 const html=read('index.html')+read('book.html')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
