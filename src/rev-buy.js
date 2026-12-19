@@ -167,7 +167,7 @@
       requestKey = requestKey || uuid();
       busy = true; msg.textContent = ''; render();
       fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestKey: requestKey, email: email, contactName: name, businessName: business, products: s.products, carePlan: s.care.id }) })
+        body: JSON.stringify({ requestKey: requestKey, email: email, contactName: name, businessName: business, products: s.products, ...(s.care.id !== 'none' ? { carePlan: s.care.id } : {}) }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
         .then(function (r) {
           if (r.ok && r.body && /^https:\/\/checkout\.stripe\.com\//.test(r.body.url)) { window.location.assign(r.body.url); return; }
