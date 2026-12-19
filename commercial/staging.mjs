@@ -1,0 +1,26 @@
+// Build a staging copy of the commercial site whose quote form writes to the REV CRM
+// intake on a NON-production Supabase project. Never used by Netlify production.
+// Usage: REV_WEB_STAGING_URL=http://127.0.0.1:54321 REV_WEB_STAGING_KEY=<anon/publishable> node commercial/staging.mjs
+import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {publishDemos} from './publish-demos.mjs'
+const out='rev-staging'
+const url=process.env.REV_WEB_STAGING_URL??'', key=process.env.REV_WEB_STAGING_KEY??''
+assert(/^https?:\/\/[^/]+$/.test(url),'REV_WEB_STAGING_URL required (origin only)')
+assert(!url.includes('ntbowgutwyyhhnmkadlv'),'Refusing to point staging at the production project')
+assert(key.length>20&&!/service_role|sb_secret_/.test(key)&&!key.startsWith('sb_secret'),'Browser key only')
+if(key.startsWith('eyJ'))assert.equal(JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role,'anon','Browser key only')
+assert(!existsSync(out),'Use a clean directory')
+for(const dir of ['','/src','/public'])mkdirSync(out+dir)
+const read=file=>readFileSync(file,'utf8')
+const home=read('index.html')
+  .replace('data-netlify="true"','')
+  .replace('<form id="quote-form"','<p role="note">STAGING. Use fictional details only.</p><form id="quote-form"')
+  .replace('No payment has been taken.','No payment has been taken. <span id="rev-web-reference"></span>')
+assert(home.includes('id="rev-web-reference"'))
+writeFileSync(out+'/index.html',home)
+writeFileSync(out+'/config.js',`window.REV_WEB_INTAKE = ${JSON.stringify({url,key})};\n`)
+for(const file of ['book.html','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp'])copyFileSync(file,out+'/'+file)
+publishDemos(out)
+writeFileSync(out+'/_headers','/*\n  X-Robots-Tag: noindex, nofollow\n')
+console.log('Staging site built in '+out)

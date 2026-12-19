@@ -1566,6 +1566,18 @@ h6 { font-size: 1rem; }
   display: block;
 }
 
+@media (max-width: 600px) {
+  /* The desktop padding left only ~190px for the confirmation text on phones. */
+  .form-success {
+    padding: var(--space-xl) var(--space-md);
+  }
+}
+
+#rev-web-reference {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
 .success-icon {
   width: 80px;
   height: 80px;

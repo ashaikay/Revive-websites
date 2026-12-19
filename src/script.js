@@ -164,6 +164,44 @@ function initFAQAccordion() {
 // MULTI-STEP QUOTE FORM
 // =============================================
 
+// ---- REV WEB staging intake: one enquiry -> one CRM lead (server decides workspace and recipient).
+let revWebIntakeKey = null;
+const REV_WEB_PACKAGES = { starter: 'starter', business: 'business', growth: 'growth', custom: 'enterprise' };
+function revWebEnquiryFromPayload(p) {
+  const clean = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+  const list = v => (Array.isArray(v) && v.length ? v.join(', ') : null);
+  const summary = [
+    ['Project', p.project_type], ['Business type', p.business_type], ['Current site', p.current_url],
+    ['Audience', p.target_audience], ['Pages', p.page_count], ['Budget', p.budget],
+    ['Pages needed', list(p.pages_needed)], ['Features', list(p.features_needed)],
+    ['Design add-ons', list(p.design_addons)], ['Care plan', p.maintenance_plan],
+    ['Payment', p.payment_option], ['Launch', p.launch_date], ['Preferred contact', p.contact_method],
+  ].filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join('\n');
+  const message = [clean(p.project_details, 1200), summary].filter(Boolean).join('\n\n').slice(0, 2000);
+  const phone = clean(p.phone, 40);
+  const enquiry = {
+    name: clean(p.full_name, 120), email: clean(p.email, 254), business: clean(p.business_name, 160),
+    phone: phone && /^[0-9 +()-]+$/.test(phone) ? phone : null,
+    sector: 'other', message: message || null, package: REV_WEB_PACKAGES[p.selected_package] || null,
+  };
+  for (const k of Object.keys(enquiry)) if (enquiry[k] === null) delete enquiry[k];
+  return enquiry;
+}
+async function submitRevWebEnquiry(config, payload) {
+  if (!/^https?:\/\//.test(config.url || '') || !config.key) throw new Error('Intake unavailable');
+  // One key per enquiry: retries and double taps reuse it, so the server never makes a second lead.
+  revWebIntakeKey = revWebIntakeKey || (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : null);
+  if (!revWebIntakeKey) throw new Error('Intake unavailable');
+  const response = await fetch(config.url.replace(/\/$/, '') + '/rest/v1/rpc/submit_rev_web_enquiry', {
+    method: 'POST',
+    headers: { apikey: config.key, Authorization: 'Bearer ' + config.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_idempotency_key: revWebIntakeKey, p_enquiry: revWebEnquiryFromPayload(payload) }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body || !body.reference) throw new Error('Intake failed');
+  return body;
+}
+
 function initQuoteForm() {
   const form = document.getElementById('quote-form');
   if (!form) return;
@@ -252,7 +290,13 @@ function initQuoteForm() {
 
     // Supabase integration
     try {
-      if (window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase) {
+      if (window.REV_WEB_INTAKE) {
+        // Staging only: REV CRM intake. Production config.js does not define REV_WEB_INTAKE.
+        const result = await submitRevWebEnquiry(window.REV_WEB_INTAKE, payload);
+        revWebIntakeKey = null;
+        const reference = document.getElementById('rev-web-reference');
+        if (reference) reference.textContent = 'Reference: ' + result.reference;
+      } else if (window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase) {
         const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
         const { error } = await supabase.from('quotes').insert([payload]);
         if (error) throw error;
