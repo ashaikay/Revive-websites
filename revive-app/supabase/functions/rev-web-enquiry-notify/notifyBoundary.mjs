@@ -45,6 +45,8 @@ export async function deliverPendingAlerts(deps) {
       outcome = error?.name === 'MicrosoftGraphRejectedError' ? 'rejected' : 'unknown';
       // HTTP status only (e.g. 403, 404): enough to diagnose, never message bodies or tokens.
       if (Number.isInteger(error?.status)) summary.providerStatuses.push(error.status);
+      // Error type name only (e.g. TimeoutError, TypeError): never messages, URLs or tokens.
+      else summary.providerStatuses.push(String(error?.detail ?? error?.name ?? 'Error').slice(0, 40));
     }
     summary[outcome === 'sent' ? 'sent' : outcome]++;
     await finish(n.id, outcome);
@@ -89,8 +91,9 @@ export function makeTelegramSender(botToken, chatId, fetchImpl = fetch) {
         body: JSON.stringify({ chat_id: chatId, text: `🚨 ${subject}\n\n${body}`.slice(0, 4000) }),
         signal: AbortSignal.timeout(10000),
       });
-    } catch {
-      const e = new Error('Telegram outcome unknown.'); e.name = 'TelegramOutcomeUnknownError'; throw e;
+    } catch (cause) {
+      const e = new Error('Telegram outcome unknown.'); e.name = 'TelegramOutcomeUnknownError';
+      e.detail = String(cause?.name ?? 'Error').slice(0, 40); throw e;
     }
     const data = await response.json().catch(() => null);
     if (response.ok && data?.ok === true) return { outcome: 'accepted_by_provider' };
