@@ -55,3 +55,47 @@ with customer-specific services remains scoped and approved.
 4. Connect draft and approved send pipeline; exercise with internal inboxes
    before external prospects, include verified attachments and stop rules.
 5. Run the full acceptance gates before commercial product launch.
+
+## Checkpoint 2 — authenticated, read-only preview candidate (18 Dec 2026)
+
+Added the runtime-neutral preview core in `supabase/functions/_shared/commercialLeadPreview.mjs` and a review-only Edge Function candidate in `supabase/functions/rev-commercial-lead-preview`. Original offline entry point and expectations are preserved.
+
+Reviewed the core and opportunity migrations at the stated baseline, plus the
+existing prepared-work repository and supervised email boundary. Reuse
+`contacts` (id, workspace_id, name, company, email), `contact_suppressions`
+(contact_id, workspace_id, reason), and `workspace_members` (role, status).
+The later commit step should reuse the `opportunities` lifecycle, with
+`opportunity_type=commercial_lead`, stage=new, source=manual_lead or approved
+discovery, and server-controlled provenance. No migration is included here.
+
+Security: explicit origin list, genuine verified auth, active owner/admin on
+the selected workspace, tenant-scoped caller-client reads and a second
+membership check, bounded JSON request, exact-count paginated snapshots with
+a size cap, refusal on incomplete or cross-tenant snapshot, contact-ID
+suppression mapped to normalized existing email, conservative company/name
+matching, no service role, no write/send authority. Responses are no-store.
+No new provider or paid requests.
+
+Limitations: suppression is contact-scoped, not a universal address-level opt-out
+registry. Contacts lack a registry number/provenance field. Source evidence
+needs independent review and company identity matching still needs a persistent
+provenance contract. Multi-query/paginated reads are advisory and not a
+transactionally consistent write-time check. A future import commit must
+atomically recheck authorization, suppression and duplicates, and be idempotent.
+No CRM records were written and no email was sent.
+
+Test with Node 22+:
+```sh
+node --test revive-app/scripts/lead-import/*.test.mjs
+```
+18 synthetic tests passed locally. Offline register: 25 records, 10 structurally
+reviewable, 15 need review, 0 authorized; real suppression not checked.
+No Deno or running local Supabase available here; the actual SDK adapter,
+RLS, function deployment and authenticated end-to-end behavior remain untested.
+
+Do not deploy or turn on `REV_COMMERCIAL_LEAD_PREVIEW_ENABLED` until reviewed
+against the actual software branch, local Supabase/Deno tests pass and exact
+allowed origins are configured. Keep it off in production by default.
+Next: verify local two-workspace RLS and real auth, then design transactional
+write/approval/provenance and a UI for selective review. Use an internal inbox
+for the supervised email-and-reply pilot before sending to prospects.
