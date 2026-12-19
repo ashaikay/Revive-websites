@@ -84,7 +84,8 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
       const sells = bb.services.filter(x => x.active).map(x => x.name).slice(0, 4).join(', ');
       const customers = bb.profile?.targetCustomers ?? '';
       if (sells || customers) setBrain({ sells, customers });
-      const area = bb.profile?.serviceAreas?.[0];
+      // A service area like "United Kingdom" is a country, not a town: don't use it as the town.
+      const area = bb.profile?.serviceAreas?.find(a => !COUNTRIES.some(c => c.name.toLowerCase() === a.trim().toLowerCase()) && !/^(uk|nationwide|worldwide|online)$/i.test(a.trim()));
       if (!b && area) setBrief(x => (x.area ? x : { ...x, area: area.slice(0, 60) }));
     })();
     void loadAutoFind(workspaceId).then(a => { if (alive && a) setAuto(a); }).catch(() => undefined);
