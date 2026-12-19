@@ -29,7 +29,7 @@ export function SchedulingModule({workspaceId,userId}:{workspaceId:string;userId
   mounted.current=true;let current=true;setAccess('loading');
   void(async()=>{try{
    const permission=await loadSchedulingManagement(workspaceId,userId);
-   if(!mounted.current||!current)return;if(!permission.canManage){const own=await loadMyWorkerId(workspaceId).catch(()=>null);if(mounted.current&&current){setMyWorkerId(own);setAccess('denied');}return;}setOrganisationManager(permission.managed);setAccess('allowed');
+   if(!mounted.current||!current)return;if(!permission.canManage){setAccess('denied');return;}setOrganisationManager(permission.managed);setAccess('allowed');
     try{const saved=restoreWorkerAttempt(window.sessionStorage,workspaceId,userId);if(mounted.current&&saved){setPending(saved);setMessage(`${saved.workerId?(saved.active?'A worker restore or update':'A worker archive'):'A new worker save'} for ${saved.displayName} is unconfirmed. Use the retry control at the top of Scheduling; the original request will be reused.`);}}catch{if(mounted.current&&current){setStorageBlocked(true);setMessage('Pending save information could not be read. Contact support before adding another worker.');}}
    let timezoneWarning='';try{const policy=await loadBusinessHours(workspaceId,async(columns,ws)=>{if(!supabaseClient)throw new Error('Unavailable');const {data,error}=await supabaseClient.from('workspace_calendar_business_hours').select(columns).eq('workspace_id',ws);if(error)throw new Error('Unavailable');return data;});if(mounted.current&&current)setWorkspaceTimezone(policy?.timezone??'Europe/London');}catch{timezoneWarning='Workspace timezone could not be loaded. Sickness recording is unavailable until it can be confirmed.';}
    void Promise.all([loadWorkerLogins(workspaceId),loadWorkspaceStaffNames(workspaceId)]).then(([l,n])=>{if(mounted.current&&current){setLogins(l);setStaff(n);}}).catch(()=>{/* Staff logins are optional; the rest of Scheduling still works. */});
@@ -37,6 +37,7 @@ export function SchedulingModule({workspaceId,userId}:{workspaceId:string;userId
   }catch{if(mounted.current&&current)setMessage('Scheduling could not be loaded. Refresh to try again.');}})();
   return()=>{current=false;mounted.current=false;};
  },[workspaceId,userId]);
+ useEffect(()=>{if(access!=='denied')return;let current=true;void loadMyWorkerId(workspaceId).catch(()=>null).then(own=>{if(current)setMyWorkerId(own);});return()=>{current=false;};},[access,workspaceId]);
  useEffect(()=>{let current=true;const check=()=>{void loadSchedulingManagement(workspaceId,userId).then(value=>{if(current){if(!value.canManage)setAccess('denied');setOrganisationManager(value.managed);}}).catch(()=>{if(current){setAccess('denied');setMessage('Scheduling permission could not be checked. Refresh or contact your organisation owner.');}});};const timer=window.setInterval(check,30000);window.addEventListener('focus',check);return()=>{current=false;window.clearInterval(timer);window.removeEventListener('focus',check);};},[workspaceId,userId]);
  const save=async(retry=false,worker:Worker|null=null,active?:boolean)=>{
   if(locked.current||access!=='allowed'||!ready||storageBlocked)return;
