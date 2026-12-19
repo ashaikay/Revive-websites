@@ -238,3 +238,39 @@ test('fresh details: off without Google, refused over the allowance, bad input r
   assert.equal((await (await handleLeadFinderSearch(detailsReq(), busy.d)).json()).code, 'provider_busy');
   assert.deepEqual(busy.log.fail[0], { target_search_id: 77, initiating_user_id: U, code: 'provider_busy', calls_used: 1 });
 });
+
+const SECRET = 'x'.repeat(40);
+const cronReq = (secret = SECRET) => new Request('https://x/functions/v1/rev-lead-finder-search', { method: 'POST', headers: { 'x-rev-autofind-secret': secret, 'content-type': 'application/json' }, body: '{"action":"autofind"}' });
+
+test('auto-find: needs the secret; runs each due brief once through the same limits; records the outcome', async () => {
+  const finished = [];
+  const d = deps({
+    autofindSecret: SECRET,
+    claimAutofind: async () => [
+      { workspaceId: W, userId: U, count: 10, brief: BRIEF },
+      { workspaceId: W, userId: U, count: 7, brief: BRIEF },
+    ],
+    finishAutofind: async (input) => { finished.push(input); },
+  });
+  assert.equal((await handleLeadFinderSearch(cronReq('wrong'), d)).status, 401);
+  assert.equal((await handleLeadFinderSearch(cronReq(SECRET), deps({ autofindSecret: 'short', claimAutofind: async () => [] }))).status, 401, 'short secret refused');
+  const res = await handleLeadFinderSearch(cronReq(), d);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ran: 2, added: 5 });
+  assert.equal(d.calls.begin.length, 1, 'bad job never searches');
+  assert.equal(d.calls.begin[0].wanted, 10);
+  assert.deepEqual(finished, [{ target_workspace_id: W, run_status: 'done', added: 5 }, { target_workspace_id: W, run_status: 'invalid_brief', added: 0 }]);
+});
+
+test('auto-find: a business over its limit is recorded, others still run', async () => {
+  const finished = [];
+  let n = 0;
+  const d = deps({
+    autofindSecret: SECRET,
+    begin: async () => { n += 1; if (n === 1) throw new Error('Monthly allowance reached'); return 41; },
+    claimAutofind: async () => [{ workspaceId: W, userId: U, count: 5, brief: BRIEF }, { workspaceId: W, userId: U, count: 5, brief: BRIEF }],
+    finishAutofind: async (input) => { finished.push(input); },
+  });
+  await handleLeadFinderSearch(cronReq(), d);
+  assert.deepEqual(finished.map(f => f.run_status), ['allowance', 'done']);
+});

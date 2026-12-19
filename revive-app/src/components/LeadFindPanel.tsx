@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   countryName, COUNTRIES, decideLead, DEFAULT_BRIEF, HOLD_LABEL, LEAD_SECTORS, LeadFinderRefused, loadActivity, loadBrief, loadLiveDetails,
-  MUST_HAVE_LABEL, saveBrief, searchLeads, SOURCE_NAME, labelForSector,
-  type ActivityRow, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
+  loadAutoFind, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS,
+  type ActivityRow, type AutoFind, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
+import { loadBusinessBrain } from '@/services/businessBrainService';
 
 const COUNTS = [5, 10, 20] as const;
 const RADII = [5, 10, 25, 50] as const;
@@ -68,7 +69,27 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   const [live, setLive] = useState<Record<string, LiveDetails>>({});
   const [keeping, setKeeping] = useState<string | null>(null);
 
-  useEffect(() => { void loadBrief(workspaceId).then(b => { if (b) { setBrief(b); setEditing(false); } }); }, [workspaceId]);
+  const [auto, setAuto] = useState<AutoFind>({ enabled: false, weekday: 1, count: 10, lastRunOn: null, lastStatus: null, lastAdded: null });
+  const [brain, setBrain] = useState<{ sells: string; customers: string } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const b = await loadBrief(workspaceId).catch(() => null);
+      if (!alive) return;
+      if (b) { setBrief(b); setEditing(false); }
+      // Business Brain: show what you sell and who to, and start a new brief in your first service area.
+      const bb = await loadBusinessBrain(workspaceId).catch(() => null);
+      if (!alive || !bb) return;
+      const sells = bb.services.filter(x => x.active).map(x => x.name).slice(0, 4).join(', ');
+      const customers = bb.profile?.targetCustomers ?? '';
+      if (sells || customers) setBrain({ sells, customers });
+      const area = bb.profile?.serviceAreas?.[0];
+      if (!b && area) setBrief(x => (x.area ? x : { ...x, area: area.slice(0, 60) }));
+    })();
+    void loadAutoFind(workspaceId).then(a => { if (alive && a) setAuto(a); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [workspaceId]);
   useEffect(() => { if (view === 'activity') void loadActivity(workspaceId).then(setActivity).catch(() => say('Activity could not be loaded.')); }, [view, workspaceId]);
 
   const set = <K extends keyof LeadBrief>(k: K, v: LeadBrief[K]) => setBrief(b => ({ ...b, [k]: v }));
@@ -89,6 +110,14 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     if (!briefReady) { say('Add the type of business and a town.'); return; }
     const clean = { ...brief, area: brief.area.trim(), keywords: brief.keywords.trim(), exclude: brief.exclude.trim() };
     void act('brief', async () => { await saveBrief(workspaceId, clean); setBrief(clean); setEditing(false); return 'Brief saved.'; }, 'Your brief could not be saved.');
+  };
+  const changeAuto = (next: Partial<AutoFind>) => {
+    const merged = { ...auto, ...next };
+    void act('auto', async () => {
+      await saveAutoFind(workspaceId, merged.enabled, merged.weekday, merged.count);
+      setAuto(merged);
+      return merged.enabled ? `Auto-find is on: ${merged.count} leads every ${WEEKDAYS[merged.weekday - 1]}.` : 'Auto-find is off.';
+    }, 'Auto-find could not be saved. Try again.');
   };
   const find = () => void act('search', async () => {
     const r = await searchLeads(workspaceId, brief, count);
@@ -119,6 +148,8 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     {editing ? (
       <form className="rev-hub-surface flex flex-col gap-4" onSubmit={save} aria-label="Lead brief">
         <h2 className="text-lg font-semibold">Your lead brief</h2>
+        {brain && <p className="text-sm text-neutral-700 bg-neutral-100 rounded p-2" aria-label="From your Business page">
+          {brain.sells && <><b>You sell:</b> {brain.sells}. </>}{brain.customers && <><b>Your customers:</b> {brain.customers}</>}</p>}
         <fieldset className="flex flex-col gap-1 text-sm"><legend className="mb-1">Who do you sell to?</legend>
           <div className="flex gap-2 flex-wrap">{BUYERS.map(b => <label key={b.id} className={`px-3 py-1.5 rounded border cursor-pointer ${brief.buyer === b.id ? 'border-emerald-700 bg-emerald-50 font-semibold' : 'border-neutral-300'}`}>
             <input type="radio" name="buyer" className="sr-only" checked={brief.buyer === b.id} onChange={() => set('buyer', b.id)} />{b.label}</label>)}</div>
@@ -167,6 +198,15 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
           {typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) > 0 && <Meter label="Search credits this month" used={allowance.callsUsed ?? 0} limit={allowance.callsLimit} />}
         </div>}
         {allowance && typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) >= allowance.callsLimit && <p className="text-sm font-semibold">This month’s search credits are used. More on the 1st.</p>}
+        <div className="flex flex-wrap items-center gap-2 text-sm border-t pt-3" aria-label="Auto-find">
+          <label className="flex gap-2 items-center font-medium"><input type="checkbox" checked={auto.enabled} disabled={busy !== null}
+            onChange={e => changeAuto({ enabled: e.target.checked })} />Auto-find every</label>
+          <select aria-label="Day" value={auto.weekday} disabled={busy !== null} onChange={e => changeAuto({ weekday: Number(e.target.value) })}>
+            {WEEKDAYS.map((d, i) => <option key={d} value={i + 1}>{d}</option>)}</select>
+          <select aria-label="How many" value={auto.count} disabled={busy !== null} onChange={e => changeAuto({ count: Number(e.target.value) as 5 | 10 | 20 })}>
+            {COUNTS.map(c => <option key={c} value={c}>{c} leads</option>)}</select>
+          {auto.lastRunOn && <span className="text-neutral-600">Last run {day(auto.lastRunOn)}: {auto.lastStatus === 'done' ? `${auto.lastAdded ?? 0} added` : auto.lastStatus === 'running' ? 'running' : 'not finished (limit or error)'}</span>}
+        </div>
         {noneLeft && allowance && <p className="text-sm font-semibold">All {allowance.limit} leads used. More on {allowance.resetsOn ? day(allowance.resetsOn) : 'the 1st'}, or ask us about a bigger plan.</p>}
         {!noneLeft && searchesLeft === 0 && <p className="text-sm font-semibold">All searches used today. More tomorrow.</p>}
       </div>

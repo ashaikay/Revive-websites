@@ -329,6 +329,7 @@ export function pickSource(country, providers, keys) {
  *       beginDetails(input), finishDetails(input)
  */
 export async function handleLeadFinderSearch(request, deps) {
+  if (request.headers.has('x-rev-autofind-secret')) return handleAutofind(request, deps);
   const origin = request.headers.get('origin');
   const allow = Boolean(origin) && Array.isArray(deps.allowedOrigins) && deps.allowedOrigins.includes(origin);
   const headers = {
@@ -356,25 +357,34 @@ export async function handleLeadFinderSearch(request, deps) {
     return reply(400, { error: 'Check your brief: type of business, country and town are needed.' });
   }
   const workspaceId = body.workspaceId.toLowerCase();
-  let userId = null;
-  let searchId = null;
-  let calls = 0;
+  let userId;
   try {
     userId = await deps.getUserId(authorization);
     if (typeof userId !== 'string' || !UUID.test(userId)) return reply(401, { error: 'Authentication required.' });
     if (!await deps.canManage(authorization, workspaceId, userId)) return reply(403, { error: 'Only owners and admins with Lead Generation can search.' });
+  } catch { return reply(503, { error: 'Search could not be finished. Try again.' }); }
+  const out = await runSearch(workspaceId, userId, brief, body.count, deps);
+  return reply(out.status, out.body);
+}
+
+/** One search: reserve (limits and caps), call the provider, score, save. Used by hand and by auto-find. */
+export async function runSearch(workspaceId, userId, brief, count, deps) {
+  const refuse = (code, status = 409) => ({ status, code, body: { code, error: MESSAGES[code] } });
+  let searchId = null;
+  let calls = 0;
+  try {
     const source = pickSource(brief.country, deps.providers ?? [], deps.keys ?? {});
     if (source === 'off' || source === 'country_off') return refuse(source);
-    const maxCalls = source === 'google_places' ? googleCallsFor(body.count) : source === 'companies_house' ? 1 : 0;
+    const maxCalls = source === 'google_places' ? googleCallsFor(count) : source === 'companies_house' ? 1 : 0;
     try {
       searchId = await deps.begin({ target_workspace_id: workspaceId, initiating_user_id: userId, target_source: source,
-        target_brief: brief, wanted: body.count, max_calls: maxCalls });
+        target_brief: brief, wanted: count, max_calls: maxCalls });
     } catch (error) {
       const code = DB_CODES[error?.message];
       if (code) return refuse(code, 429);
       throw error;
     }
-    const raw = source === 'google_places' ? await searchGooglePlaces(brief, body.count, deps.keys.google, deps.fetcher)
+    const raw = source === 'google_places' ? await searchGooglePlaces(brief, count, deps.keys.google, deps.fetcher)
       : source === 'companies_house' ? await searchCompaniesHouse(brief, deps.keys.companiesHouse, deps.fetcher)
       : { leads: sampleLeads(brief), calls: 0 };
     calls = raw.calls;
@@ -384,8 +394,8 @@ export async function handleLeadFinderSearch(request, deps) {
     if (!saved || saved.workspaceId !== workspaceId || !Number.isInteger(saved.added)) throw new Error('Invalid result');
     // Google details go back to the screen only; the database keeps the place ID.
     const live = source === 'google_places' ? Object.fromEntries(leads.map(l => [l.sourceRef, liveDetails(l)])) : undefined;
-    return reply(200, { source, wanted: body.count, checked: raw.leads.length, matched: leads.length, added: saved.added, held: saved.held,
-      ...(live ? { live } : {}) });
+    return { status: 200, code: 'done', added: saved.added, body: { source, wanted: count, checked: raw.leads.length, matched: leads.length,
+      added: saved.added, held: saved.held, ...(live ? { live } : {}) } };
   } catch (error) {
     if (error instanceof LeadSearchError) calls = Math.max(calls, error.calls);
     const code = error instanceof LeadSearchError ? error.code : 'unexpected';
@@ -393,8 +403,39 @@ export async function handleLeadFinderSearch(request, deps) {
       try { await deps.fail({ target_search_id: searchId, initiating_user_id: userId, code, calls_used: calls }); } catch { /* best effort */ }
     }
     if (MESSAGES[code]) return refuse(code, code === 'area_not_found' ? 400 : 502);
-    return reply(503, { error: 'Search could not be finished. Try again.' });
+    return { status: 503, code: 'unexpected', body: { error: 'Search could not be finished. Try again.' } };
   }
+}
+
+/**
+ * Weekly auto-find, called by the scheduler: POST { action: 'autofind' } with header
+ * x-rev-autofind-secret. Claims the businesses due today and runs each saved brief once.
+ * deps: autofindSecret, claimAutofind(), finishAutofind(input) plus the search deps.
+ */
+export async function handleAutofind(request, deps) {
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
+  const secret = typeof deps.autofindSecret === 'string' ? deps.autofindSecret : '';
+  const given = request.headers.get('x-rev-autofind-secret') ?? '';
+  if (secret.length < 32 || !sameText(given, secret)) return json(401, { error: 'Not allowed.' });
+  let due;
+  try { due = await deps.claimAutofind(); } catch { return json(503, { error: 'Could not load auto-finds.' }); }
+  const results = [];
+  for (const job of Array.isArray(due) ? due : []) {
+    const brief = cleanBrief(job?.brief);
+    const ok = brief && typeof job.workspaceId === 'string' && UUID.test(job.workspaceId) && typeof job.userId === 'string' && UUID.test(job.userId) && COUNTS.includes(job.count);
+    const out = ok ? await runSearch(job.workspaceId.toLowerCase(), job.userId, brief, job.count, deps) : { code: 'invalid_brief', added: 0 };
+    try { await deps.finishAutofind({ target_workspace_id: job.workspaceId, run_status: out.code, added: out.added ?? 0 }); } catch { /* logged in searches */ }
+    results.push({ code: out.code, added: out.added ?? 0 });
+  }
+  return json(200, { ran: results.length, added: results.reduce((n, r) => n + r.added, 0) });
+}
+
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 async function handleDetails(body, authorization, deps, reply, refuse) {

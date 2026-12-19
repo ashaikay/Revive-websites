@@ -1,23 +1,33 @@
 import { useEffect, useState } from 'react';
 import {
-  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
-  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead,
+  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
+  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
 
-type Tab = 'leads' | 'find' | 'add';
+type Tab = 'leads' | 'customers' | 'find' | 'add';
+const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
+const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
 const EMPTY: NewLead = { kind: 'person', name: '', business: '', email: '', phone: '', note: '' };
 const STAGES: LeadStage[] = ['new', 'contacted', 'quote', 'won', 'lost'];
 
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
-const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= Date.now() + 12 * 3600 * 1000;
+const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= endOfToday();
+const isLate = (iso: string | null) => iso !== null && new Date(iso).getTime() < new Date(`${londonDate()}T00:00:00Z`).getTime();
 const byNextStep = (a: Lead, b: Lead) => (a.nextActionAt ?? '9999').localeCompare(b.nextActionAt ?? '9999');
 
-/** REV Lead Generation. Your leads (all sources), Find (brief + scored search), Add (person or business). */
-export function LeadFinder({ workspaceId }: { workspaceId: string }) {
-  const [tab, setTab] = useState<Tab>('leads');
+/**
+ * REV Lead Generation and Customers. Your leads (all sources, "Call today" first, one-tap call
+ * outcomes), Customers (won), Find (brief + scored search + weekly auto-find; Lead Generation
+ * only), Add (person or business). canFind = the business has Lead Generation.
+ */
+export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }: { workspaceId: string; canFind?: boolean; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [leads, setLeads] = useState<Lead[]>([]);
+  const [customers, setCustomers] = useState<Lead[]>([]);
+  const [callBack, setCallBack] = useState<{ id: string; on: string } | null>(null);
   const [found, setFound] = useState<FoundLead[]>([]);
   const [allowance, setAllowance] = useState<LeadAllowance | null>(null);
   const [draft, setDraft] = useState<NewLead>(EMPTY);
@@ -27,8 +37,9 @@ export function LeadFinder({ workspaceId }: { workspaceId: string }) {
 
   const refresh = async () => {
     try {
-      const [l, f, a] = await Promise.all([loadLeads(workspaceId), loadFoundLeads(workspaceId), loadAllowance(workspaceId)]);
-      setLeads([...l].sort(byNextStep)); setFound(f); setAllowance(a); setLoadFailed(false);
+      const [l, c] = await Promise.all([loadLeads(workspaceId), loadLeads(workspaceId, 'won')]);
+      setLeads([...l].sort(byNextStep)); setCustomers(c); setLoadFailed(false);
+      if (canFind) { const [f, a] = await Promise.all([loadFoundLeads(workspaceId), loadAllowance(workspaceId)]); setFound(f); setAllowance(a); }
     } catch { setLoadFailed(true); }
   };
   useEffect(() => { void refresh(); }, [workspaceId]);
@@ -56,20 +67,71 @@ export function LeadFinder({ workspaceId }: { workspaceId: string }) {
     return stage === 'won' ? 'Marked as won. Well done.' : stage === 'lost' ? 'Marked as lost.' : `Moved to ${STAGE_LABEL[stage]}.`;
   }, 'That could not be saved. Refresh and try again.');
 
+  const outcome = (lead: Lead, o: Outcome, on?: string) => void run(lead.opportunityId, async () => {
+    const r = await logOutcome(workspaceId, lead.opportunityId, o, on);
+    setCallBack(null);
+    if (o === 'not_for_us') return 'Closed. It won’t come up again.';
+    return r.nextActionAt ? `Saved. Next call ${dayLabel(r.nextActionAt)}.` : 'Saved.';
+  }, 'That could not be saved. Refresh and try again.');
+
+  const today = leads.filter(l => isDue(l.nextActionAt));
+  const later = leads.filter(l => !isDue(l.nextActionAt));
   const toReview = found.filter(l => l.status === 'new' || l.status === 'held').length;
   const dueCount = leads.filter(l => isDue(l.nextActionAt)).length;
   const set = (k: keyof NewLead) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
 
+  const card = (lead: Lead) => (
+    <article key={lead.opportunityId} className="rev-hub-surface flex flex-col gap-2">
+      <div className="flex flex-wrap gap-3 items-start justify-between">
+        <div className="min-w-0">
+          <p className="font-semibold text-neutral-900">{lead.kind === 'business' && lead.company ? lead.company : lead.name}
+            <span className="ml-2 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{lead.kind === 'business' ? 'Business' : 'Person'}</span>
+            <span className="ml-1 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{SOURCE_LABEL[lead.source] ?? 'Other'}</span>
+            {typeof lead.qualityScore === 'number' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-50 text-emerald-900">Score {lead.qualityScore}</span>}
+            {lead.lastOutcome === 'interested' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-700 text-white">Interested</span>}
+          </p>
+          {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
+          <p className="text-sm flex flex-wrap gap-3">
+            {lead.phone && <a className="underline" href={`tel:${lead.phone.replace(/[^+0-9]/g, '')}`}>{lead.phone}</a>}
+            {lead.email && <a className="underline" href={`mailto:${lead.email}`}>{lead.email}</a>}
+            {lead.website && <a className="underline" href={lead.website} target="_blank" rel="noreferrer noopener">Website</a>}
+            {!lead.phone && !lead.email && lead.sourceUrl && <a className="underline" href={lead.sourceUrl} target="_blank" rel="noreferrer noopener">Source record</a>}
+            {!lead.phone && !lead.email && <span className="text-neutral-600">Find a phone number or email</span>}
+          </p>
+          {lead.nextActionAt && <p className={`text-sm ${isLate(lead.nextActionAt) ? 'font-semibold text-red-700' : isDue(lead.nextActionAt) ? 'font-semibold' : 'text-neutral-600'}`}>
+            {isLate(lead.nextActionAt) ? `Overdue since ${dayLabel(lead.nextActionAt)}` : `Call ${isDue(lead.nextActionAt) ? 'today' : dayLabel(lead.nextActionAt)}`}
+            {lead.attempts ? ` · ${lead.attempts} ${lead.attempts === 1 ? 'try' : 'tries'}, no answer` : ''}</p>}
+        </div>
+        <label className="text-sm flex flex-col">Stage
+          <select value={STAGES.includes(lead.stage as LeadStage) ? lead.stage : 'new'} disabled={busy !== null} onChange={e => moveStage(lead, e.target.value as LeadStage)}>
+            {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+          </select>
+        </label>
+      </div>
+      {callBack?.id === lead.opportunityId
+        ? <div className="flex flex-wrap gap-2 items-end">
+          <label className="text-sm flex flex-col">Call back on<input type="date" min={londonDate()} value={callBack.on} onChange={e => setCallBack({ id: lead.opportunityId, on: e.target.value })} /></label>
+          <button type="button" className="btn-primary" disabled={busy !== null || !callBack.on} onClick={() => outcome(lead, 'call_back', callBack.on)}>SAVE</button>
+          <button type="button" className="btn-secondary" onClick={() => setCallBack(null)}>CANCEL</button>
+        </div>
+        : <div className="flex flex-wrap gap-2" role="group" aria-label="How did the call go?">
+          {OUTCOMES.map(o => <button key={o} type="button" className="btn-secondary text-sm" disabled={busy !== null}
+            onClick={() => (o === 'call_back' ? setCallBack({ id: lead.opportunityId, on: londonDate(1) }) : outcome(lead, o))}>{OUTCOME_LABEL[o]}</button>)}
+        </div>}
+    </article>
+  );
+
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 flex flex-col gap-5 rev-leads">
       <header>
-        <h1 className="text-3xl font-bold text-neutral-900">Leads</h1>
-        <p className="text-neutral-600">{leads.length} open{dueCount > 0 ? ` · ${dueCount} to follow up today` : ''}</p>
+        <h1 className="text-3xl font-bold text-neutral-900">{canFind ? 'Leads' : 'Customers'}</h1>
+        <p className="text-neutral-600">{leads.length} open · {customers.length} customer{customers.length === 1 ? '' : 's'}{dueCount > 0 ? ` · ${dueCount} to call today` : ''}</p>
       </header>
 
       <nav className="flex flex-wrap gap-2" role="tablist" aria-label="Leads">
         <button type="button" role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('leads')}>YOUR LEADS</button>
-        <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>
+        <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('customers')}>CUSTOMERS</button>
+        {canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>}
         <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
       </nav>
 
@@ -78,36 +140,34 @@ export function LeadFinder({ workspaceId }: { workspaceId: string }) {
 
       {tab === 'leads' && (
         <section aria-label="Your leads" className="flex flex-col gap-3">
-          {leads.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">No leads yet. Use Find, or add someone you have spoken to.</div>}
-          {leads.map(lead => (
-            <article key={lead.opportunityId} className="rev-hub-surface flex flex-wrap gap-3 items-center justify-between">
+          {leads.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">No leads yet. {canFind ? 'Use Find, or add' : 'Add'} someone you have spoken to.</div>}
+          {today.length > 0 && <h2 className="text-lg font-semibold">Call today ({today.length})</h2>}
+          {today.map(lead => card(lead))}
+          {today.length > 0 && later.length > 0 && <h2 className="text-lg font-semibold mt-2">Coming up</h2>}
+          {later.map(lead => card(lead))}
+        </section>
+      )}
+
+      {tab === 'customers' && (
+        <section aria-label="Customers" className="flex flex-col gap-3">
+          {customers.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">No customers yet. Mark a lead as Won and it moves here.</div>}
+          {customers.map(c => (
+            <article key={c.opportunityId} className="rev-hub-surface flex flex-wrap gap-3 items-center justify-between">
               <div className="min-w-0">
-                <p className="font-semibold text-neutral-900">{lead.kind === 'business' && lead.company ? lead.company : lead.name}
-                  <span className="ml-2 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{lead.kind === 'business' ? 'Business' : 'Person'}</span>
-                  <span className="ml-1 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{SOURCE_LABEL[lead.source] ?? 'Other'}</span>
-                  {typeof lead.qualityScore === 'number' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-50 text-emerald-900">Score {lead.qualityScore}</span>}
-                </p>
-                {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
+                <p className="font-semibold text-neutral-900">{c.kind === 'business' && c.company ? c.company : c.name}</p>
+                {c.kind === 'business' && c.company && c.name !== c.company && <p className="text-sm text-neutral-600">{c.name}</p>}
                 <p className="text-sm flex flex-wrap gap-3">
-                  {lead.phone && <a className="underline" href={`tel:${lead.phone.replace(/[^+0-9]/g, '')}`}>{lead.phone}</a>}
-                  {lead.email && <a className="underline" href={`mailto:${lead.email}`}>{lead.email}</a>}
-                  {lead.website && <a className="underline" href={lead.website} target="_blank" rel="noreferrer noopener">Website</a>}
-                  {!lead.phone && !lead.email && lead.sourceUrl && <a className="underline" href={lead.sourceUrl} target="_blank" rel="noreferrer noopener">Source record</a>}
-                  {!lead.phone && !lead.email && <span className="text-neutral-600">Find a phone number or email</span>}
+                  {c.phone && <a className="underline" href={`tel:${c.phone.replace(/[^+0-9]/g, '')}`}>{c.phone}</a>}
+                  {c.email && <a className="underline" href={`mailto:${c.email}`}>{c.email}</a>}
                 </p>
-                {lead.nextActionAt && <p className={`text-sm ${isDue(lead.nextActionAt) ? 'font-semibold text-red-700' : 'text-neutral-600'}`}>Follow up {dayLabel(lead.nextActionAt)}</p>}
               </div>
-              <label className="text-sm flex flex-col">Stage
-                <select value={STAGES.includes(lead.stage as LeadStage) ? lead.stage : 'new'} disabled={busy !== null} onChange={e => moveStage(lead, e.target.value as LeadStage)}>
-                  {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
-                </select>
-              </label>
+              <p className="text-sm text-neutral-600">{c.wonAt ? `Won ${dayLabel(c.wonAt)}` : 'Won'} · {SOURCE_LABEL[c.source] ?? 'Other'}</p>
             </article>
           ))}
         </section>
       )}
 
-      {tab === 'find' && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} />}
+      {tab === 'find' && canFind && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} />}
 
       {tab === 'add' && (
         <form className="rev-hub-surface flex flex-col gap-3 max-w-lg" onSubmit={submitLead} aria-label="Add a lead">

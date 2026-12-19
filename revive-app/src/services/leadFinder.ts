@@ -176,11 +176,41 @@ export interface Lead {
   opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
   website?: string | null; qualityScore?: number | null;
+  note?: string | null; wonAt?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number;
 }
 
-export async function loadLeads(workspaceId: string): Promise<Lead[]> {
+/** One-tap call outcomes. The database sets the next follow-up date from these. */
+export type Outcome = 'no_answer' | 'call_back' | 'interested' | 'not_for_us';
+export const OUTCOME_LABEL: Record<Outcome, string> = { no_answer: 'No answer', call_back: 'Call back', interested: 'Interested', not_for_us: 'Not for us' };
+export async function logOutcome(workspaceId: string, opportunityId: string, outcome: Outcome, callBackOn?: string): Promise<{ nextActionAt: string | null; stage: string }> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { data, error } = await supabaseClient.rpc('list_rev_leads', { target_workspace_id: workspaceId });
+  const { data, error } = await supabaseClient.rpc('log_rev_lead_outcome', {
+    target_workspace_id: workspaceId, target_opportunity_id: opportunityId, outcome, call_back_on: callBackOn ?? null, outcome_note: null,
+  });
+  if (error) throw new LeadFinderRefused(error.message === 'Invalid date' ? 'Choose today or a later date.' : 'That could not be saved. Refresh and try again.');
+  return data as { nextActionAt: string | null; stage: string };
+}
+
+/** Weekly auto-find: the saved brief runs by itself once a week. weekday 1 = Monday. */
+export interface AutoFind { enabled: boolean; weekday: number; count: 5 | 10 | 20; lastRunOn: string | null; lastStatus: string | null; lastAdded: number | null }
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export async function loadAutoFind(workspaceId: string): Promise<AutoFind | null> {
+  if (!supabaseClient) return null;
+  const { data, error } = await supabaseClient.from('lead_autofind').select('enabled,weekday,lead_count,last_run_on,last_status,last_added').eq('workspace_id', workspaceId).range(0, 0);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  const r = data[0] as Record<string, unknown>;
+  return { enabled: r.enabled === true, weekday: Number(r.weekday), count: Number(r.lead_count) as 5 | 10 | 20,
+    lastRunOn: (r.last_run_on as string | null) ?? null, lastStatus: (r.last_status as string | null) ?? null, lastAdded: (r.last_added as number | null) ?? null };
+}
+export async function saveAutoFind(workspaceId: string, enabled: boolean, weekday: number, count: 5 | 10 | 20): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('set_rev_lead_autofind', { target_workspace_id: workspaceId, turn_on: enabled, run_weekday: weekday, run_count: count });
+  if (error) throw new LeadFinderRefused(error.message === 'Brief needed' ? 'Save your brief first.' : 'Auto-find could not be saved. Try again.');
+}
+
+export async function loadLeads(workspaceId: string, which: 'open' | 'won' = 'open'): Promise<Lead[]> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('list_rev_leads', { target_workspace_id: workspaceId, which });
   if (error || !Array.isArray(data)) throw new Error('Leads unavailable');
   return (data as Lead[]).filter(l => typeof l.opportunityId === 'string' && uuid.test(l.opportunityId));
 }

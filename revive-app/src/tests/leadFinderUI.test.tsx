@@ -7,7 +7,7 @@ const ws = '11111111-1111-4111-8111-111111111111';
 const id1 = '33333333-3333-4333-8333-333333333333', id2 = '44444444-4444-4444-8444-444444444444';
 const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/data/supabaseClient', () => ({ supabaseClient: {
-  from: (table: string) => { const chain = { select: () => chain, eq: () => chain, order: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : mocks.rows, error: null }) }; return chain; },
+  from: (table: string) => { const chain = { select: () => chain, eq: () => chain, order: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : table === 'lead_autofind' ? [] : mocks.rows, error: null }) }; return chain; },
   functions: { invoke: mocks.invoke },
   rpc: mocks.rpc,
 } }));
@@ -25,7 +25,8 @@ const allowance = (left: number) => ({ data: { used: 100 - left, limit: 100, lef
 const opp = '55555555-5555-4555-8555-555555555555';
 const lead = { opportunityId: opp, title: 'Sam - new lead', stage: 'new', source: 'website_enquiry', createdAt: '2026-12-19T05:00:00Z',
   nextActionAt: '2026-12-01T09:00:00Z', name: 'Sam Example', company: null, email: 'sam@example.invalid', phone: '0113 496 0000', sourceUrl: null, kind: 'person' };
-let rpcAnswers: Record<string, () => unknown> = {};
+const won = { ...lead, opportunityId: '66666666-6666-4666-8666-666666666666', name: 'Won Customer Ltd', company: 'Won Customer Ltd', kind: 'business', stage: 'won', wonAt: '2026-12-18T10:00:00Z', nextActionAt: null };
+let rpcAnswers: Record<string, (a?: unknown) => unknown> = {};
 const openFind = async () => { render(<LeadFinder workspaceId={ws} />); fireEvent.click(screen.getByRole('tab', { name: /^FIND( \(\d+\))?$/ })); };
 
 describe('Leads', () => {
@@ -37,12 +38,14 @@ describe('Leads', () => {
       list_rev_lead_activity: () => ({ data: [{ id: 3, at: '2026-12-19T05:10:00Z', by: 'mike@example.invalid', source: 'sample', wanted: 10, found: 12, added: 8, status: 'done', error: null, what: 'Roofers · Austin · US' },
         { id: 2, at: '2026-12-19T05:00:00Z', by: 'mike@example.invalid', source: 'google_places', wanted: 5, found: 0, added: 0, status: 'failed', error: 'provider_busy', what: 'Roofers · Austin · US' }], error: null }),
       get_rev_lead_finder_allowance: () => allowance(99),
-      list_rev_leads: () => ({ data: [lead], error: null }),
+      list_rev_leads: (args?: { which?: string }) => ({ data: args?.which === 'won' ? [won] : [lead], error: null }),
+      log_rev_lead_outcome: () => ({ data: { stage: 'contacted', nextActionAt: '2026-12-21T09:00:00Z' }, error: null }),
+      set_rev_lead_autofind: () => ({ data: { enabled: true }, error: null }),
       decide_rev_lead_finder_result: () => ({ data: { status: 'kept' }, error: null }),
       add_rev_lead: () => ({ data: { status: 'added' }, error: null }),
       set_rev_lead_stage: () => ({ data: { stage: 'contacted' }, error: null }),
     };
-    mocks.rpc.mockImplementation(async (name: string) => rpcAnswers[name]());
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => (rpcAnswers[name] as (a?: unknown) => unknown)(args));
   });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -53,7 +56,9 @@ describe('Leads', () => {
     expect(screen.getByRole('link', { name: 'sam@example.invalid' })).toHaveAttribute('href', 'mailto:sam@example.invalid');
     expect(screen.getByText('Website')).toBeInTheDocument();
     expect(screen.getByText('Person')).toBeInTheDocument();
-    expect(screen.getByText(/to follow up today/)).toBeInTheDocument();
+    expect(screen.getByText(/1 to call today/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Call today (1)' })).toBeInTheDocument();
+    expect(screen.getByText(/Overdue since/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'contacted' } });
     await screen.findByText('Moved to Contacted.');
     expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_stage', { target_workspace_id: ws, target_opportunity_id: opp, new_stage: 'contacted', next_step_on: null });
@@ -165,6 +170,35 @@ describe('Leads', () => {
     await screen.findByText('Live Roofs added to your leads.');
     expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep',
       lead_details: { name: 'Live Roofs', phone: '+1 512 555 0100', email: '', note: '' } });
+  });
+
+  it('call outcomes: one tap saves and sets the next call; call back asks for a day', async () => {
+    render(<LeadFinder workspaceId={ws} />);
+    await screen.findByText('Sam Example');
+    fireEvent.click(screen.getByRole('button', { name: 'No answer' }));
+    await screen.findByText(/Saved. Next call/);
+    expect(mocks.rpc).toHaveBeenCalledWith('log_rev_lead_outcome', { target_workspace_id: ws, target_opportunity_id: opp, outcome: 'no_answer', call_back_on: null, outcome_note: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Call back' }));
+    fireEvent.change(screen.getByLabelText('Call back on'), { target: { value: '2030-01-07' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('log_rev_lead_outcome', expect.objectContaining({ outcome: 'call_back', call_back_on: '2030-01-07' })));
+  });
+
+  it('customers: won leads are listed; without Lead Generation there is no Find', async () => {
+    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="customers" />);
+    await screen.findByText('Won Customer Ltd');
+    expect(screen.getByText(/Won .*18 Dec/)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^FIND/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Customers' })).toBeInTheDocument();
+  });
+
+  it('auto-find: turn on for a day and a number of leads', async () => {
+    await openFind();
+    await screen.findByText('Fresh Roofs Ltd');
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '3' } });
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_autofind', { target_workspace_id: ws, turn_on: false, run_weekday: 3, run_count: 10 }));
+    fireEvent.click(screen.getByLabelText('Auto-find every'));
+    await screen.findByText('Auto-find is on: 10 leads every Wednesday.');
   });
 
   it('add: a person needs a name and a phone or email; a business needs its name', async () => {

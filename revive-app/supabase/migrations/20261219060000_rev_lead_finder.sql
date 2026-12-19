@@ -211,6 +211,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function rev_leads_private.can_manage(uuid, uuid) from public, anon, authenticated;
 
+-- Working the lead list (Your leads, Customers, add, stages) needs Lead Generation or Customers
+-- (CRM). Finding new leads needs Lead Generation.
+create function rev_leads_private.can_work_leads(target_workspace_id uuid, target_user_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (public.has_rev_module_access(target_workspace_id, target_user_id, 'growth')
+          or public.has_rev_module_access(target_workspace_id, target_user_id, 'customers'))
+     and exists (select 1 from public.workspace_members m
+                  where m.workspace_id = target_workspace_id and m.user_id = target_user_id
+                    and m.status = 'active' and m.role in ('owner', 'admin'));
+$$;
+revoke all on function rev_leads_private.can_work_leads(uuid, uuid) from public, anon, authenticated;
+
 create function rev_leads_private.month_start() returns timestamptz
 language sql stable set search_path = '' as $$
   select (pg_catalog.date_trunc('month', now() at time zone 'Europe/London')) at time zone 'Europe/London';
@@ -534,7 +546,7 @@ declare
   e text := nullif(pg_catalog.lower(pg_catalog.btrim(lead_email)), ''); ph text := nullif(pg_catalog.btrim(lead_phone), '');
   note text := nullif(pg_catalog.btrim(lead_note), ''); existing uuid; is_suppressed boolean; new_contact uuid; new_opportunity uuid;
 begin
-  if actor is null or not rev_leads_private.can_manage(target_workspace_id, actor) then raise exception 'Lead finder unavailable'; end if;
+  if actor is null or not rev_leads_private.can_work_leads(target_workspace_id, actor) then raise exception 'Lead finder unavailable'; end if;
   if lead_kind not in ('person', 'business') then raise exception 'Invalid lead'; end if;
   if lead_kind = 'business' and b is null then raise exception 'Business name needed'; end if;
   if lead_kind = 'person' and n is null then raise exception 'Name needed'; end if;
@@ -569,24 +581,29 @@ $$;
 revoke all on function public.add_rev_lead(uuid, text, text, text, text, text, text) from public, anon;
 grant execute on function public.add_rev_lead(uuid, text, text, text, text, text, text) to authenticated;
 
--- Your leads: every new-business lead (found, added by hand, or from the website), newest first.
-create function public.list_rev_leads(target_workspace_id uuid) returns jsonb
+-- Your leads: every new-business lead (found, added by hand, or from the website). which = 'open'
+-- (not won or lost) or 'won' (your customers, newest win first). Includes the last call outcome.
+create function public.list_rev_leads(target_workspace_id uuid, which text default 'open') returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not rev_leads_private.can_manage(target_workspace_id, auth.uid()) then raise exception 'Lead finder unavailable'; end if;
-  return coalesce((select pg_catalog.jsonb_agg(x order by x->>'createdAt' desc) from (
+  if not rev_leads_private.can_work_leads(target_workspace_id, auth.uid()) then raise exception 'Lead finder unavailable'; end if;
+  if which not in ('open', 'won') then raise exception 'Invalid list'; end if;
+  return coalesce((select pg_catalog.jsonb_agg(x order by coalesce(x->>'wonAt', '') desc, x->>'createdAt' desc) from (
     select pg_catalog.jsonb_build_object('opportunityId', o.id, 'title', o.title, 'stage', o.stage, 'source', o.source,
-      'createdAt', o.created_at, 'nextActionAt', o.next_action_at, 'name', c.name, 'company', c.company,
+      'createdAt', o.created_at, 'nextActionAt', o.next_action_at, 'wonAt', o.won_at, 'name', c.name, 'company', c.company,
       'email', c.email, 'phone', c.phone, 'sourceUrl', o.metadata->>'source_url', 'website', o.metadata->>'website',
-      'qualityScore', (o.metadata->>'quality_score')::int,
+      'qualityScore', (o.metadata->>'quality_score')::int, 'note', o.description,
+      'lastOutcome', o.metadata->>'last_outcome', 'lastOutcomeAt', o.metadata->>'last_outcome_at',
+      'attempts', coalesce((o.metadata->>'no_answer_count')::int, 0),
       'kind', coalesce(o.metadata->>'lead_kind', case when c.company is null then 'person' else 'business' end)) x
       from public.opportunities o join public.contacts c on c.workspace_id = o.workspace_id and c.id = o.contact_id
-     where o.workspace_id = target_workspace_id and o.opportunity_type = 'commercial_lead' and o.stage not in ('won', 'lost')
-     order by o.created_at desc limit 300) q), '[]'::jsonb);
+     where o.workspace_id = target_workspace_id and o.opportunity_type = 'commercial_lead'
+       and case when which = 'won' then o.stage = 'won' else o.stage not in ('won', 'lost') end
+     order by o.won_at desc nulls last, o.created_at desc limit 300) q), '[]'::jsonb);
 end;
 $$;
-revoke all on function public.list_rev_leads(uuid) from public, anon;
-grant execute on function public.list_rev_leads(uuid) to authenticated;
+revoke all on function public.list_rev_leads(uuid, text) from public, anon;
+grant execute on function public.list_rev_leads(uuid, text) to authenticated;
 
 -- Move a lead along: new, contacted, quote, won or lost. Sets the next step date (3 days on
 -- unless given); won/lost clear it.
@@ -595,7 +612,7 @@ returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare actor uuid := auth.uid(); o public.opportunities;
 begin
-  if actor is null or not rev_leads_private.can_manage(target_workspace_id, actor) then raise exception 'Lead finder unavailable'; end if;
+  if actor is null or not rev_leads_private.can_work_leads(target_workspace_id, actor) then raise exception 'Lead finder unavailable'; end if;
   if new_stage not in ('new', 'contacted', 'quote', 'won', 'lost') then raise exception 'Invalid stage'; end if;
   update public.opportunities set stage = new_stage, updated_at = now(), last_activity_at = now(),
     next_action_at = case when new_stage in ('won', 'lost') then null

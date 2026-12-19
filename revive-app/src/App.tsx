@@ -4,6 +4,7 @@ import { Navigation } from '@/components/Navigation';
 import { HomeDashboard } from '@/components/HomeDashboard';
 import { REVInterface } from '@/components/REVInterface';
 import { CustomersModule } from '@/components/CustomersModule';
+import { LeadFinder } from '@/components/LeadFinder';
 import { GrowthArea } from '@/components/GrowthArea';
 import { BusinessModule } from '@/components/BusinessModule';
 import { SchedulingModule } from '@/components/SchedulingModule';
@@ -148,7 +149,7 @@ function App() {
 
   const renderWorkspace = (allowedPages?: string[], allowedPage: Page = currentPage) => (
     <div className="rev-app-shell">
-      <Navigation activePage={allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={allowedPages} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
+      <Navigation activePage={allowedPage === 'customers' && hasLeads(allowedPages) ? 'growth' : allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={navPages(allowedPages)} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
 
       <div className="rev-app-body">
       {/* Main Content */}
@@ -156,7 +157,9 @@ function App() {
         {dataProviderMode === 'supabase' && allowedPage === 'rev' && liveSession && <OutlookConnectionPanel key={currentWorkspaceId} workspaceId={currentWorkspaceId} userId={liveSession.userId} />}
         {allowedPage === 'home' && <HomeDashboard workspaceId={currentWorkspaceId} />}
         {allowedPage === 'rev' && <REVInterface workspaceId={currentWorkspaceId} />}
-        {allowedPage === 'customers' && (dataProviderMode === 'supabase' ? <LiveModeNotice /> : <CustomersModule workspaceId={currentWorkspaceId} />)}
+        {allowedPage === 'customers' && (dataProviderMode === 'supabase'
+          ? <LeadFinder key={currentWorkspaceId} workspaceId={currentWorkspaceId} canFind={hasLeads(allowedPages)} initialTab="customers" />
+          : <CustomersModule workspaceId={currentWorkspaceId} />)}
         {allowedPage === 'growth' && <GrowthArea workspaceId={currentWorkspaceId} />}
         {allowedPage === 'business' && <BusinessModule workspaceId={currentWorkspaceId} />}
         {allowedPage === 'scheduling' && (dataProviderMode === 'supabase' && liveSession
@@ -175,9 +178,10 @@ function App() {
   return renderWorkspace();
 }
 
-function LiveModeNotice() {
-  return <div className="max-w-3xl mx-auto px-6 py-16 text-center text-neutral-600">Live mode is connected for workspace context and read-only Business Brain data. This surface remains mock-backed until its Phase 2D.2 write boundary is approved.</div>;
-}
+// Leads and Customers are one list (won leads are customers). With Lead Generation the Leads page
+// holds both, so the separate Customers item is hidden; with only Customers (CRM) it stays.
+const hasLeads = (pages?: string[]) => dataProviderMode === 'supabase' && (!pages || pages.includes('growth'));
+const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages?.includes('growth') ? pages.filter(p => p !== 'customers') : pages);
 
 function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: string) => Promise<void>; error: LoginError | null }) {
   const [email, setEmail] = useState('');
