@@ -5,6 +5,6 @@ export const workspaceNavigationItems = [
   { label: 'Customers', id: 'customers', hash: '#customers', symbol: 'people' },
   { label: 'Outcomes', id: 'programme', hash: '#programme', symbol: 'target' },
   { label: 'Scheduling', id: 'scheduling', hash: '#scheduling', symbol: 'calendar' },
-  { label: 'Growth', id: 'growth', hash: '#growth', symbol: 'growth' },
+  { label: 'Leads', id: 'growth', hash: '#growth', symbol: 'growth' },
   { label: 'Business', id: 'business', hash: '#business', symbol: 'business' },
 ] as const;
