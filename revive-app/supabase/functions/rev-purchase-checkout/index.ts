@@ -3,12 +3,20 @@
 import { handleCheckoutHttp, makeStripe } from '../_shared/revPurchase.mjs';
 import { db, env } from '../_shared/revPurchaseServer.ts';
 
-const allowedOrigins = new Set(env('REV_PURCHASE_ORIGINS').split(',').map((v) => v.trim()).filter(Boolean));
+// Tolerates spaces, capitals and a trailing slash in the secret.
+const allowedOrigins = new Set(env('REV_PURCHASE_ORIGINS').split(',').map((v) => v.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean));
+const enabled = env('REV_PURCHASE_ENABLED').trim().toLowerCase() === 'on';
 
-Deno.serve((request) => handleCheckoutHttp(request, {
-  enabled: env('REV_PURCHASE_ENABLED') === 'on',
+Deno.serve(async (request) => {
+  const response = await handleCheckoutHttp(request, {
+  enabled,
   allowedOrigins,
-  origin: env('REV_PURCHASE_RETURN_ORIGIN'),
+  origin: env('REV_PURCHASE_RETURN_ORIGIN').trim().replace(/\/+$/, ''),
   db,
-  get stripe() { return makeStripe(env('REV_STRIPE_TEST_KEY')); },
-}));
+  get stripe() { return makeStripe(env('REV_STRIPE_TEST_KEY').trim()); },
+  });
+  // Outcome only: method, status, whether on, whether the website address is approved.
+  console.log(JSON.stringify({ method: request.method, status: response.status, enabled,
+    originApproved: allowedOrigins.has((request.headers.get('origin') ?? '').toLowerCase()), approvedOrigins: allowedOrigins.size }));
+  return response;
+});

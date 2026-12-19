@@ -209,6 +209,8 @@ export async function handleCheckoutHttp(request, deps) {
     let body; try { body = JSON.parse(text); } catch { return json(400, { error: 'invalid_request' }, cors); }
     return json(200, await startCheckout(body, deps), cors);
   } catch (error) {
+    // Reason codes only (never request bodies, emails or keys), so failures can be diagnosed.
+    console.error('rev-purchase-checkout', error instanceof InputError ? 'input' : 'server', error?.message, error?.status ?? error?.code ?? '');
     if (error instanceof InputError) return json(400, { error: error.message }, cors);
     return json(502, { error: 'Checkout could not start. Please try again.' }, cors);
   }
