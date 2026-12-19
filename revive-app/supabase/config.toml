@@ -449,3 +449,9 @@ verify_jwt = true
 
 [functions.rev-scheduling-job-requirements-confirm]
 verify_jwt = true
+
+[functions.rev-purchase-checkout]
+verify_jwt = false
+
+[functions.rev-stripe-webhook]
+verify_jwt = false

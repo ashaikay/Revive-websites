@@ -1,0 +1,230 @@
+// REV self-serve purchase: website checkout + Stripe webhook. Pure logic; every side effect
+// (database, Stripe, Supabase Auth) is an injected dependency so it can be tested offline.
+// Rules: Stripe TEST MODE only; price comes from the database catalogue, never the browser;
+// webhooks are accepted only with a valid Stripe signature; each event counts once; a purchase
+// creates at most one workspace; refunds and cancellations pause access, never delete.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+const PRODUCT = /^[a-z_]{2,40}$/;
+const enc = new TextEncoder();
+
+export class InputError extends Error {}
+
+export function assertTestKey(key) {
+  if (!/^(sk|rk)_test_[A-Za-z0-9]+$/.test(String(key ?? ''))) throw new Error('Stripe test mode only');
+}
+
+export function parsePurchaseInput(body) {
+  const b = body ?? {};
+  const keys = Object.keys(b).sort().join();
+  if (keys !== 'businessName,contactName,email,products,requestKey') throw new InputError('invalid_request');
+  const email = String(b.email).trim().toLowerCase();
+  const contactName = String(b.contactName).trim();
+  const businessName = String(b.businessName).trim();
+  if (!UUID.test(String(b.requestKey)) || email.length > 254 || !EMAIL.test(email) ||
+      !contactName || contactName.length > 120 || !businessName || businessName.length > 160 ||
+      !Array.isArray(b.products) || !b.products.length || b.products.length > 10 ||
+      !b.products.every(p => typeof p === 'string' && PRODUCT.test(p)) || new Set(b.products).size !== b.products.length) {
+    throw new InputError('invalid_request');
+  }
+  return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort() };
+}
+
+// Stripe Checkout form body. Monthly modules -> one subscription; setup fees are one-off items on
+// the first invoice. No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
+export function checkoutForm(purchase, origin) {
+  const f = new URLSearchParams();
+  const subscription = purchase.monthly > 0;
+  f.set('mode', subscription ? 'subscription' : 'payment');
+  f.set('customer_email', purchase.email);
+  f.set('client_reference_id', purchase.id);
+  f.set('metadata[purchase]', purchase.id);
+  if (subscription) f.set('subscription_data[metadata][purchase]', purchase.id);
+  else f.set('payment_intent_data[metadata][purchase]', purchase.id);
+  let i = 0;
+  for (const line of purchase.lines) {
+    if (line.setup > 0) {
+      f.set(`line_items[${i}][quantity]`, '1');
+      f.set(`line_items[${i}][price_data][currency]`, 'gbp');
+      f.set(`line_items[${i}][price_data][unit_amount]`, String(line.setup));
+      f.set(`line_items[${i}][price_data][product_data][name]`, `${line.label} - setup`);
+      i++;
+    }
+    if (subscription && line.monthly > 0) {
+      f.set(`line_items[${i}][quantity]`, '1');
+      f.set(`line_items[${i}][price_data][currency]`, 'gbp');
+      f.set(`line_items[${i}][price_data][unit_amount]`, String(line.monthly));
+      f.set(`line_items[${i}][price_data][recurring][interval]`, 'month');
+      f.set(`line_items[${i}][price_data][product_data][name]`, `${line.label} - monthly`);
+      i++;
+    }
+  }
+  f.set('success_url', `${origin}/rev-purchase-return.html?session_id={CHECKOUT_SESSION_ID}`);
+  f.set('cancel_url', `${origin}/rev-purchase-return.html?cancelled=1`);
+  return f;
+}
+
+export function makeStripe(key, fetchImpl = fetch) {
+  assertTestKey(key);
+  const call = async (method, path, form, idempotencyKey) => {
+    const headers = { Authorization: `Bearer ${key}` };
+    if (form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+    const r = await fetchImpl(`https://api.stripe.com/v1/${path}`, { method, headers, body: form ? form.toString() : undefined });
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) { const e = new Error('stripe_error'); e.status = r.status; throw e; }
+    return data;
+  };
+  return {
+    createSession: (form, idempotencyKey) => call('POST', 'checkout/sessions', form, idempotencyKey),
+    getSession: (id) => call('GET', `checkout/sessions/${encodeURIComponent(id)}`),
+  };
+}
+
+function checkSession(s, purchase) {
+  if (!s || s.livemode !== false || s.amount_total !== purchase.firstPayment || s.currency !== 'gbp' ||
+      s.client_reference_id !== purchase.id || !/^cs_test_/.test(String(s.id))) throw new Error('unexpected_session');
+}
+
+// POST {requestKey,email,contactName,businessName,products} -> {url}
+export async function startCheckout(body, { db, stripe, origin }) {
+  const input = parsePurchaseInput(body);
+  const purchase = await db.start(input);
+  if (purchase.status !== 'new' && purchase.status !== 'checkout') throw new InputError('purchase_closed');
+  if (purchase.session) {
+    const existing = await stripe.getSession(purchase.session);
+    checkSession(existing, purchase);
+    if (existing.status !== 'open' || !existing.url) throw new InputError('purchase_closed');
+    return { url: existing.url };
+  }
+  const session = await stripe.createSession(checkoutForm(purchase, origin), `rev-purchase-${purchase.id}`);
+  checkSession(session, purchase);
+  if (!String(session.url ?? '').startsWith('https://checkout.stripe.com/')) throw new Error('unexpected_session');
+  await db.bind(purchase.id, session.id, session.amount_total);
+  return { url: session.url };
+}
+
+// --- Webhook -------------------------------------------------------------------------------
+
+function hex(buffer) { return [...new Uint8Array(buffer)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export async function stripeSignature(raw, secret, timestamp) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(`${timestamp}.${raw}`)));
+}
+
+// Verifies the Stripe-Signature header over the untouched body. Returns the parsed event or throws.
+export async function verifyStripeEvent(raw, header, secret, nowSeconds = Math.floor(Date.now() / 1000), tolerance = 300) {
+  if (!String(secret ?? '').startsWith('whsec_')) throw new Error('missing_secret');
+  const parts = String(header ?? '').split(',').map(p => p.split('='));
+  const t = parts.find(([k]) => k === 't')?.[1];
+  const v1 = parts.filter(([k]) => k === 'v1').map(([, v]) => v ?? '');
+  if (!t || !/^\d+$/.test(t) || !v1.length) throw new InputError('bad_signature');
+  if (Math.abs(nowSeconds - Number(t)) > tolerance) throw new InputError('stale_signature');
+  const expected = await stripeSignature(raw, secret, t);
+  if (!v1.some(v => safeEqual(v, expected))) throw new InputError('bad_signature');
+  const event = JSON.parse(raw);
+  if (event?.livemode !== false) throw new InputError('wrong_mode');
+  if (!/^evt_[A-Za-z0-9_]+$/.test(String(event.id))) throw new InputError('bad_event');
+  return event;
+}
+
+const CHECKOUT_EVENTS = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded',
+  'checkout.session.async_payment_failed', 'checkout.session.expired']);
+const id = (v) => (v && typeof v === 'object' ? v.id : v) ?? null;
+
+// Creates (or reuses) the owner's login, then the workspace, then sends the set-password email.
+export async function provisionPurchase(purchaseId, { db, auth, invites }) {
+  const owner = await db.ownerLookup(purchaseId);
+  if (!owner) throw new Error('unknown_purchase');
+  let userId = owner.userId;
+  if (!userId) userId = await auth.createUser(owner.email, { name: owner.contactName, business: owner.businessName });
+  const result = await db.provision(purchaseId, userId);
+  let invite = 'not_needed';
+  if (result.created) {
+    if (invites.enabled) { await auth.sendSetPasswordEmail(owner.email); invite = 'sent'; }
+    else invite = 'held';
+  }
+  return { workspace: result.workspace, created: result.created, invite };
+}
+
+export async function handleStripeEvent(event, deps) {
+  const o = event.data?.object ?? {};
+  if (CHECKOUT_EVENTS.has(event.type)) {
+    const r = await deps.db.applyCheckoutEvent({
+      eventId: event.id, type: event.type, session: o.id, paymentStatus: o.payment_status ?? null,
+      amount: o.amount_total ?? null, currency: o.currency ?? null, customer: id(o.customer),
+      subscription: id(o.subscription), paymentIntent: id(o.payment_intent),
+    });
+    if (!r) return { action: 'ignored', reason: 'not_a_rev_purchase' }; // e.g. another Stripe link on the account
+    if (o.client_reference_id !== r.purchase || o.metadata?.purchase !== r.purchase) throw new Error('purchase_mismatch');
+    if (r.action === 'provision') return { ...r, provisioned: await provisionPurchase(r.purchase, deps) };
+    return r;
+  }
+  if (event.type === 'charge.refunded') {
+    if (!(o.amount > 0 && o.amount_refunded === o.amount)) return { action: 'none', reason: 'partial_refund' };
+    return deps.db.pause({ eventId: event.id, type: event.type, customer: id(o.customer), subscription: null });
+  }
+  if (event.type === 'customer.subscription.deleted') {
+    return deps.db.pause({ eventId: event.id, type: event.type, customer: id(o.customer), subscription: o.id ?? null });
+  }
+  return { action: 'ignored' };
+}
+
+// --- HTTP ----------------------------------------------------------------------------------
+
+const json = (status, body, headers = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+export function corsHeaders(request, allowed) {
+  const origin = request.headers.get('origin');
+  return origin && allowed.has(origin)
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+        'Access-Control-Allow-Headers': 'content-type', Vary: 'Origin' }
+    : {};
+}
+
+export async function handleCheckoutHttp(request, deps) {
+  const cors = corsHeaders(request, deps.allowedOrigins);
+  if (request.method === 'OPTIONS') return new Response(null, { status: cors['Access-Control-Allow-Origin'] ? 204 : 403, headers: cors });
+  if (!deps.enabled) return json(503, { error: 'Online purchase is not open yet.' }, cors);
+  try {
+    if (request.method === 'GET') {
+      const session = new URL(request.url).searchParams.get('session_id') ?? '';
+      if (!/^cs_test_[A-Za-z0-9_]+$/.test(session)) return json(400, { error: 'invalid_session' }, cors);
+      const status = await deps.db.status(session);
+      return json(status ? 200 : 404, status ?? { error: 'not_found' }, cors);
+    }
+    if (request.method !== 'POST') return json(405, { error: 'method' }, cors);
+    if (!cors['Access-Control-Allow-Origin']) return json(403, { error: 'origin' });
+    const text = await request.text();
+    if (text.length > 4000) return json(413, { error: 'too_large' }, cors);
+    let body; try { body = JSON.parse(text); } catch { return json(400, { error: 'invalid_request' }, cors); }
+    return json(200, await startCheckout(body, deps), cors);
+  } catch (error) {
+    if (error instanceof InputError) return json(400, { error: error.message }, cors);
+    return json(502, { error: 'Checkout could not start. Please try again.' }, cors);
+  }
+}
+
+export async function handleWebhookHttp(request, deps) {
+  if (request.method !== 'POST') return json(405, { error: 'method' });
+  const raw = await request.text();
+  let event;
+  try { event = await verifyStripeEvent(raw, request.headers.get('stripe-signature'), deps.webhookSecret, deps.now?.()); }
+  catch { return json(400, { error: 'signature' }); }
+  try {
+    const result = await handleStripeEvent(event, deps);
+    return json(200, { received: true, action: result.action ?? 'none' });
+  } catch {
+    // 500 makes Stripe retry later; every step above is safe to repeat.
+    return json(500, { error: 'retry' });
+  }
+}

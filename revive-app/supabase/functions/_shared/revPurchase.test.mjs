@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  assertTestKey, parsePurchaseInput, checkoutForm, startCheckout, verifyStripeEvent, stripeSignature,
+  handleStripeEvent, handleCheckoutHttp, handleWebhookHttp, InputError,
+} from './revPurchase.mjs';
+
+const KEY = '2f1d7c1e-3b4a-4c5d-8e6f-7a8b9c0d1e2f';
+const input = { requestKey: KEY, email: ' Owner@Garage.test ', contactName: 'Sam Test', businessName: 'Test Garage', products: ['scheduling', 'annual_leave'] };
+const purchase = (over = {}) => ({ id: 'p1', status: 'new', email: 'owner@garage.test', session: null, setup: 29800, monthly: 7800,
+  firstPayment: 37600, lines: [{ product: 'annual_leave', label: 'REV Annual Leave', setup: 9900, monthly: 2900 },
+    { product: 'scheduling', label: 'REV Scheduling', setup: 19900, monthly: 4900 }], ...over });
+const session = (over = {}) => ({ id: 'cs_test_1', livemode: false, amount_total: 37600, currency: 'gbp',
+  client_reference_id: 'p1', status: 'open', url: 'https://checkout.stripe.com/c/pay/cs_test_1', ...over });
+
+test('only Stripe test keys are accepted', () => {
+  assert.throws(() => assertTestKey('sk_live_abc'));
+  assert.throws(() => assertTestKey(''));
+  assertTestKey('sk_test_abc123');
+  assertTestKey('rk_test_abc123');
+});
+
+test('purchase input: browser sends products only, never prices', () => {
+  const parsed = parsePurchaseInput(input);
+  assert.equal(parsed.email, 'owner@garage.test');
+  assert.deepEqual(parsed.products, ['annual_leave', 'scheduling']);
+  assert.throws(() => parsePurchaseInput({ ...input, total: 1 }), InputError);
+  assert.throws(() => parsePurchaseInput({ ...input, products: ['scheduling', 'scheduling'] }), InputError);
+  assert.throws(() => parsePurchaseInput({ ...input, products: [] }), InputError);
+  assert.throws(() => parsePurchaseInput({ ...input, email: 'nope' }), InputError);
+  assert.throws(() => parsePurchaseInput({ ...input, requestKey: 'x' }), InputError);
+});
+
+test('checkout form: setup fees one-off, modules monthly, no fixed payment methods (Klarna allowed)', () => {
+  const f = checkoutForm(purchase(), 'https://revivementors.com');
+  assert.equal(f.get('mode'), 'subscription');
+  assert.equal(f.get('client_reference_id'), 'p1');
+  assert.equal(f.get('line_items[0][price_data][unit_amount]'), '9900');
+  assert.equal(f.get('line_items[0][price_data][recurring][interval]'), null);
+  assert.equal(f.get('line_items[1][price_data][recurring][interval]'), 'month');
+  assert.equal(f.get('line_items[3][price_data][unit_amount]'), '4900');
+  assert.equal([...f.keys()].some(k => k.startsWith('payment_method_types')), false);
+  const once = checkoutForm(purchase({ monthly: 0, firstPayment: 29800, lines: [{ label: 'X', setup: 29800, monthly: 0 }] }), 'https://a.test');
+  assert.equal(once.get('mode'), 'payment');
+});
+
+test('startCheckout binds one session; a double tap reuses the open session', async () => {
+  const calls = { create: 0, bind: [] };
+  let stored = purchase();
+  const deps = {
+    origin: 'https://revivementors.com',
+    db: { start: async () => stored, bind: async (id, s, a) => { calls.bind.push([id, s, a]); stored = { ...stored, status: 'checkout', session: s }; } },
+    stripe: { createSession: async (_f, key) => { calls.create++; assert.equal(key, 'rev-purchase-p1'); return session(); }, getSession: async () => session() },
+  };
+  assert.equal((await startCheckout(input, deps)).url, session().url);
+  assert.equal((await startCheckout(input, deps)).url, session().url);
+  assert.equal(calls.create, 1);
+  assert.deepEqual(calls.bind, [['p1', 'cs_test_1', 37600]]);
+});
+
+test('startCheckout refuses a live or wrong-amount session', async () => {
+  const deps = (s) => ({ origin: 'https://a.test', db: { start: async () => purchase(), bind: async () => assert.fail('bound') },
+    stripe: { createSession: async () => s } });
+  await assert.rejects(startCheckout(input, deps(session({ livemode: true }))));
+  await assert.rejects(startCheckout(input, deps(session({ amount_total: 100 }))));
+  await assert.rejects(startCheckout(input, deps(session({ client_reference_id: 'other' }))));
+});
+
+const SECRET = 'whsec_testsecret';
+async function signed(event, t = 1_700_000_000) {
+  const raw = JSON.stringify(event);
+  return { raw, header: `t=${t},v1=${await stripeSignature(raw, SECRET, t)}` };
+}
+
+test('webhook signature: valid accepted; tampered, stale, unsigned or live rejected', async () => {
+  const e = { id: 'evt_1', livemode: false, type: 'x', data: { object: {} } };
+  const { raw, header } = await signed(e);
+  assert.equal((await verifyStripeEvent(raw, header, SECRET, 1_700_000_010)).id, 'evt_1');
+  await assert.rejects(verifyStripeEvent(raw.replace('evt_1', 'evt_2'), header, SECRET, 1_700_000_010));
+  await assert.rejects(verifyStripeEvent(raw, header, SECRET, 1_700_001_000));
+  await assert.rejects(verifyStripeEvent(raw, '', SECRET, 1_700_000_010));
+  await assert.rejects(verifyStripeEvent(raw, header, 'nope', 1_700_000_010));
+  const live = await signed({ ...e, livemode: true });
+  await assert.rejects(verifyStripeEvent(live.raw, live.header, SECRET, 1_700_000_010));
+});
+
+function fakeDeps({ action = 'provision', userId = null, created = true, invites = false } = {}) {
+  const log = [];
+  return { log, invites: { enabled: invites },
+    db: {
+      applyCheckoutEvent: async (e) => { log.push(['apply', e.type, e.amount]); return { purchase: 'p1', action }; },
+      ownerLookup: async () => ({ email: 'owner@garage.test', contactName: 'Sam', businessName: 'Test Garage', userId }),
+      provision: async (p, u) => { log.push(['provision', p, u]); return { workspace: 'w1', created }; },
+      pause: async (e) => { log.push(['pause', e.type, e.customer, e.subscription]); return { action: 'paused' }; },
+    },
+    auth: { createUser: async (email) => { log.push(['createUser', email]); return 'u-new'; },
+      sendSetPasswordEmail: async (email) => { log.push(['invite', email]); } },
+  };
+}
+const completed = { id: 'evt_c', livemode: false, type: 'checkout.session.completed', data: { object: {
+  id: 'cs_test_1', client_reference_id: 'p1', metadata: { purchase: 'p1' }, payment_status: 'paid', amount_total: 37600,
+  currency: 'gbp', customer: 'cus_1', subscription: 'sub_1', payment_intent: null } } };
+
+test('paid checkout creates the owner login and workspace; invite held unless switched on', async () => {
+  const d = fakeDeps();
+  const r = await handleStripeEvent(completed, d);
+  assert.deepEqual(r.provisioned, { workspace: 'w1', created: true, invite: 'held' });
+  assert.deepEqual(d.log.map(x => x[0]), ['apply', 'createUser', 'provision']);
+  const on = fakeDeps({ invites: true, userId: 'u-existing' });
+  await handleStripeEvent(completed, on);
+  assert.deepEqual(on.log.map(x => x[0]), ['apply', 'provision', 'invite']);
+  assert.equal(on.log[1][2], 'u-existing');
+});
+
+test('repeat or unpaid events do not provision; a mismatched purchase is refused', async () => {
+  const d = fakeDeps({ action: 'none' });
+  await handleStripeEvent(completed, d);
+  assert.deepEqual(d.log.map(x => x[0]), ['apply']);
+  const bad = structuredClone(completed); bad.data.object.metadata.purchase = 'p2';
+  await assert.rejects(handleStripeEvent(bad, fakeDeps()));
+  const none = fakeDeps(); none.db.applyCheckoutEvent = async () => null;
+  assert.equal((await handleStripeEvent(completed, none)).action, 'ignored');
+});
+
+test('full refund and ended subscription pause; partial refund does not', async () => {
+  const d = fakeDeps();
+  await handleStripeEvent({ id: 'evt_r', type: 'charge.refunded', data: { object: { amount: 37600, amount_refunded: 37600, customer: 'cus_1' } } }, d);
+  await handleStripeEvent({ id: 'evt_p', type: 'charge.refunded', data: { object: { amount: 37600, amount_refunded: 100, customer: 'cus_1' } } }, d);
+  await handleStripeEvent({ id: 'evt_s', type: 'customer.subscription.deleted', data: { object: { id: 'sub_1', customer: 'cus_1' } } }, d);
+  assert.deepEqual(d.log, [['pause', 'charge.refunded', 'cus_1', null], ['pause', 'customer.subscription.deleted', 'cus_1', 'sub_1']]);
+});
+
+test('HTTP: webhook rejects bad signature with 400, retries failures with 500', async () => {
+  const { raw, header } = await signed(completed);
+  const req = (h) => new Request('https://x.test', { method: 'POST', body: raw, headers: h ? { 'stripe-signature': h } : {} });
+  const base = { webhookSecret: SECRET, now: () => 1_700_000_001 };
+  assert.equal((await handleWebhookHttp(req(null), { ...base, ...fakeDeps() })).status, 400);
+  assert.equal((await handleWebhookHttp(req(header), { ...base, ...fakeDeps() })).status, 200);
+  const broken = fakeDeps(); broken.db.provision = async () => { throw new Error('db down'); };
+  assert.equal((await handleWebhookHttp(req(header), { ...base, ...broken })).status, 500);
+});
+
+test('HTTP: checkout is closed until switched on and only for approved website origins', async () => {
+  const req = (origin) => new Request('https://x.test', { method: 'POST', body: JSON.stringify(input), headers: origin ? { origin } : {} });
+  const deps = { enabled: true, allowedOrigins: new Set(['https://revivementors.com']), origin: 'https://revivementors.com',
+    db: { start: async () => purchase(), bind: async () => {} }, stripe: { createSession: async () => session() } };
+  assert.equal((await handleCheckoutHttp(req('https://revivementors.com'), { ...deps, enabled: false })).status, 503);
+  assert.equal((await handleCheckoutHttp(req('https://evil.test'), deps)).status, 403);
+  const ok = await handleCheckoutHttp(req('https://revivementors.com'), deps);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).url, session().url);
+});

@@ -1,0 +1,14 @@
+// Server wiring for the REV self-serve purchase. Secrets come only from function secrets:
+// REV_STRIPE_TEST_KEY (sk_test_/rk_test_), REV_STRIPE_TEST_WEBHOOK_SECRET (whsec_),
+// REV_PURCHASE_ENABLED=on, REV_PURCHASE_ORIGINS (comma list of website origins),
+// REV_PURCHASE_RETURN_ORIGIN (website origin for return pages), REV_APP_URL (rev11 address),
+// REV_PURCHASE_SEND_INVITES=on (otherwise accounts are made but no email is sent).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { makePurchaseAuth, makePurchaseDb } from './revPurchaseDb.mjs';
+
+export const env = (name: string) => Deno.env.get(name) ?? '';
+const client = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+export const db = makePurchaseDb(client);
+export const auth = makePurchaseAuth(client, env('REV_APP_URL'));
