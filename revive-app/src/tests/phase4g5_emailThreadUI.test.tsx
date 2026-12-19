@@ -41,8 +41,8 @@ describe('Phase 4G.5 email conversation history UI', () => {
       />,
     );
 
-    expect(markup).toContain('EMAIL CONVERSATIONS');
-    expect(markup).toContain('READ-ONLY HISTORY');
+    expect(markup).toContain('Email');
+    expect(markup).toContain('Read only');
     expect(markup).toContain('Ada Lovelace');
     expect(markup).toContain('Website redesign');
     expect(markup).toContain('INBOUND');
@@ -136,7 +136,7 @@ describe('Phase 4G.5 email conversation history UI', () => {
     expect(triage.automated.map((item) => item.id)).toEqual(['linkedin', 'dmarc']);
     expect(triage.needs_review).toEqual([]);
     expect(markup).toContain('<details>');
-    expect(markup).toContain('AUTOMATED MAIL (2)');
+    expect(markup).toContain('Automated mail (2)');
     expect(markup).not.toContain('<details open');
   });
 

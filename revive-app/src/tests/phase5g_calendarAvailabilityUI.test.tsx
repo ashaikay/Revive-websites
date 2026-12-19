@@ -27,7 +27,7 @@ describe('Phase 5G read-only calendar availability UI and client', () => {
     const requestAvailability = vi.fn();
     const markup = renderToStaticMarkup(<CalendarAvailabilityPanel workspaceId="workspace-1" requestAvailability={requestAvailability} />);
     expect(requestAvailability).not.toHaveBeenCalled();
-    expect(markup).toContain('CALENDAR AVAILABILITY');
+    expect(markup).toContain('Calendar');
     expect(markup).toContain('READ-ONLY');
     expect(markup).toContain('Choose a date and duration to check the connected Outlook calendar. This is read-only and will not create an event.');
     expect(markup).toContain('CHECK AVAILABILITY');

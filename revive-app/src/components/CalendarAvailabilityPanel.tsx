@@ -161,7 +161,7 @@ export const CalendarAvailabilityPanel: React.FC<CalendarAvailabilityPanelProps>
   return (
     <section aria-labelledby="calendar-availability-heading" className="rev-motion-in">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h2 id="calendar-availability-heading" className="text-xl font-bold text-neutral-900">CALENDAR AVAILABILITY</h2>
+        <h2 id="calendar-availability-heading" className="text-xl font-bold text-neutral-900">Calendar</h2>
         <span className="badge-neutral">READ-ONLY</span>
       </div>
       <div className="card border border-neutral-200 p-4 sm:p-5">

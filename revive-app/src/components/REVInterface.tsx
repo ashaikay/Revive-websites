@@ -423,9 +423,9 @@ export const EmailConversationHistory: React.FC<EmailConversationHistoryProps> =
         <summary className="cursor-pointer p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
           <div className="inline-flex w-full flex-wrap items-center justify-between gap-2">
             <h2 id="email-conversations-heading" className="text-xl font-bold text-neutral-900">
-              EMAIL CONVERSATIONS
+              Email
             </h2>
-            <span className="badge-neutral">READ-ONLY HISTORY</span>
+            <span className="badge-neutral">Read only</span>
           </div>
           <span className="mt-2 inline-block text-xs font-medium text-primary-700">View email history</span>
         </summary>
@@ -438,7 +438,7 @@ export const EmailConversationHistory: React.FC<EmailConversationHistoryProps> =
             <div className="grid gap-4">
               <section aria-labelledby="customer-conversations-heading">
                 <h3 id="customer-conversations-heading" className="text-lg font-semibold text-neutral-900 mb-3">
-                  CUSTOMER CONVERSATIONS
+                  Customers
                 </h3>
                 {triage.customer.length > 0 ? (
                   <EmailThreadList threads={triage.customer} contacts={contacts} opportunities={opportunities} />
@@ -447,7 +447,7 @@ export const EmailConversationHistory: React.FC<EmailConversationHistoryProps> =
                 )}
               </section>
               <section aria-labelledby="needs-review-heading">
-                <h3 id="needs-review-heading" className="text-lg font-semibold text-neutral-900 mb-3">NEEDS REVIEW</h3>
+                <h3 id="needs-review-heading" className="text-lg font-semibold text-neutral-900 mb-3">Needs a look</h3>
                 {triage.needs_review.length > 0 ? (
                   <EmailThreadList threads={triage.needs_review} contacts={contacts} opportunities={opportunities} />
                 ) : (
@@ -457,7 +457,7 @@ export const EmailConversationHistory: React.FC<EmailConversationHistoryProps> =
               {triage.automated.length > 0 && (
                 <details>
                   <summary className="cursor-pointer text-lg font-semibold text-neutral-900">
-                    AUTOMATED MAIL ({triage.automated.length})
+                    Automated mail ({triage.automated.length})
                   </summary>
                   <div className="mt-3">
                     <EmailThreadList threads={triage.automated} contacts={contacts} opportunities={opportunities} />
@@ -612,7 +612,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Current objective */}
       <section aria-labelledby="objective-heading" className="order-1 sm:order-1 rev-motion-in">
         <h2 id="objective-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          CURRENT OBJECTIVE
+          Current goal
         </h2>
         {primaryGoal ? (
           <div className="card p-6">
@@ -637,7 +637,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Conversation / task input */}
       <section aria-labelledby="input-heading" className="order-2 sm:order-2 rev-motion-in">
         <h2 id="input-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          TALK TO REV
+          Talk to REV
         </h2>
         <div className="card overflow-hidden">
           <div className="max-h-72 overflow-y-auto p-4 bg-neutral-50 space-y-3">
@@ -673,7 +673,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       </section>
 
       <section aria-labelledby="recovery-heading" className="order-3 sm:order-3 rev-motion-in">
-        <h2 id="recovery-heading" className="text-xl font-bold text-neutral-900 mb-4">RECOVERY OPPORTUNITIES</h2>
+        <h2 id="recovery-heading" className="text-xl font-bold text-neutral-900 mb-4">Deals to win back</h2>
         {recovery.candidates.length > 0 ? (
           <div className="grid gap-3">
             {recovery.candidates.map((candidate) => {
@@ -710,7 +710,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
 
       {preparedFollowUps.length > 0 && (
         <section aria-labelledby="prepared-heading" className="order-3 sm:order-4 rev-motion-in">
-          <h2 id="prepared-heading" className="text-xl font-bold text-neutral-900 mb-4">PREPARED FOLLOW-UPS</h2>
+          <h2 id="prepared-heading" className="text-xl font-bold text-neutral-900 mb-4">Follow-ups ready</h2>
           <div className="grid gap-4">
             {preparedFollowUps.map((artifact) => (
               <PreparedFollowUpReview
@@ -733,7 +733,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* What REV is working on */}
       <section aria-labelledby="work-heading" className="order-4 sm:order-3 rev-motion-in">
         <h2 id="work-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          WHAT REV IS WORKING ON
+          What REV is doing
         </h2>
         {actions.length > 0 ? (
           <ul className="card divide-y divide-neutral-100">
@@ -760,7 +760,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Recommendations */}
       <section aria-labelledby="recommendations-heading" className="order-5 sm:order-4 rev-motion-in">
         <h2 id="recommendations-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          RECOMMENDATIONS
+          Suggestions
         </h2>
         {actions.filter((action) => action.rationale).length > 0 ? (
           <div className="space-y-3">
@@ -881,7 +881,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Recently completed */}
       <section aria-labelledby="completed-heading" className="order-6 sm:order-6 rev-motion-in">
         <h2 id="completed-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          RECENTLY COMPLETED
+          Recently done
         </h2>
         {completedActions.length > 0 ? (
           <ul className="card divide-y divide-neutral-100">
@@ -900,7 +900,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Outcomes / impact */}
       <section aria-labelledby="outcomes-heading" className="order-7 sm:order-7 rev-motion-in">
         <h2 id="outcomes-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          OUTCOMES
+          Results
         </h2>
         {outcomeActions.length > 0 ? (
           <ul className="card divide-y divide-neutral-100">
@@ -920,7 +920,7 @@ const MockRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {/* Specialist skills */}
       <section aria-labelledby="skills-heading" className="order-8 sm:order-8 rev-motion-in">
         <h2 id="skills-heading" className="text-xl font-bold text-neutral-900 mb-4">
-          REV SKILLS
+          REV skills
         </h2>
         <div className="flex flex-wrap gap-2">
           {SPECIALIST_SKILLS.map((skill) => (
@@ -1431,7 +1431,7 @@ const LiveRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
       {!loading && context && (
         <>
           <section aria-labelledby="live-objective-heading" className="rev-motion-in">
-            <h2 id="live-objective-heading" className="text-xl font-bold text-neutral-900 mb-4">CURRENT OBJECTIVE</h2>
+            <h2 id="live-objective-heading" className="text-xl font-bold text-neutral-900 mb-4">Current goal</h2>
             <div className="card p-5 text-neutral-700">{primaryGoal?.objective ?? 'No active objective is recorded for this workspace.'}</div>
           </section>
 
@@ -1450,7 +1450,7 @@ const LiveRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
           {meetingActions.length > 0 && (
             <section aria-labelledby="meeting-proposals-heading" className="rev-motion-in">
               <div className="mb-4">
-                <h2 id="meeting-proposals-heading" className="text-xl font-bold text-neutral-900">MEETING PROPOSALS &amp; RESULTS</h2>
+                <h2 id="meeting-proposals-heading" className="text-xl font-bold text-neutral-900">Meetings</h2>
                 <p className="text-sm text-neutral-600 mt-1">Open a proposal to review it. Past and completed meetings are in history.</p>
               </div>
               <MeetingProposalGroups actions={meetingActions}
@@ -1502,7 +1502,7 @@ const LiveRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
           )}
 
           <section aria-labelledby="live-recovery-heading" className="rev-motion-in">
-            <h2 id="live-recovery-heading" className="text-xl font-bold text-neutral-900 mb-4">RECOVERY OPPORTUNITIES</h2>
+            <h2 id="live-recovery-heading" className="text-xl font-bold text-neutral-900 mb-4">Deals to win back</h2>
             {recovery && recovery.candidates.length > 0 ? (
               <div className="grid gap-3">
                 {recovery.candidates.map((candidate) => {
@@ -1532,7 +1532,7 @@ const LiveRevWorkspace: React.FC<REVInterfaceProps> = ({ workspaceId }) => {
           </section>
 
           <section aria-labelledby="live-prepared-heading" className="rev-motion-in">
-            <h2 id="live-prepared-heading" className="text-xl font-bold text-neutral-900 mb-4">PREPARED FOLLOW-UPS</h2>
+            <h2 id="live-prepared-heading" className="text-xl font-bold text-neutral-900 mb-4">Follow-ups ready</h2>
             {preparedFollowUps.length > 0 ? (
               <div className="grid gap-4">
                 {preparedFollowUps.map((artifact) => (

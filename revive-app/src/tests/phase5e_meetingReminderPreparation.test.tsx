@@ -314,7 +314,7 @@ describe('Phase 5E meeting reminder preparation', () => {
       <MeetingProposalReviewCard action={pendingActions[0]} canReview busy={false}
         onDecision={vi.fn()} onSaveReminder={vi.fn()} />
     </>);
-    expect(screen.getByText('EMAIL CONVERSATIONS')).toBeVisible();
+    expect(screen.getByText('Email')).toBeVisible();
     fireEvent.click(screen.getByText('View details and actions'));
     expect(screen.getByText(/Reminder drafts are unavailable because reminder storage has not been deployed/)).toBeVisible();
     expect(screen.queryByText('No reminder draft has been prepared.')).not.toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('Phase 5E meeting reminder preparation', () => {
       <MeetingProposalReviewCard action={loaded} canReview busy={false}
         onDecision={vi.fn()} onSaveReminder={vi.fn()} onRecordOutcome={vi.fn()} />
     </>);
-    expect(screen.getByText('EMAIL CONVERSATIONS')).toBeVisible();
+    expect(screen.getByText('Email')).toBeVisible();
     expect(screen.getByText('Discovery call')).toBeVisible();
     fireEvent.click(screen.getByText('View details and actions'));
     expect(screen.getByText(/Meeting outcomes are unavailable because outcome storage has not been deployed/)).toBeVisible();
@@ -409,9 +409,9 @@ describe('Phase 5E meeting reminder preparation', () => {
       }],
     }]} contacts={[]} opportunities={[]} />);
 
-    const emailDisclosure = screen.getByText('EMAIL CONVERSATIONS').closest('details');
+    const emailDisclosure = screen.getByText('Email').closest('details');
     expect(emailDisclosure).not.toHaveAttribute('open');
-    expect(screen.getByText('READ-ONLY HISTORY')).toBeVisible();
+    expect(screen.getByText('Read only')).toBeVisible();
     expect(container.querySelector('article h3')).not.toBeVisible();
 
     fireEvent.click(screen.getByText('View email history'));
