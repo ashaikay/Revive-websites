@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buy REV software | REV WEB</title>
+<meta name="description" content="Choose the REV modules your business needs and start today. Pay by card or Klarna.">
+<link rel="stylesheet" href="src/styles.css">
+<link rel="stylesheet" href="src/rev-buy.css">
+</head>
+<body>
+<main class="rb">
+<div class="rb-wrap">
+  <div class="rb-top"><a href="index.html"><img src="public/rev-web.webp" alt="REV WEB" width="56" height="56"></a><a href="index.html#rev-software">Back to REV Software</a></div>
+  <h1>Pick what your business needs</h1>
+  <p class="rb-lead">Choose one module or the whole suite. Pay a one-off setup fee plus a monthly fee, then log in straight away. Flat price for up to 15 staff. Cancel any time.</p>
+  <form id="rb-form" novalidate>
+    <div class="rb-grid" id="rb-products"></div>
+    <div class="rb-box">
+      <div class="rb-total" aria-live="polite">
+        <span>Setup today <strong id="rb-setup">£0</strong></span>
+        <span>Then <strong id="rb-monthly">£0</strong> a month</span>
+      </div>
+      <div class="rb-fields">
+        <label class="rb-f">Your name<input type="text" id="rb-name" autocomplete="name" maxlength="120" required></label>
+        <label class="rb-f">Business name<input type="text" id="rb-business" autocomplete="organization" maxlength="160" required></label>
+        <label class="rb-f">Email for your login<input type="email" id="rb-email" autocomplete="email" maxlength="254" required></label>
+      </div>
+      <button class="rb-btn" id="rb-pay" type="submit" disabled>Choose a module to continue</button>
+      <p class="rb-msg" id="rb-msg" role="alert"></p>
+      <p class="rb-note">Secure payment by Stripe. Card or Klarna where eligible. Your first month is charged today with the setup fee. Prices exclude any SMS or third-party charges.</p>
+    </div>
+  </form>
+</div>
+</main>
+<script src="config.js"></script>
+<script src="src/rev-buy.js"></script>
+</body>
+</html>

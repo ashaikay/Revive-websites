@@ -20,6 +20,12 @@ if(process.env.REV_WEB_INTAKE_LIVE==='true'){
  assert(page.includes('id="rev-web-reference"'))
  writeFileSync(out+'/index.html',page)
 }
+// REV self-serve purchase: pages are published only when Mike switches it on
+// (Netlify production env REV_PURCHASE_LIVE=true). The server also refuses checkouts until enabled.
+if(process.env.REV_PURCHASE_LIVE==='true'){
+ for(const file of ['rev-buy.html','rev-purchase-return.html','src/rev-buy.js','src/rev-buy.css'])copyFileSync(file,out+'/'+file)
+ writeFileSync(out+'/config.js',read(out+'/config.js').trim()+'\nwindow.REV_PURCHASE = { url: window.SUPABASE_URL, app: "https://rev11.netlify.app" };\n')
+}
 publishDemos(out)
 const html=read('index.html')+read('book.html')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
