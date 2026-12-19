@@ -49,28 +49,25 @@ export async function deliverPendingAlerts(deps) {
   return summary;
 }
 
-export async function handleNotifyRequest(request, env, makeDeps) {
+// loadConfig(secret) checks the trigger secret in the database (Vault) and returns
+// { enabled, from, allowed: [...] } or null. Nothing is claimed unless all three are set.
+export async function handleNotifyRequest(request, loadConfig, makeDeps) {
   const json = (status, body) => new Response(JSON.stringify(body), {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-  if (env.REV_WEB_NOTIFY_ENABLED !== 'true') return json(503, { error: 'Notifications disabled.' });
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
-  const secret = env.REV_WEB_NOTIFY_TRIGGER_SECRET ?? '';
   const given = request.headers.get('x-rev-trigger-secret') ?? '';
-  if (secret.length < 32 || !timingSafeEqual(given, secret)) return json(401, { error: 'Not authorised.' });
-  const allowedRecipients = parseAllowList(env.REV_WEB_NOTIFY_ALLOWED_RECIPIENTS);
-  if (allowedRecipients.size === 0) return json(503, { error: 'No approved recipient configured.' });
+  if (given.length < 32) return json(401, { error: 'Not authorised.' });
   try {
-    const deps = await makeDeps();
+    const config = await loadConfig(given);
+    if (!config) return json(401, { error: 'Not authorised.' });
+    const allowedRecipients = parseAllowList((config.allowed ?? []).join(','));
+    if (config.enabled !== true || !config.from || allowedRecipients.size === 0) {
+      return json(503, { error: 'Notifications disabled.' });
+    }
+    const deps = await makeDeps(config);
     return json(200, await deliverPendingAlerts({ ...deps, allowedRecipients }));
   } catch {
     return json(503, { error: 'Delivery run failed.' });
   }
-}
-
-function timingSafeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }

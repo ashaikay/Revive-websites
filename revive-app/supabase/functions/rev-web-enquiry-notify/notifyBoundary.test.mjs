@@ -54,20 +54,23 @@ test('capture failure alert tells staff to add the enquiry by hand; newlines can
   assert.equal(body.split('\n').filter(l => l.startsWith('CRM status')).length, 1);
 });
 
-test('endpoint is closed unless enabled, POSTed, and given the trigger secret', async () => {
-  const secret = 's'.repeat(40);
-  const env = { REV_WEB_NOTIFY_ENABLED: 'true', REV_WEB_NOTIFY_TRIGGER_SECRET: secret, REV_WEB_NOTIFY_ALLOWED_RECIPIENTS: 'pilot-inbox@example.invalid' };
+test('endpoint is closed unless POSTed with a valid secret and sending is switched on', async () => {
+  const secret = 's'.repeat(64);
+  const cfg = { enabled: true, from: 'pilot-inbox@example.invalid', allowed: ['pilot-inbox@example.invalid'] };
+  const load = c => async given => (given === secret ? c : null);
   const never = async () => assert.fail('deps built');
   const req = (h = {}, method = 'POST') => new Request('https://x.test/', { method, headers: h });
-  assert.equal((await handleNotifyRequest(req(), { ...env, REV_WEB_NOTIFY_ENABLED: 'false' }, never)).status, 503);
-  assert.equal((await handleNotifyRequest(req({}, 'GET'), env, never)).status, 405);
-  assert.equal((await handleNotifyRequest(req({ 'x-rev-trigger-secret': 'wrong' }), env, never)).status, 401);
-  assert.equal((await handleNotifyRequest(req({ 'x-rev-trigger-secret': 'short' }), { ...env, REV_WEB_NOTIFY_TRIGGER_SECRET: 'short' }, never)).status, 401);
-  assert.equal((await handleNotifyRequest(req({ 'x-rev-trigger-secret': secret }), { ...env, REV_WEB_NOTIFY_ALLOWED_RECIPIENTS: '' }, never)).status, 503);
-  const ok = await handleNotifyRequest(req({ 'x-rev-trigger-secret': secret }), env,
-    async () => ({ claim: async () => [], finish: async () => {}, send: async () => assert.fail() }));
-  assert.equal(ok.status, 200);
-  const failing = await handleNotifyRequest(req({ 'x-rev-trigger-secret': secret }), env, async () => { throw new Error('graph token secret=abc'); });
+  const ok = { 'x-rev-trigger-secret': secret };
+  assert.equal((await handleNotifyRequest(req(ok, 'GET'), load(cfg), never)).status, 405);
+  assert.equal((await handleNotifyRequest(req({}), load(cfg), never)).status, 401);
+  assert.equal((await handleNotifyRequest(req({ 'x-rev-trigger-secret': 't'.repeat(64) }), load(cfg), never)).status, 401);
+  assert.equal((await handleNotifyRequest(req(ok), load({ ...cfg, enabled: false }), never)).status, 503);
+  assert.equal((await handleNotifyRequest(req(ok), load({ ...cfg, from: null }), never)).status, 503);
+  assert.equal((await handleNotifyRequest(req(ok), load({ ...cfg, allowed: [] }), never)).status, 503);
+  const good = await handleNotifyRequest(req(ok), load(cfg),
+    async c => { assert.equal(c.from, 'pilot-inbox@example.invalid'); return { claim: async () => [], finish: async () => {}, send: async () => assert.fail() }; });
+  assert.equal(good.status, 200);
+  const failing = await handleNotifyRequest(req(ok), load(cfg), async () => { throw new Error('graph token secret=abc'); });
   assert.equal(failing.status, 503);
   assert.doesNotMatch(await failing.text(), /abc/);
 });
