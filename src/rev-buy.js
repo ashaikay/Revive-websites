@@ -87,7 +87,7 @@
       var webTotal = webItems.reduce(function (s, x) { return s + x.price; }, 0);
       var setup = mods.reduce(function (s, p) { return s + p.setup; }, 0), monthly = mods.reduce(function (s, p) { return s + p.monthly; }, 0);
       return { mods: mods, web: web, addons: addons, social: social, care: care, webItems: webItems, webTotal: webTotal,
-        deposit: webTotal / 2, setup: setup, monthly: monthly, today: setup + monthly + webTotal / 2,
+        deposit: webTotal / 2, setup: setup, monthly: monthly, today: setup + webTotal / 2,
         products: mods.map(function (p) { return p.id; }).concat(webItems.map(function (x) { return x.id; })) };
     }
     function tidy(changed) {
@@ -143,10 +143,10 @@
           d.querySelector('h3').textContent = o.title; d.querySelector('p').textContent = o.text; d.querySelector('button').onclick = o.add; box.appendChild(d);
         });
         var rows = [];
-        s.mods.forEach(function (p) { rows.push([p.name + ' (setup + first month)', gbp(p.setup + p.monthly)]); });
+        s.mods.forEach(function (p) { rows.push([p.name + ' (setup)', gbp(p.setup)]); });
         s.webItems.forEach(function (x) { rows.push([x.name + ' (50% deposit)', gbp2(x.price / 2)]); });
         rows.push(['Today', gbp2(s.today), 'tot']);
-        if (s.monthly) rows.push(['Then REV each month', gbp(s.monthly) + '/month']);
+        if (s.monthly) { var first = new Date(Date.now() + 30 * 864e5); rows.push(['REV monthly, first payment ' + first.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), gbp(s.monthly) + '/month']); }
         if (s.webTotal) rows.push(['Website balance on completion', gbp2(s.webTotal / 2)]);
         if (s.care.price) rows.push([s.care.name + ' from launch', gbp(s.care.price) + '/month']);
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
