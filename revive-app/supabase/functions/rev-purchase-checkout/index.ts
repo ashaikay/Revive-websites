@@ -17,6 +17,6 @@ Deno.serve(async (request) => {
   });
   // Outcome only: method, status, whether on, whether the website address is approved.
   console.log(JSON.stringify({ method: request.method, status: response.status, enabled,
-    originApproved: allowedOrigins.has((request.headers.get('origin') ?? '').toLowerCase()), approvedOrigins: allowedOrigins.size }));
+    origin: request.headers.get('origin') ?? '', originApproved: allowedOrigins.has((request.headers.get('origin') ?? '').toLowerCase()), approvedOrigins: allowedOrigins.size }));
   return response;
 });
