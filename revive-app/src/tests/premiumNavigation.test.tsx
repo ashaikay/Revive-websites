@@ -61,7 +61,7 @@ it('cleans up scroll lock when the shell unmounts and supports skip-to-content w
 
 it.each([
   ['Overview',''],['REV','#rev'],['Customers','#customers'],['Outcomes','#programme'],
-  ['Scheduling','#scheduling'],['Growth','#growth'],['Business','#business'],
+  ['Scheduling','#scheduling'],['Leads','#growth'],['Business','#business'],
 ])('routes %s to its existing destination', (label, hash) => {
   render(<Navigation/>);
   const nav = screen.getByRole('navigation',{name:'Primary'});

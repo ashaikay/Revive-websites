@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ws = '11111111-1111-4111-8111-111111111111';
+const id1 = '33333333-3333-4333-8333-333333333333', id2 = '44444444-4444-4444-8444-444444444444';
+const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/data/supabaseClient', () => ({ supabaseClient: {
+  from: (table: string) => { const chain = { select: () => chain, eq: () => chain, order: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : mocks.rows, error: null }) }; return chain; },
+  functions: { invoke: mocks.invoke },
+  rpc: mocks.rpc,
+} }));
+import { LeadFinder } from '@/components/LeadFinder';
+
+const row = (id: string, name: string, status: string, hold: string | null = null, source = 'sample') => ({
+  id, source, source_ref: `${source === 'google_places' ? 'gp' : 'sample'}:${id.slice(0, 8)}`, company_name: name, company_status: 'active', address: '1 High St, York', postcode: null, country: 'GB',
+  phone: '+44 113 496 0000', website: 'https://roofs.example', rating: 4.6, review_count: 80,
+  source_url: 'https://example.com/sample/x', sector: 'roofing', search_location: 'York, GB', quality_score: 85,
+  quality_reasons: ['Phone listed', 'Has a website', 'No website'], checked_at: '2026-12-19T05:00:00Z',
+  status, hold_reason: hold, found_at: '2026-12-19T05:00:00Z',
+});
+const savedBrief = { buyer: 'business', sector: 'roofing', keywords: '', country: 'US', area: 'Austin', radiusKm: 10, mustHave: ['phone'], exclude: '', minScore: 40 };
+const allowance = (left: number) => ({ data: { used: 100 - left, limit: 100, left, searchesToday: 1, searchLimit: 30 }, error: null });
+const opp = '55555555-5555-4555-8555-555555555555';
+const lead = { opportunityId: opp, title: 'Sam - new lead', stage: 'new', source: 'website_enquiry', createdAt: '2026-12-19T05:00:00Z',
+  nextActionAt: '2026-12-01T09:00:00Z', name: 'Sam Example', company: null, email: 'sam@example.invalid', phone: '0113 496 0000', sourceUrl: null, kind: 'person' };
+let rpcAnswers: Record<string, () => unknown> = {};
+const openFind = async () => { render(<LeadFinder workspaceId={ws} />); fireEvent.click(screen.getByRole('tab', { name: /^FIND( \(\d+\))?$/ })); };
+
+describe('Leads', () => {
+  beforeEach(() => {
+    mocks.rows = [row(id1, 'Fresh Roofs Ltd', 'new'), row(id2, 'Slate People Ltd', 'held', 'opted_out')];
+    mocks.briefs = [{ brief: savedBrief }];
+    rpcAnswers = {
+      save_rev_lead_brief: () => ({ data: { saved: true }, error: null }),
+      list_rev_lead_activity: () => ({ data: [{ id: 3, at: '2026-12-19T05:10:00Z', by: 'mike@example.invalid', source: 'sample', wanted: 10, found: 12, added: 8, status: 'done', error: null, what: 'Roofers · Austin · US' },
+        { id: 2, at: '2026-12-19T05:00:00Z', by: 'mike@example.invalid', source: 'google_places', wanted: 5, found: 0, added: 0, status: 'failed', error: 'provider_busy', what: 'Roofers · Austin · US' }], error: null }),
+      get_rev_lead_finder_allowance: () => allowance(99),
+      list_rev_leads: () => ({ data: [lead], error: null }),
+      decide_rev_lead_finder_result: () => ({ data: { status: 'kept' }, error: null }),
+      add_rev_lead: () => ({ data: { status: 'added' }, error: null }),
+      set_rev_lead_stage: () => ({ data: { stage: 'contacted' }, error: null }),
+    };
+    mocks.rpc.mockImplementation(async (name: string) => rpcAnswers[name]());
+  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it('your leads: call and email links, overdue follow-up, source and kind', async () => {
+    render(<LeadFinder workspaceId={ws} />);
+    await screen.findByText('Sam Example');
+    expect(screen.getByRole('link', { name: '0113 496 0000' })).toHaveAttribute('href', 'tel:01134960000');
+    expect(screen.getByRole('link', { name: 'sam@example.invalid' })).toHaveAttribute('href', 'mailto:sam@example.invalid');
+    expect(screen.getByText('Website')).toBeInTheDocument();
+    expect(screen.getByText('Person')).toBeInTheDocument();
+    expect(screen.getByText(/to follow up today/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'contacted' } });
+    await screen.findByText('Moved to Contacted.');
+    expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_stage', { target_workspace_id: ws, target_opportunity_id: opp, new_stage: 'contacted', next_step_on: null });
+  });
+
+  it('find: saved brief in one line; each lead shows score, reasons, source and date checked', async () => {
+    await openFind();
+    await screen.findByText('Fresh Roofs Ltd');
+    expect(screen.getByText(/Roofers · Austin, United States · within 10 km · must have phone number · score 40\+/)).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Quality score 85 out of 100')).toHaveLength(2);
+    expect(screen.getAllByText('✓ Phone listed')).toHaveLength(2);
+    expect(screen.getAllByText('– No website')).toHaveLength(2);
+    expect(screen.getAllByText('Checked 19 Dec')).toHaveLength(2);
+    expect(screen.getAllByText('Sample').length).toBeGreaterThan(0);
+    expect(screen.getByRole('progressbar', { name: 'Leads this month' })).toHaveAttribute('aria-valuenow', '1');
+    expect(screen.getByText('Asked not to be contacted')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'KEEP' })).toHaveLength(1);
+  });
+
+  it('find: new business writes a brief first; worldwide countries; people buyers get the privacy note', async () => {
+    mocks.briefs = [];
+    await openFind();
+    expect(await screen.findByRole('form', { name: 'Lead brief' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'SAVE BRIEF' })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('People'));
+    expect(screen.getByText(/Private people can’t be searched for/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Both'));
+    fireEvent.change(screen.getByLabelText('Businesses to find'), { target: { value: 'custom' } });
+    fireEvent.change(screen.getByLabelText('Keywords'), { target: { value: 'interior design' } });
+    fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'AE' } });
+    fireEvent.change(screen.getByLabelText('Town or city'), { target: { value: 'Dubai' } });
+    fireEvent.change(screen.getByLabelText('Within'), { target: { value: '25' } });
+    fireEvent.click(screen.getByLabelText('Website'));
+    fireEvent.change(screen.getByLabelText('Only show quality score of at least'), { target: { value: '60' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE BRIEF' }));
+    await screen.findByText('Brief saved.');
+    expect(mocks.rpc).toHaveBeenCalledWith('save_rev_lead_brief', { target_workspace_id: ws, new_brief: {
+      buyer: 'both', sector: 'custom', keywords: 'interior design', country: 'AE', area: 'Dubai', radiusKm: 25, mustHave: ['phone', 'website'], exclude: '', minScore: 60 } });
+    expect(screen.getByText(/interior design · Dubai, United Arab Emirates · within 25 km/)).toBeInTheDocument();
+  });
+
+  it('find: Find 5 / 10 / 20 sends the saved brief once', async () => {
+    mocks.invoke.mockResolvedValue({ data: { source: 'sample', wanted: 20, checked: 12, matched: 9, added: 8, held: 1 }, error: null });
+    await openFind();
+    fireEvent.click(await screen.findByRole('button', { name: '20' }));
+    fireEvent.click(screen.getByRole('button', { name: 'FIND LEADS' }));
+    await screen.findByText('Found 8 new leads for you to review. 1 held back (already yours, opted out or closed).');
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    expect(mocks.invoke.mock.calls[0][0]).toBe('rev-lead-finder-search');
+    expect(mocks.invoke.mock.calls[0][1].body).toEqual({ workspaceId: ws, brief: savedBrief, count: 20 });
+  });
+
+  it('find: a locked or switched-off search shows the plain reason', async () => {
+    mocks.invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ code: 'country_off', error: 'Search in this country is not switched on yet. The UK works now.' }), { status: 409 }) } });
+    await openFind();
+    fireEvent.click(await screen.findByRole('button', { name: 'FIND LEADS' }));
+    await screen.findByText('Search in this country is not switched on yet. The UK works now.');
+  });
+
+  it('find: keep adds to leads; when the month is used up, Find and Keep lock', async () => {
+    await openFind();
+    fireEvent.click(await screen.findByRole('button', { name: 'KEEP' }));
+    await screen.findByText('Fresh Roofs Ltd added to your leads.');
+    expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep', lead_details: null });
+    rpcAnswers.get_rev_lead_finder_allowance = () => allowance(0);
+    rpcAnswers.decide_rev_lead_finder_result = () => ({ data: null, error: { message: 'Monthly limit reached' } });
+    fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
+    await screen.findByText('You have used this month’s leads. More on the 1st, or ask us about a bigger plan.');
+    await screen.findByText(/All 100 leads used/);
+    expect(screen.getByRole('button', { name: 'FIND LEADS' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'KEEP' })).toBeDisabled();
+  });
+
+  it('find: activity shows who searched, what and the outcome, failures included', async () => {
+    await openFind();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+    await screen.findByText('10 asked · 8 added');
+    expect(screen.getByText('Failed (service busy)')).toBeInTheDocument();
+    expect(screen.getAllByText(/mike@example.invalid/)).toHaveLength(2);
+  });
+
+  it('find: skipped companies can be brought back', async () => {
+    mocks.rows = [row(id2, 'Old Lead Ltd', 'skipped')];
+    await openFind();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Skipped (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'BRING BACK' }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id2, decision: 'restore', lead_details: null }));
+  });
+
+  it('google: only the place ID is stored; details are shown live, and Keep asks you to type them', async () => {
+    const g = { ...row(id1, 'x', 'new', null, 'google_places'), company_name: null, phone: null, website: null, rating: null, review_count: null, address: null,
+      source_url: 'https://www.google.com/maps/place/?q=place_id:ChIJ1' };
+    mocks.rows = [g];
+    await openFind();
+    await screen.findByText('Business on Google Maps');
+    expect(screen.queryByText('+44 113 496 0000')).not.toBeInTheDocument();
+    mocks.invoke.mockResolvedValue({ data: { details: { [id1]: { name: 'Live Roofs', phone: '+1 512 555 0100', website: 'https://live.example', address: '9 Elm St', rating: 4.7, reviewCount: 12, mapsUrl: 'https://maps.google.com/?cid=1' } } }, error: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    await screen.findByText('Live Roofs');
+    expect(mocks.invoke.mock.calls.at(-1)?.[1].body).toEqual({ workspaceId: ws, action: 'details', resultIds: [id1] });
+    expect(screen.getByText('+1 512 555 0100')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
+    const name = screen.getByLabelText('Business name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(screen.getByRole('button', { name: 'ADD TO LEADS' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'Live Roofs' } });
+    fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '+1 512 555 0100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ADD TO LEADS' }));
+    await screen.findByText('Live Roofs added to your leads.');
+    expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep',
+      lead_details: { name: 'Live Roofs', phone: '+1 512 555 0100', email: '', note: '' } });
+  });
+
+  it('add: a person needs a name and a phone or email; a business needs its name', async () => {
+    render(<LeadFinder workspaceId={ws} />);
+    fireEvent.click(screen.getByRole('tab', { name: '+ ADD' }));
+    const add = screen.getByRole('button', { name: 'ADD LEAD' });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Pat Example' } });
+    fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '07700 900000' } });
+    fireEvent.click(add);
+    await screen.findByText('Pat Example added to your leads.');
+    expect(mocks.rpc).toHaveBeenCalledWith('add_rev_lead', { target_workspace_id: ws, lead_kind: 'person', person_name: 'Pat Example', business_name: null, lead_email: null, lead_phone: '07700 900000', lead_note: null });
+    fireEvent.click(screen.getByRole('tab', { name: '+ ADD' }));
+    fireEvent.click(screen.getByLabelText('A business'));
+    expect(screen.getByLabelText('Business name')).toBeRequired();
+    rpcAnswers.add_rev_lead = () => ({ data: null, error: { message: 'Opted out' } });
+    fireEvent.change(screen.getByLabelText('Business name'), { target: { value: 'Slate People' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'hi@example.invalid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ADD LEAD' }));
+    await screen.findByText('They asked not to be contacted.');
+  });
+});

@@ -1,0 +1,211 @@
+import { supabaseClient } from '@/data/supabaseClient';
+
+/** REV Lead Generation: manual Find leads. Search, review queue, keep / skip. Never sends anything. */
+export const LEAD_SECTORS: { id: string; label: string }[] = [
+  { id: 'roofing', label: 'Roofers' },
+  { id: 'builders', label: 'Builders' },
+  { id: 'plumbing_heating', label: 'Plumbers and heating' },
+  { id: 'electricians', label: 'Electricians' },
+  { id: 'garages', label: 'Garages and car repairs' },
+  { id: 'dental', label: 'Dentists' },
+  { id: 'aesthetics_beauty', label: 'Beauty and aesthetics' },
+  { id: 'home_care', label: 'Home care' },
+  { id: 'cleaning', label: 'Cleaning' },
+  { id: 'restaurants_cafes', label: 'Restaurants and cafés' },
+  { id: 'accountants', label: 'Accountants' },
+  { id: 'estate_agents', label: 'Estate agents' },
+  { id: 'gyms_fitness', label: 'Gyms and fitness' },
+  { id: 'solicitors', label: 'Solicitors and lawyers' },
+  { id: 'custom', label: 'Other (type it below)' },
+];
+
+export const COUNTRIES: { code: string; name: string }[] = [
+  ['GB', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['NZ', 'New Zealand'],
+  ['AE', 'United Arab Emirates'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['DE', 'Germany'], ['FR', 'France'], ['ES', 'Spain'],
+  ['IT', 'Italy'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['SE', 'Sweden'], ['NO', 'Norway'], ['DK', 'Denmark'], ['PL', 'Poland'],
+  ['PT', 'Portugal'], ['CH', 'Switzerland'], ['AT', 'Austria'], ['IN', 'India'], ['PK', 'Pakistan'], ['NG', 'Nigeria'], ['KE', 'Kenya'],
+  ['ZA', 'South Africa'], ['SG', 'Singapore'], ['MY', 'Malaysia'], ['HK', 'Hong Kong'],
+].map(([code, name]) => ({ code, name }));
+export const countryName = (code: string) => COUNTRIES.find(c => c.code === code)?.name ?? code;
+
+export type Buyer = 'business' | 'people' | 'both';
+export type MustHave = 'phone' | 'website' | 'rating4';
+export interface LeadBrief {
+  buyer: Buyer; sector: string; keywords: string; country: string; area: string; radiusKm: 5 | 10 | 25 | 50;
+  mustHave: MustHave[]; exclude: string; minScore: 0 | 40 | 60 | 80;
+}
+export const DEFAULT_BRIEF: LeadBrief = { buyer: 'business', sector: '', keywords: '', country: 'GB', area: '', radiusKm: 10, mustHave: ['phone'], exclude: '', minScore: 40 };
+export const MUST_HAVE_LABEL: Record<MustHave, string> = { phone: 'Phone number', website: 'Website', rating4: '4★ or better' };
+
+export type LeadStatus = 'new' | 'held' | 'kept' | 'skipped';
+export type HoldReason = 'already_in_leads' | 'opted_out' | 'not_active';
+export type LeadSource = 'companies_house' | 'google_places' | 'sample';
+export const SOURCE_NAME: Record<LeadSource, string> = { companies_house: 'Companies House', google_places: 'Google Maps', sample: 'Sample' };
+// Google's terms: for Google leads only the place ID is stored. Name, phone, website and rating
+// arrive "live" (with the search, or from Show details) and live only in memory on screen.
+export interface LiveDetails { name: string; phone: string; website: string; address: string; rating?: number; reviewCount?: number; mapsUrl: string }
+export interface FoundLead {
+  id: string; source: LeadSource; sourceRef: string; companyName: string | null; companyStatus: string;
+  address: string | null; postcode: string | null; country: string; phone: string | null; website: string | null;
+  rating: number | null; reviewCount: number | null; sourceUrl: string; sector: string; location: string;
+  qualityScore: number; qualityReasons: string[]; checkedAt: string;
+  status: LeadStatus; holdReason: HoldReason | null; foundAt: string;
+}
+export interface LeadAllowance { used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string; callsUsed?: number; callsLimit?: number }
+
+export const HOLD_LABEL: Record<HoldReason, string> = {
+  already_in_leads: 'Already in your leads',
+  opted_out: 'Asked not to be contacted',
+  not_active: 'Company closed',
+};
+
+const REFUSALS: Record<string, string> = {
+  'Monthly limit reached': 'You have used this month’s leads. More on the 1st, or ask us about a bigger plan.',
+  'Already in leads': 'This company is already in your leads.',
+  'Opted out': 'This company asked not to be contacted.',
+  'Company not active': 'This company is closed.',
+  'Lead skipped': 'Bring this company back before keeping it.',
+  'Lead already kept': 'This company is already in your leads.',
+  'Business name needed': 'Type the business name.',
+  'Invalid lead': 'Check the phone number and email.',
+  'Lead not found': 'This lead has expired. Search again.',
+};
+export class LeadFinderRefused extends Error {}
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sectorLabel = new Map(LEAD_SECTORS.map(s => [s.id, s.label]));
+export const labelForSector = (id: string) => sectorLabel.get(id) ?? id;
+
+function parse(row: Record<string, unknown>): FoundLead | null {
+  if (typeof row.id !== 'string' || !uuid.test(row.id) || typeof row.source_url !== 'string' || typeof row.source_ref !== 'string') return null;
+  if (typeof row.company_name !== 'string' && row.source !== 'google_places') return null;
+  return {
+    id: row.id, source: row.source as LeadSource, sourceRef: row.source_ref, companyName: typeof row.company_name === 'string' ? row.company_name : null,
+    companyStatus: String(row.company_status), address: (row.address as string | null) ?? null, postcode: (row.postcode as string | null) ?? null,
+    country: String(row.country ?? ''), phone: (row.phone as string | null) ?? null, website: (row.website as string | null) ?? null,
+    rating: row.rating === null || row.rating === undefined ? null : Number(row.rating), reviewCount: (row.review_count as number | null) ?? null,
+    sourceUrl: row.source_url, sector: String(row.sector), location: String(row.search_location),
+    qualityScore: Number(row.quality_score ?? 0), qualityReasons: Array.isArray(row.quality_reasons) ? row.quality_reasons as string[] : [],
+    checkedAt: String(row.checked_at ?? row.found_at), status: row.status as LeadStatus,
+    holdReason: (row.hold_reason as HoldReason | null) ?? null, foundAt: String(row.found_at),
+  };
+}
+
+export async function loadFoundLeads(workspaceId: string): Promise<FoundLead[]> {
+  if (!supabaseClient || !uuid.test(workspaceId)) return [];
+  const { data, error } = await supabaseClient.from('lead_finder_results')
+    .select('id,source,source_ref,company_name,company_status,address,postcode,country,phone,website,rating,review_count,source_url,sector,search_location,quality_score,quality_reasons,checked_at,status,hold_reason,found_at')
+    .eq('workspace_id', workspaceId).order('quality_score', { ascending: false }).range(0, 299);
+  if (error || !Array.isArray(data)) throw new Error('Leads unavailable');
+  return data.map(r => parse(r as Record<string, unknown>)).filter((r): r is FoundLead => r !== null);
+}
+
+export async function loadAllowance(workspaceId: string): Promise<LeadAllowance> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('get_rev_lead_finder_allowance', { target_workspace_id: workspaceId });
+  if (error || !data || typeof data !== 'object') throw new Error('Unavailable');
+  return data as LeadAllowance;
+}
+
+export interface SearchOutcome { source: LeadSource; wanted: number; checked: number; matched: number; added: number; held: number; live?: Record<string, LiveDetails> }
+async function callFinder<T>(body: Record<string, unknown>, failure: string): Promise<T> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body });
+  if (error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      const reply = await context.clone().json().catch(() => null) as { error?: string } | null;
+      if (reply?.error) throw new LeadFinderRefused(reply.error);
+    }
+    throw new Error(failure);
+  }
+  return data as T;
+}
+export const searchLeads = (workspaceId: string, brief: LeadBrief, count: 5 | 10 | 20) =>
+  callFinder<SearchOutcome>({ workspaceId, brief, count }, 'Search could not be finished. Try again.');
+
+/** Fresh Google details for up to 10 leads (one paid call each). Shown, never saved. */
+export async function loadLiveDetails(workspaceId: string, resultIds: string[]): Promise<Record<string, LiveDetails>> {
+  const out = await callFinder<{ details?: Record<string, LiveDetails> }>({ workspaceId, action: 'details', resultIds: resultIds.slice(0, 10) },
+    'Details could not be loaded. Try again.');
+  return out.details ?? {};
+}
+
+export async function loadBrief(workspaceId: string): Promise<LeadBrief | null> {
+  if (!supabaseClient) return null;
+  const { data, error } = await supabaseClient.from('lead_briefs').select('brief').eq('workspace_id', workspaceId).range(0, 0);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  return { ...DEFAULT_BRIEF, ...(data[0] as { brief: Partial<LeadBrief> }).brief };
+}
+
+export async function saveBrief(workspaceId: string, brief: LeadBrief): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('save_rev_lead_brief', { target_workspace_id: workspaceId, new_brief: brief });
+  if (error) throw new Error('Your brief could not be saved. Try again.');
+}
+
+export interface ActivityRow { id: number; at: string; by: string; source: LeadSource; wanted: number; found: number | null; added: number | null; status: 'running' | 'done' | 'failed'; error: string | null; what: string }
+export async function loadActivity(workspaceId: string): Promise<ActivityRow[]> {
+  if (!supabaseClient) return [];
+  const { data, error } = await supabaseClient.rpc('list_rev_lead_activity', { target_workspace_id: workspaceId });
+  if (error || !Array.isArray(data)) throw new Error('Activity unavailable');
+  return data as ActivityRow[];
+}
+
+/** What the business types in on Keep. Needed for Google leads, whose details can't be copied. */
+export interface KeepDetails { name: string; phone: string; email: string; note: string }
+export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore', details?: KeepDetails): Promise<{ status: LeadStatus; holdReason?: HoldReason | null }> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('decide_rev_lead_finder_result', {
+    target_workspace_id: workspaceId, target_result_id: resultId, decision, lead_details: details ?? null,
+  });
+  if (error) {
+    const known = REFUSALS[error.message];
+    if (known) throw new LeadFinderRefused(known);
+    throw new Error('That could not be saved. Refresh and try again.');
+  }
+  return data as { status: LeadStatus; holdReason?: HoldReason | null };
+}
+
+export type LeadStage = 'new' | 'contacted' | 'quote' | 'won' | 'lost';
+export const STAGE_LABEL: Record<LeadStage, string> = { new: 'New', contacted: 'Contacted', quote: 'Quote sent', won: 'Won', lost: 'Lost' };
+export const SOURCE_LABEL: Record<string, string> = {
+  website_enquiry: 'Website', rev_prospect_discovery: 'Found', manual_lead: 'Added by you', referral: 'Referral',
+};
+export interface Lead {
+  opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
+  name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
+  website?: string | null; qualityScore?: number | null;
+}
+
+export async function loadLeads(workspaceId: string): Promise<Lead[]> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('list_rev_leads', { target_workspace_id: workspaceId });
+  if (error || !Array.isArray(data)) throw new Error('Leads unavailable');
+  return (data as Lead[]).filter(l => typeof l.opportunityId === 'string' && uuid.test(l.opportunityId));
+}
+
+const ADD_REFUSALS: Record<string, string> = {
+  'Already in leads': 'This person or business is already in your leads.',
+  'Opted out': 'They asked not to be contacted.',
+  'Email or phone needed': 'Add a phone number or email.',
+  'Business name needed': 'Add the business name.',
+  'Name needed': 'Add their name.',
+  'Invalid lead': 'Check the phone number and email.',
+  'Daily add limit reached': 'That is the most leads you can add in one day. Try again tomorrow.',
+};
+export interface NewLead { kind: 'person' | 'business'; name: string; business: string; email: string; phone: string; note: string }
+export async function addLead(workspaceId: string, lead: NewLead): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('add_rev_lead', {
+    target_workspace_id: workspaceId, lead_kind: lead.kind, person_name: lead.name || null,
+    business_name: lead.kind === 'business' ? lead.business || null : null, lead_email: lead.email || null, lead_phone: lead.phone || null, lead_note: lead.note || null,
+  });
+  if (error) { const known = ADD_REFUSALS[error.message]; if (known) throw new LeadFinderRefused(known); throw new Error('That could not be saved. Try again.'); }
+}
+
+export async function setLeadStage(workspaceId: string, opportunityId: string, stage: LeadStage): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('set_rev_lead_stage', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId, new_stage: stage, next_step_on: null });
+  if (error) throw new Error('That could not be saved. Refresh and try again.');
+}
