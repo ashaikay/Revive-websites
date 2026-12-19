@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // @ts-ignore Deno resolves the .mjs module directly.
-import { handleLeadFinderSearch } from './leadFinder.mjs';
+import { DB_PASS_THROUGH, handleLeadFinderSearch } from './leadFinder.mjs';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY')!;
@@ -13,7 +13,7 @@ const caller = (authorization: string) => createClient(url, anonKey, { global: {
 const service = () => createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
 const rpc = async (name: string, input: Record<string, unknown>) => {
   const { data, error } = await service().rpc(name, input);
-  if (error) throw new Error(['Search limit reached', 'Too many searches', 'Provider cap reached'].includes(error.message) ? error.message : 'Database refused');
+  if (error) throw new Error((DB_PASS_THROUGH as string[]).includes(error.message) ? error.message : 'Database refused');
   return data;
 };
 Deno.serve((request) => handleLeadFinderSearch(request, {
@@ -40,4 +40,6 @@ Deno.serve((request) => handleLeadFinderSearch(request, {
   begin: (input: Record<string, unknown>) => rpc('begin_rev_lead_search', input),
   save: (input: Record<string, unknown>) => rpc('save_rev_lead_finder_results', input),
   fail: (input: Record<string, unknown>) => rpc('fail_rev_lead_search', input),
+  beginDetails: (input: Record<string, unknown>) => rpc('begin_rev_lead_details', input),
+  finishDetails: (input: Record<string, unknown>) => rpc('finish_rev_lead_details', input),
 }));

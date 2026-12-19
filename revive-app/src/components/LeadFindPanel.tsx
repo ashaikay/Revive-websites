@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
-  countryName, COUNTRIES, decideLead, DEFAULT_BRIEF, HOLD_LABEL, LEAD_SECTORS, LeadFinderRefused, loadActivity, loadBrief, MUST_HAVE_LABEL,
-  saveBrief, searchLeads, SOURCE_NAME, labelForSector,
-  type ActivityRow, type FoundLead, type LeadAllowance, type LeadBrief, type MustHave,
+  countryName, COUNTRIES, decideLead, DEFAULT_BRIEF, HOLD_LABEL, LEAD_SECTORS, LeadFinderRefused, loadActivity, loadBrief, loadLiveDetails,
+  MUST_HAVE_LABEL, saveBrief, searchLeads, SOURCE_NAME, labelForSector,
+  type ActivityRow, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
 
 const COUNTS = [5, 10, 20] as const;
@@ -25,6 +25,28 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
   </div>;
 }
 
+const EMPTY_KEEP: KeepDetails = { name: '', phone: '', email: '', note: '' };
+
+/** Google leads: you type the contact details in yourself, because Google's terms bar copying them. */
+function KeepForm({ busy, onKeep, onCancel }: { busy: boolean; onKeep(d: KeepDetails): void; onCancel(): void }) {
+  const [d, setD] = useState<KeepDetails>(EMPTY_KEEP);
+  const set = (k: keyof KeepDetails) => (e: React.ChangeEvent<HTMLInputElement>) => setD(x => ({ ...x, [k]: e.target.value }));
+  return <form className="flex flex-col gap-2 mt-1 p-3 rounded bg-neutral-50 border" aria-label="Keep this lead"
+    onSubmit={e => { e.preventDefault(); if (d.name.trim()) onKeep({ name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), note: d.note.trim() }); }}>
+    <p className="text-xs text-neutral-600">Type the details in yourself. Google doesn’t allow us to copy them.</p>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="flex flex-col text-sm">Business name<input type="text" maxLength={160} value={d.name} onChange={set('name')} required /></label>
+      <label className="flex flex-col text-sm">Phone (optional)<input type="tel" maxLength={24} value={d.phone} onChange={set('phone')} /></label>
+      <label className="flex flex-col text-sm">Email (optional)<input type="email" maxLength={254} value={d.email} onChange={set('email')} /></label>
+      <label className="flex flex-col text-sm">Note (optional)<input type="text" maxLength={500} value={d.note} placeholder="e.g. ask for the manager" onChange={set('note')} /></label>
+    </div>
+    <div className="flex gap-2">
+      <button type="submit" className="btn-primary" disabled={busy || !d.name.trim()}>{busy ? 'ADDING…' : 'ADD TO LEADS'}</button>
+      <button type="button" className="btn-secondary" onClick={onCancel}>CANCEL</button>
+    </div>
+  </form>;
+}
+
 export function briefSummary(b: LeadBrief): string {
   const what = b.sector === 'custom' ? b.keywords : [labelForSector(b.sector), b.keywords].filter(Boolean).join(': ');
   const musts = b.mustHave.map(m => MUST_HAVE_LABEL[m].toLowerCase());
@@ -42,6 +64,9 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   const [count, setCount] = useState<5 | 10 | 20>(10);
   const [view, setView] = useState<'review' | 'skipped' | 'activity'>('review');
   const [activity, setActivity] = useState<ActivityRow[]>([]);
+  // Google details by place ID: in memory only, never saved.
+  const [live, setLive] = useState<Record<string, LiveDetails>>({});
+  const [keeping, setKeeping] = useState<string | null>(null);
 
   useEffect(() => { void loadBrief(workspaceId).then(b => { if (b) { setBrief(b); setEditing(false); } }); }, [workspaceId]);
   useEffect(() => { if (view === 'activity') void loadActivity(workspaceId).then(setActivity).catch(() => say('Activity could not be loaded.')); }, [view, workspaceId]);
@@ -67,14 +92,28 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   };
   const find = () => void act('search', async () => {
     const r = await searchLeads(workspaceId, brief, count);
+    if (r.live) setLive(x => ({ ...x, ...r.live }));
     setView('review');
     if (r.added === 0 && r.held === 0) return r.checked === 0 ? 'Nothing found. Try a wider area or other keywords.' : `Checked ${r.checked}. None new matched your brief. Try lowering the minimum score.`;
     return `Found ${r.added} new lead${r.added === 1 ? '' : 's'} for you to review.${r.held ? ` ${r.held} held back (already yours, opted out or closed).` : ''}`;
   }, 'Search could not be finished. Try again.');
-  const decide = (lead: FoundLead, d: 'keep' | 'skip' | 'restore') => void act(lead.id, async () => {
-    await decideLead(workspaceId, lead.id, d);
-    return d === 'keep' ? `${lead.companyName} added to your leads.` : d === 'skip' ? 'Skipped.' : 'Back in your list.';
+  const decide = (lead: FoundLead, d: 'keep' | 'skip' | 'restore', details?: KeepDetails) => void act(lead.id, async () => {
+    await decideLead(workspaceId, lead.id, d, details);
+    setKeeping(null);
+    return d === 'keep' ? `${details?.name ?? lead.companyName} added to your leads.` : d === 'skip' ? 'Skipped.' : 'Back in your list.';
   }, 'That could not be saved. Refresh and try again.');
+  const showDetails = (lead: FoundLead) => void act(`d:${lead.id}`, async () => {
+    const got = await loadLiveDetails(workspaceId, [lead.id]);
+    if (!got[lead.id]) return 'Google has no details for this place now.';
+    setLive(x => ({ ...x, [lead.sourceRef]: got[lead.id] }));
+    return '';
+  }, 'Details could not be loaded. Try again.');
+  const shown = (lead: FoundLead) => {
+    const g = live[lead.sourceRef];
+    if (lead.source !== 'google_places') return { name: lead.companyName ?? '', phone: lead.phone, website: lead.website, address: [lead.address, lead.postcode].filter(Boolean).join(' '), rating: lead.rating, reviews: lead.reviewCount, url: lead.sourceUrl, hidden: false };
+    return { name: g?.name ?? 'Business on Google Maps', phone: g?.phone || null, website: g?.website || null, address: g?.address ?? '',
+      rating: g?.rating ?? null, reviews: g?.reviewCount ?? null, url: g?.mapsUrl || lead.sourceUrl, hidden: !g };
+  };
 
   return <section aria-label="Find leads" className="flex flex-col gap-4">
     {editing ? (
@@ -125,7 +164,9 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
         {allowance && <div className="flex flex-wrap gap-4" aria-label="Your usage">
           <Meter label="Leads this month" used={allowance.used} limit={allowance.limit} />
           <Meter label="Searches today" used={allowance.searchesToday} limit={allowance.searchLimit} />
+          {typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) > 0 && <Meter label="Search credits this month" used={allowance.callsUsed ?? 0} limit={allowance.callsLimit} />}
         </div>}
+        {allowance && typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) >= allowance.callsLimit && <p className="text-sm font-semibold">This month’s search credits are used. More on the 1st.</p>}
         {noneLeft && allowance && <p className="text-sm font-semibold">All {allowance.limit} leads used. More on {allowance.resetsOn ? day(allowance.resetsOn) : 'the 1st'}, or ask us about a bigger plan.</p>}
         {!noneLeft && searchesLeft === 0 && <p className="text-sm font-semibold">All searches used today. More tomorrow.</p>}
       </div>
@@ -147,30 +188,35 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     ) : (
       <ul className="flex flex-col gap-3">
         {(view === 'review' ? toReview : skipped).length === 0 && <li className="rev-hub-surface text-center text-neutral-600">{view === 'review' ? (editing ? 'Save your brief, then find leads.' : 'Nothing to review. Press Find leads.') : 'Nothing skipped.'}</li>}
-        {(view === 'review' ? toReview : skipped).map(lead => (
+        {(view === 'review' ? toReview : skipped).map(lead => { const v = shown(lead); return (
           <li key={lead.id} className="rev-hub-surface flex gap-3">
             <div className={`shrink-0 w-12 h-12 rounded-full flex items-center justify-center font-bold ${scoreTone(lead.qualityScore)}`} aria-label={`Quality score ${lead.qualityScore} out of 100`}>{lead.qualityScore}</div>
             <div className="min-w-0 grow flex flex-col gap-1">
-              <p className="font-semibold text-neutral-900">{lead.companyName}
-                {lead.source === 'sample' && <span className="ml-2 text-xs rounded px-2 py-0.5 bg-amber-100 text-amber-900">Sample</span>}</p>
-              <p className="text-sm text-neutral-600">{[lead.address, lead.postcode].filter(Boolean).join(' ') || lead.location}</p>
+              <p className={`font-semibold ${v.hidden ? 'text-neutral-600' : 'text-neutral-900'}`}>{v.name}
+                {lead.source === 'sample' && <span className="ml-2 text-xs rounded px-2 py-0.5 bg-amber-100 text-amber-900">Sample</span>}
+                {typeof v.rating === 'number' && <span className="ml-2 text-xs font-normal text-neutral-600">★ {v.rating}{v.reviews ? ` (${v.reviews})` : ''}</span>}</p>
+              <p className="text-sm text-neutral-600">{v.address || lead.location}</p>
               <ul className="flex flex-wrap gap-1.5" aria-label="Why this score">{lead.qualityReasons.map(r =>
                 <li key={r} className={`text-xs rounded px-2 py-0.5 ${isGood(r) ? 'bg-emerald-50 text-emerald-900' : 'bg-neutral-100 text-neutral-600'}`}>{isGood(r) ? '✓' : '–'} {r}</li>)}</ul>
               {lead.status === 'held' && lead.holdReason && <p className="text-sm font-semibold text-neutral-700">{HOLD_LABEL[lead.holdReason]}</p>}
               <p className="text-xs text-neutral-500 flex flex-wrap gap-3">
-                {lead.phone && <a className="underline" href={`tel:${lead.phone.replace(/[^+0-9]/g, '')}`}>{lead.phone}</a>}
-                {lead.website && <a className="underline" href={lead.website} target="_blank" rel="noreferrer noopener">Website</a>}
-                <a className="underline" href={lead.sourceUrl} target="_blank" rel="noreferrer noopener">{SOURCE_NAME[lead.source]}</a>
+                {v.phone && <a className="underline" href={`tel:${v.phone.replace(/[^+0-9]/g, '')}`}>{v.phone}</a>}
+                {v.website && <a className="underline" href={v.website} target="_blank" rel="noreferrer noopener">Website</a>}
+                <a className="underline" href={v.url} target="_blank" rel="noreferrer noopener">{SOURCE_NAME[lead.source]}</a>
                 <span>Checked {day(lead.checkedAt)}</span>
               </p>
-              <div className="flex gap-2 mt-1">
-                {lead.status === 'new' && <button type="button" className="btn-primary" disabled={busy !== null || noneLeft} onClick={() => decide(lead, 'keep')}>{busy === lead.id ? 'ADDING…' : 'KEEP'}</button>}
-                {(lead.status === 'new' || lead.status === 'held') && <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => decide(lead, 'skip')}>SKIP</button>}
-                {lead.status === 'skipped' && <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => decide(lead, 'restore')}>BRING BACK</button>}
-              </div>
+              {v.hidden && <button type="button" className="text-sm underline self-start" disabled={busy !== null} onClick={() => showDetails(lead)}>{busy === `d:${lead.id}` ? 'Loading…' : 'Show details'}</button>}
+              {keeping === lead.id
+                ? <KeepForm busy={busy === lead.id} onCancel={() => setKeeping(null)} onKeep={d => decide(lead, 'keep', d)} />
+                : <div className="flex gap-2 mt-1">
+                  {lead.status === 'new' && <button type="button" className="btn-primary" disabled={busy !== null || noneLeft}
+                    onClick={() => (lead.source === 'google_places' ? setKeeping(lead.id) : decide(lead, 'keep'))}>{busy === lead.id ? 'ADDING…' : 'KEEP'}</button>}
+                  {(lead.status === 'new' || lead.status === 'held') && <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => decide(lead, 'skip')}>SKIP</button>}
+                  {lead.status === 'skipped' && <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => decide(lead, 'restore')}>BRING BACK</button>}
+                </div>}
             </div>
           </li>
-        ))}
+        ); })}
       </ul>
     )}
   </section>;

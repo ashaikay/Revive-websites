@@ -14,7 +14,7 @@ vi.mock('@/data/supabaseClient', () => ({ supabaseClient: {
 import { LeadFinder } from '@/components/LeadFinder';
 
 const row = (id: string, name: string, status: string, hold: string | null = null, source = 'sample') => ({
-  id, source, company_name: name, company_status: 'active', address: '1 High St, York', postcode: null, country: 'GB',
+  id, source, source_ref: `${source === 'google_places' ? 'gp' : 'sample'}:${id.slice(0, 8)}`, company_name: name, company_status: 'active', address: '1 High St, York', postcode: null, country: 'GB',
   phone: '+44 113 496 0000', website: 'https://roofs.example', rating: 4.6, review_count: 80,
   source_url: 'https://example.com/sample/x', sector: 'roofing', search_location: 'York, GB', quality_score: 85,
   quality_reasons: ['Phone listed', 'Has a website', 'No website'], checked_at: '2026-12-19T05:00:00Z',
@@ -117,7 +117,7 @@ describe('Leads', () => {
     await openFind();
     fireEvent.click(await screen.findByRole('button', { name: 'KEEP' }));
     await screen.findByText('Fresh Roofs Ltd added to your leads.');
-    expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep' });
+    expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep', lead_details: null });
     rpcAnswers.get_rev_lead_finder_allowance = () => allowance(0);
     rpcAnswers.decide_rev_lead_finder_result = () => ({ data: null, error: { message: 'Monthly limit reached' } });
     fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
@@ -140,7 +140,31 @@ describe('Leads', () => {
     await openFind();
     fireEvent.click(await screen.findByRole('tab', { name: 'Skipped (1)' }));
     fireEvent.click(screen.getByRole('button', { name: 'BRING BACK' }));
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id2, decision: 'restore' }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id2, decision: 'restore', lead_details: null }));
+  });
+
+  it('google: only the place ID is stored; details are shown live, and Keep asks you to type them', async () => {
+    const g = { ...row(id1, 'x', 'new', null, 'google_places'), company_name: null, phone: null, website: null, rating: null, review_count: null, address: null,
+      source_url: 'https://www.google.com/maps/place/?q=place_id:ChIJ1' };
+    mocks.rows = [g];
+    await openFind();
+    await screen.findByText('Business on Google Maps');
+    expect(screen.queryByText('+44 113 496 0000')).not.toBeInTheDocument();
+    mocks.invoke.mockResolvedValue({ data: { details: { [id1]: { name: 'Live Roofs', phone: '+1 512 555 0100', website: 'https://live.example', address: '9 Elm St', rating: 4.7, reviewCount: 12, mapsUrl: 'https://maps.google.com/?cid=1' } } }, error: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    await screen.findByText('Live Roofs');
+    expect(mocks.invoke.mock.calls.at(-1)?.[1].body).toEqual({ workspaceId: ws, action: 'details', resultIds: [id1] });
+    expect(screen.getByText('+1 512 555 0100')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
+    const name = screen.getByLabelText('Business name') as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(screen.getByRole('button', { name: 'ADD TO LEADS' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'Live Roofs' } });
+    fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '+1 512 555 0100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ADD TO LEADS' }));
+    await screen.findByText('Live Roofs added to your leads.');
+    expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep',
+      lead_details: { name: 'Live Roofs', phone: '+1 512 555 0100', email: '', note: '' } });
   });
 
   it('add: a person needs a name and a phone or email; a business needs its name', async () => {

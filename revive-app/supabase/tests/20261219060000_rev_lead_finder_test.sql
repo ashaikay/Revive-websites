@@ -209,5 +209,80 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- Google Places: only the place ID (plus score) is stored; duplicates are still caught with the
+-- live name/phone; Keep needs the business to type the name; per-business call allowance; fresh
+-- details are logged and counted; results not kept vanish after 30 days.
+DO $$
+DECLARE w uuid := (SELECT id FROM lf_ids WHERE key='ws'); o uuid := (SELECT id FROM lf_ids WHERE key='owner');
+  sid bigint; r jsonb; rid uuid; br jsonb := (SELECT brief_json FROM lf_brief); before_used int; today int;
+BEGIN
+  UPDATE rev_leads_private.searches SET searched_at = searched_at - interval '2 minutes' WHERE workspace_id = w;
+  UPDATE rev_leads_private.workspace_limits SET daily_searches = 500 WHERE workspace_id = w;
+  UPDATE rev_leads_private.provider_caps SET monthly_calls = 1000 WHERE source = 'google_places';
+  before_used := (public.get_rev_lead_finder_allowance(w)->>'callsUsed')::int;
+  ASSERT (public.get_rev_lead_finder_allowance(w)->>'callsLimit')::int = 120, 'default allowance 120';
+  sid := public.begin_rev_lead_search(w, o, 'google_places', br, 5, 3);
+  r := public.save_rev_lead_finder_results(sid, o, '[
+    {"sourceRef":"gp:ChIJgoogleA1","companyName":"Google Roofs","companyStatus":"active","country":"US","phone":"+1 512 555 0300","website":"https://g.example","rating":4.8,"reviewCount":99,"address":"1 Main St","sourceUrl":"https://maps.google.com/?cid=1","qualityScore":85,"qualityReasons":["Phone listed"]},
+    {"sourceRef":"gp:ChIJgoogleA2","companyName":"Phone Copy Roofs","companyStatus":"active","country":"US","phone":"0113 496 0999","sourceUrl":"https://maps.google.com/?cid=2","qualityScore":70,"qualityReasons":[]}
+  ]'::jsonb, 3);
+  ASSERT (r->>'added')::int = 1 AND (r->>'held')::int = 1, 'google save ' || r::text;
+  ASSERT (SELECT company_name IS NULL AND phone IS NULL AND website IS NULL AND rating IS NULL AND review_count IS NULL AND address IS NULL
+                 AND quality_score = 85 AND source_url = 'https://www.google.com/maps/place/?q=place_id:ChIJgoogleA1'
+            FROM public.lead_finder_results WHERE source_ref = 'gp:ChIJgoogleA1'), 'google: only place id and score stored';
+  ASSERT (SELECT hold_reason FROM public.lead_finder_results WHERE source_ref = 'gp:ChIJgoogleA2') = 'already_in_leads', 'live phone still catches duplicates';
+  ASSERT (public.get_rev_lead_finder_allowance(w)->>'callsUsed')::int = before_used + 3, 'calls counted';
+  BEGIN
+    INSERT INTO public.lead_finder_results (workspace_id, source, source_ref, company_name, company_status, country, source_url, sector,
+      search_location, quality_score, found_by_user_id) VALUES (w, 'google_places', 'gp:ChIJstored', 'Stored Name', 'active', 'US',
+      'https://example.com', 'roofing', 'Austin, US', 10, o);
+    RAISE EXCEPTION 'google name stored';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  rid := (SELECT id FROM public.lead_finder_results WHERE source_ref = 'gp:ChIJgoogleA1');
+  BEGIN PERFORM public.decide_rev_lead_finder_result(w, rid, 'keep'); RAISE EXCEPTION 'google keep without name';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'Business name needed', 'google keep needs typed name: ' || SQLERRM; END;
+  BEGIN PERFORM public.decide_rev_lead_finder_result(w, rid, 'keep', '{"name":"Typed Roofs","email":"sam@example.invalid"}'); RAISE EXCEPTION 'dup email keep';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'Already in leads', 'typed email checked for duplicates: ' || SQLERRM; END;
+  UPDATE public.lead_finder_results SET status = 'new', hold_reason = null, matched_contact_id = null WHERE id = rid;
+  r := public.decide_rev_lead_finder_result(w, rid, 'keep', '{"name":"Typed Roofs","phone":"+1 512 555 0400","email":"Boss@Typed.example","note":"Call Tue"}');
+  ASSERT (SELECT name||'/'||phone||'/'||email FROM public.contacts WHERE id = (r->>'contactId')::uuid) = 'Typed Roofs/+1 512 555 0400/boss@typed.example', 'typed details saved';
+  ASSERT (SELECT description FROM public.opportunities WHERE id = (r->>'opportunityId')::uuid) = 'Call Tue', 'note saved';
+  ASSERT (SELECT metadata->>'source_ref' FROM public.opportunities WHERE id = (r->>'opportunityId')::uuid) = 'gp:ChIJgoogleA1', 'place id kept';
+  -- Fresh details: one call per lead, logged, not counted as a search.
+  today := (public.get_rev_lead_finder_allowance(w)->>'searchesToday')::int;
+  r := public.begin_rev_lead_details(w, o, ARRAY[rid]);
+  ASSERT r->'places'->0->>'placeId' = 'ChIJgoogleA1', 'details place id: ' || r::text;
+  PERFORM public.finish_rev_lead_details((r->>'searchId')::bigint, o, 1);
+  ASSERT (SELECT kind||'/'||status||'/'||provider_calls FROM rev_leads_private.searches WHERE id = (r->>'searchId')::bigint) = 'details/done/1', 'details logged';
+  ASSERT (public.get_rev_lead_finder_allowance(w)->>'searchesToday')::int = today, 'details are not searches';
+  ASSERT (public.get_rev_lead_finder_allowance(w)->>'callsUsed')::int = before_used + 4, 'details counted';
+  BEGIN PERFORM public.begin_rev_lead_details(w, o, ARRAY[(SELECT id FROM public.lead_finder_results WHERE source_ref = 'sample:A1')]); RAISE EXCEPTION 'details non-google';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'Lead not found', 'details only for google'; END;
+  BEGIN PERFORM public.begin_rev_lead_details((SELECT id FROM lf_ids WHERE key='other_ws'), (SELECT id FROM lf_ids WHERE key='outsider'), ARRAY[rid]); RAISE EXCEPTION 'details other ws';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM IN ('Lead finder unavailable', 'Lead not found'), 'details isolated'; END;
+  -- Monthly allowance per business.
+  UPDATE rev_leads_private.workspace_limits SET monthly_calls = before_used + 5 WHERE workspace_id = w;
+  BEGIN PERFORM public.begin_rev_lead_search(w, o, 'google_places', br, 10, 2); RAISE EXCEPTION 'allowance passed';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'Monthly allowance reached', 'allowance holds: ' || SQLERRM; END;
+  BEGIN PERFORM public.begin_rev_lead_details(w, o, ARRAY[rid, (SELECT id FROM public.lead_finder_results WHERE source_ref = 'gp:ChIJgoogleA2')]); RAISE EXCEPTION 'allowance details';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM = 'Monthly allowance reached', 'allowance holds for details'; END;
+  sid := public.begin_rev_lead_search(w, o, 'sample', br, 5, 0);
+  PERFORM public.fail_rev_lead_search(sid, o, 'test', 0);
+  -- 30 days: results not kept disappear; kept ones (place id only) stay.
+  UPDATE public.lead_finder_results SET found_at = now() - interval '31 days' WHERE workspace_id = w AND source = 'google_places';
+END $$;
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+  ASSERT (SELECT count(*) FROM public.lead_finder_results WHERE source = 'google_places') = 1, 'expired hidden before purge';
+END $$;
+RESET ROLE;
+DO $$
+DECLARE w uuid := (SELECT id FROM lf_ids WHERE key='ws');
+BEGIN
+  ASSERT public.purge_rev_lead_finder_results() >= 1, 'purge deletes';
+  ASSERT (SELECT array_agg(status) FROM public.lead_finder_results WHERE workspace_id = w AND source = 'google_places') = ARRAY['kept'], 'kept survives purge';
+END $$;
+
 SELECT 'rev lead finder checks passed' AS result;
 ROLLBACK;

@@ -104,7 +104,7 @@ test('refuses wrong origin, no login, non-managers and bad input', async () => {
 });
 
 test('limits from the database lock the search before any provider call', async () => {
-  for (const [message, code] of [['Search limit reached', 'limit'], ['Too many searches', 'too_fast'], ['Provider cap reached', 'provider_cap']]) {
+  for (const [message, code] of [['Search limit reached', 'limit'], ['Too many searches', 'too_fast'], ['Provider cap reached', 'provider_cap'], ['Monthly allowance reached', 'allowance']]) {
     const d = deps({ providers: ['google_places'], keys: { google: 'g' }, begin: async () => { throw new Error(message); } });
     const res = await handleLeadFinderSearch(req(good), d);
     assert.equal(res.status, 429);
@@ -180,4 +180,61 @@ test('sample leads are clearly made up and stable', () => {
 
 test('commercial sectors are separate from programme/IPS sectors', () => {
   assert.ok(!Object.keys(LEAD_SECTORS).some(k => /ips|employer|royal_mail|rail|traffic/.test(k)));
+});
+
+test('Google search: details go back to the screen as "live", keyed by place ID', async () => {
+  const log = [];
+  const d = deps({ providers: ['google_places'], keys: { google: 'g' }, fetcher: googleFetcher([{ places: [place('BBBB1')] }], log) });
+  const res = await handleLeadFinderSearch(req(good), d);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.live['gp:BBBB1'].name, 'Garage BBBB1');
+  assert.equal(body.live['gp:BBBB1'].phone, '+44 113 496 0000');
+  assert.equal(body.live['gp:BBBB1'].mapsUrl, 'https://maps.google.com/?cid=BBBB1');
+  const sample = await (await handleLeadFinderSearch(req(good), deps())).json();
+  assert.equal(sample.live, undefined, 'only Google results are live-only');
+});
+
+const R1 = '33333333-3333-4333-8333-333333333333';
+const R2 = '44444444-4444-4444-8444-444444444444';
+const detailsReq = (ids = [R1]) => req({ workspaceId: W, action: 'details', resultIds: ids });
+function detailsDeps(over = {}) {
+  const log = { begin: [], finish: [], fail: [], urls: [] };
+  return { log, d: deps({
+    providers: ['google_places'], keys: { google: 'g' },
+    fetcher: async (url, init) => { log.urls.push({ url, mask: init.headers['X-Goog-FieldMask'] }); return new Response(JSON.stringify(place(url.split('/').pop())), { status: 200 }); },
+    beginDetails: async (input) => { log.begin.push(input); return { searchId: 77, places: [{ resultId: R1, placeId: 'CCCC1' }, { resultId: R2, placeId: 'CCCC2' }] }; },
+    finishDetails: async (input) => { log.finish.push(input); },
+    fail: async (input) => { log.fail.push(input); },
+    ...over,
+  }) };
+}
+
+test('fresh details: one call per place, logged, returned by lead, never saved', async () => {
+  const { log, d } = detailsDeps();
+  const res = await handleLeadFinderSearch(detailsReq([R1, R2]), d);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.deepEqual(log.begin[0], { target_workspace_id: W, initiating_user_id: U, result_ids: [R1, R2] });
+  assert.deepEqual(log.urls.map(u => u.url), ['https://places.googleapis.com/v1/places/CCCC1', 'https://places.googleapis.com/v1/places/CCCC2']);
+  assert.ok(!log.urls[0].mask.includes('places.'), 'details field mask is per place');
+  assert.deepEqual(log.finish[0], { target_search_id: 77, initiating_user_id: U, calls_used: 2 });
+  assert.equal(body.details[R1].name, 'Garage CCCC1');
+  assert.equal(body.details[R2].website, 'https://garage.example');
+  assert.equal(d.calls.save.length, 0, 'nothing saved');
+});
+
+test('fresh details: off without Google, refused over the allowance, bad input refused', async () => {
+  assert.equal((await (await handleLeadFinderSearch(detailsReq(), detailsDeps({ providers: ['sample'] }).d)).json()).code, 'off');
+  const { log, d } = detailsDeps({ beginDetails: async () => { throw new Error('Monthly allowance reached'); } });
+  const res = await handleLeadFinderSearch(detailsReq(), d);
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).code, 'allowance');
+  assert.equal(log.urls.length, 0, 'no paid call over the allowance');
+  for (const ids of [[], ['nope'], Array.from({ length: 11 }, () => R1)]) {
+    assert.equal((await handleLeadFinderSearch(detailsReq(ids), detailsDeps().d)).status, 400);
+  }
+  const busy = detailsDeps({ fetcher: async () => new Response('{}', { status: 429 }) });
+  assert.equal((await (await handleLeadFinderSearch(detailsReq(), busy.d)).json()).code, 'provider_busy');
+  assert.deepEqual(busy.log.fail[0], { target_search_id: 77, initiating_user_id: U, code: 'provider_busy', calls_used: 1 });
 });

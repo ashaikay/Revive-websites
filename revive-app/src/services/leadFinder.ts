@@ -41,14 +41,17 @@ export type LeadStatus = 'new' | 'held' | 'kept' | 'skipped';
 export type HoldReason = 'already_in_leads' | 'opted_out' | 'not_active';
 export type LeadSource = 'companies_house' | 'google_places' | 'sample';
 export const SOURCE_NAME: Record<LeadSource, string> = { companies_house: 'Companies House', google_places: 'Google Maps', sample: 'Sample' };
+// Google's terms: for Google leads only the place ID is stored. Name, phone, website and rating
+// arrive "live" (with the search, or from Show details) and live only in memory on screen.
+export interface LiveDetails { name: string; phone: string; website: string; address: string; rating?: number; reviewCount?: number; mapsUrl: string }
 export interface FoundLead {
-  id: string; source: LeadSource; companyName: string; companyStatus: string;
+  id: string; source: LeadSource; sourceRef: string; companyName: string | null; companyStatus: string;
   address: string | null; postcode: string | null; country: string; phone: string | null; website: string | null;
   rating: number | null; reviewCount: number | null; sourceUrl: string; sector: string; location: string;
   qualityScore: number; qualityReasons: string[]; checkedAt: string;
   status: LeadStatus; holdReason: HoldReason | null; foundAt: string;
 }
-export interface LeadAllowance { used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string }
+export interface LeadAllowance { used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string; callsUsed?: number; callsLimit?: number }
 
 export const HOLD_LABEL: Record<HoldReason, string> = {
   already_in_leads: 'Already in your leads',
@@ -63,6 +66,9 @@ const REFUSALS: Record<string, string> = {
   'Company not active': 'This company is closed.',
   'Lead skipped': 'Bring this company back before keeping it.',
   'Lead already kept': 'This company is already in your leads.',
+  'Business name needed': 'Type the business name.',
+  'Invalid lead': 'Check the phone number and email.',
+  'Lead not found': 'This lead has expired. Search again.',
 };
 export class LeadFinderRefused extends Error {}
 
@@ -71,9 +77,10 @@ const sectorLabel = new Map(LEAD_SECTORS.map(s => [s.id, s.label]));
 export const labelForSector = (id: string) => sectorLabel.get(id) ?? id;
 
 function parse(row: Record<string, unknown>): FoundLead | null {
-  if (typeof row.id !== 'string' || !uuid.test(row.id) || typeof row.company_name !== 'string' || typeof row.source_url !== 'string') return null;
+  if (typeof row.id !== 'string' || !uuid.test(row.id) || typeof row.source_url !== 'string' || typeof row.source_ref !== 'string') return null;
+  if (typeof row.company_name !== 'string' && row.source !== 'google_places') return null;
   return {
-    id: row.id, source: row.source as LeadSource, companyName: row.company_name,
+    id: row.id, source: row.source as LeadSource, sourceRef: row.source_ref, companyName: typeof row.company_name === 'string' ? row.company_name : null,
     companyStatus: String(row.company_status), address: (row.address as string | null) ?? null, postcode: (row.postcode as string | null) ?? null,
     country: String(row.country ?? ''), phone: (row.phone as string | null) ?? null, website: (row.website as string | null) ?? null,
     rating: row.rating === null || row.rating === undefined ? null : Number(row.rating), reviewCount: (row.review_count as number | null) ?? null,
@@ -87,7 +94,7 @@ function parse(row: Record<string, unknown>): FoundLead | null {
 export async function loadFoundLeads(workspaceId: string): Promise<FoundLead[]> {
   if (!supabaseClient || !uuid.test(workspaceId)) return [];
   const { data, error } = await supabaseClient.from('lead_finder_results')
-    .select('id,source,company_name,company_status,address,postcode,country,phone,website,rating,review_count,source_url,sector,search_location,quality_score,quality_reasons,checked_at,status,hold_reason,found_at')
+    .select('id,source,source_ref,company_name,company_status,address,postcode,country,phone,website,rating,review_count,source_url,sector,search_location,quality_score,quality_reasons,checked_at,status,hold_reason,found_at')
     .eq('workspace_id', workspaceId).order('quality_score', { ascending: false }).range(0, 299);
   if (error || !Array.isArray(data)) throw new Error('Leads unavailable');
   return data.map(r => parse(r as Record<string, unknown>)).filter((r): r is FoundLead => r !== null);
@@ -100,19 +107,28 @@ export async function loadAllowance(workspaceId: string): Promise<LeadAllowance>
   return data as LeadAllowance;
 }
 
-export interface SearchOutcome { source: LeadSource; wanted: number; checked: number; matched: number; added: number; held: number }
-export async function searchLeads(workspaceId: string, brief: LeadBrief, count: 5 | 10 | 20): Promise<SearchOutcome> {
+export interface SearchOutcome { source: LeadSource; wanted: number; checked: number; matched: number; added: number; held: number; live?: Record<string, LiveDetails> }
+async function callFinder<T>(body: Record<string, unknown>, failure: string): Promise<T> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body: { workspaceId, brief, count } });
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body });
   if (error) {
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
-      const body = await context.clone().json().catch(() => null) as { error?: string } | null;
-      if (body?.error) throw new LeadFinderRefused(body.error);
+      const reply = await context.clone().json().catch(() => null) as { error?: string } | null;
+      if (reply?.error) throw new LeadFinderRefused(reply.error);
     }
-    throw new Error('Search could not be finished. Try again.');
+    throw new Error(failure);
   }
-  return data as SearchOutcome;
+  return data as T;
+}
+export const searchLeads = (workspaceId: string, brief: LeadBrief, count: 5 | 10 | 20) =>
+  callFinder<SearchOutcome>({ workspaceId, brief, count }, 'Search could not be finished. Try again.');
+
+/** Fresh Google details for up to 10 leads (one paid call each). Shown, never saved. */
+export async function loadLiveDetails(workspaceId: string, resultIds: string[]): Promise<Record<string, LiveDetails>> {
+  const out = await callFinder<{ details?: Record<string, LiveDetails> }>({ workspaceId, action: 'details', resultIds: resultIds.slice(0, 10) },
+    'Details could not be loaded. Try again.');
+  return out.details ?? {};
 }
 
 export async function loadBrief(workspaceId: string): Promise<LeadBrief | null> {
@@ -136,9 +152,13 @@ export async function loadActivity(workspaceId: string): Promise<ActivityRow[]> 
   return data as ActivityRow[];
 }
 
-export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore'): Promise<{ status: LeadStatus; holdReason?: HoldReason | null }> {
+/** What the business types in on Keep. Needed for Google leads, whose details can't be copied. */
+export interface KeepDetails { name: string; phone: string; email: string; note: string }
+export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore', details?: KeepDetails): Promise<{ status: LeadStatus; holdReason?: HoldReason | null }> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { data, error } = await supabaseClient.rpc('decide_rev_lead_finder_result', { target_workspace_id: workspaceId, target_result_id: resultId, decision });
+  const { data, error } = await supabaseClient.rpc('decide_rev_lead_finder_result', {
+    target_workspace_id: workspaceId, target_result_id: resultId, decision, lead_details: details ?? null,
+  });
   if (error) {
     const known = REFUSALS[error.message];
     if (known) throw new LeadFinderRefused(known);

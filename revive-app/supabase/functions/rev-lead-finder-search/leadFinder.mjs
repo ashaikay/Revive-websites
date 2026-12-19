@@ -242,6 +242,39 @@ export function tidyPlaces(places, brief, centre) {
   return rows;
 }
 
+// Google's terms: only the place ID may be stored. These are the live fields shown on screen.
+export function liveDetails(lead) {
+  return { name: lead.companyName, phone: lead.phone || '', website: lead.website || '', address: lead.address || '',
+    rating: lead.rating, reviewCount: lead.reviewCount, mapsUrl: lead.sourceUrl };
+}
+
+const DETAIL_FIELDS = ['id', 'displayName', 'formattedAddress', 'nationalPhoneNumber', 'internationalPhoneNumber', 'websiteUri',
+  'rating', 'userRatingCount', 'businessStatus', 'googleMapsUri'].join(',');
+
+/** Fresh Place Details for each place ID (one paid call each). Missing or failed ones are left out. */
+export async function placeDetails(placeIds, apiKey, fetcher = fetch) {
+  const out = {};
+  let calls = 0;
+  for (const id of placeIds) {
+    if (!/^[A-Za-z0-9_-]{4,280}$/.test(id)) continue;
+    let response;
+    calls += 1;
+    try {
+      response = await fetcher(`https://places.googleapis.com/v1/places/${id}`, {
+        method: 'GET', headers: { 'X-Goog-Api-Key': apiKey, 'X-Goog-FieldMask': DETAIL_FIELDS },
+      });
+    } catch { if (!Object.keys(out).length && calls === placeIds.length) throw new LeadSearchError('provider_unavailable', calls); continue; }
+    if (response.status === 401 || response.status === 403) throw new LeadSearchError('provider_authentication', calls);
+    if (response.status === 429) throw new LeadSearchError('provider_busy', calls);
+    if (!response.ok) continue;
+    let payload;
+    try { payload = await response.json(); } catch { continue; }
+    const [lead] = tidyPlaces([payload], { country: '' }, null);
+    if (lead) out[id] = { ...liveDetails(lead), status: lead.companyStatus };
+  }
+  return { details: out, calls };
+}
+
 // ---------- Sample (made-up businesses for testing anywhere in the world) ----------
 export function sampleLeads(brief) {
   const word = (brief.keywords || LEAD_SECTORS[brief.sector].label).split(' ')[0].replace(/^\w/, c => c.toUpperCase());
@@ -269,12 +302,15 @@ const MESSAGES = {
   limit: 'You have used today’s searches. More tomorrow.',
   too_fast: 'Too many searches at once. Wait a minute and try again.',
   provider_cap: 'Search is paused for the rest of the month. Ask REV support.',
+  allowance: 'You have used this month’s searches. More on the 1st, or ask REV support for more.',
   area_not_found: 'We could not find that place. Check the town and country.',
   provider_busy: 'The search service is busy. Try again in a few minutes.',
   provider_authentication: 'Find leads is not set up correctly. Ask REV support.',
   provider_unavailable: 'The search service did not answer. Try again in a few minutes.',
 };
-const DB_CODES = { 'Search limit reached': 'limit', 'Too many searches': 'too_fast', 'Provider cap reached': 'provider_cap' };
+const DB_CODES = { 'Search limit reached': 'limit', 'Too many searches': 'too_fast', 'Provider cap reached': 'provider_cap',
+  'Monthly allowance reached': 'allowance' };
+export const DB_PASS_THROUGH = Object.keys(DB_CODES);
 
 /** Which source serves this country, from the switched-on providers. */
 export function pickSource(country, providers, keys) {
@@ -286,9 +322,11 @@ export function pickSource(country, providers, keys) {
 }
 
 /**
- * POST { workspaceId, brief, count }. Caller must be an owner/admin with Lead Generation.
+ * POST { workspaceId, brief, count } to search, or { workspaceId, action: 'details', resultIds } for fresh
+ * Google details (never stored). Caller must be an owner/admin with Lead Generation.
  * deps: allowedOrigins[], providers[], keys { google, companiesHouse }, fetcher, now,
- *       getUserId(auth), canManage(auth, workspaceId, userId), begin(input), save(input), fail(input)
+ *       getUserId(auth), canManage(auth, workspaceId, userId), begin(input), save(input), fail(input),
+ *       beginDetails(input), finishDetails(input)
  */
 export async function handleLeadFinderSearch(request, deps) {
   const origin = request.headers.get('origin');
@@ -311,6 +349,7 @@ export async function handleLeadFinderSearch(request, deps) {
     if (raw.length > 4000) throw new Error();
     body = JSON.parse(raw);
   } catch { return reply(400, { error: 'Invalid search.' }); }
+  if (body && typeof body === 'object' && body.action === 'details') return handleDetails(body, authorization, deps, reply, refuse);
   const brief = body && typeof body === 'object' && !Array.isArray(body) ? cleanBrief(body.brief) : null;
   if (!brief || Object.keys(body).sort().join(',') !== 'brief,count,workspaceId' || typeof body.workspaceId !== 'string'
       || !UUID.test(body.workspaceId) || !COUNTS.includes(body.count)) {
@@ -343,7 +382,10 @@ export async function handleLeadFinderSearch(request, deps) {
     const leads = applyBrief(raw.leads, brief, deps.now ?? Date.now()).map(({ types, distanceKm: _d, source: _s, ...lead }) => lead);
     const saved = await deps.save({ target_search_id: searchId, initiating_user_id: userId, results: leads.slice(0, 60), calls_used: calls });
     if (!saved || saved.workspaceId !== workspaceId || !Number.isInteger(saved.added)) throw new Error('Invalid result');
-    return reply(200, { source, wanted: body.count, checked: raw.leads.length, matched: leads.length, added: saved.added, held: saved.held });
+    // Google details go back to the screen only; the database keeps the place ID.
+    const live = source === 'google_places' ? Object.fromEntries(leads.map(l => [l.sourceRef, liveDetails(l)])) : undefined;
+    return reply(200, { source, wanted: body.count, checked: raw.leads.length, matched: leads.length, added: saved.added, held: saved.held,
+      ...(live ? { live } : {}) });
   } catch (error) {
     if (error instanceof LeadSearchError) calls = Math.max(calls, error.calls);
     const code = error instanceof LeadSearchError ? error.code : 'unexpected';
@@ -352,5 +394,47 @@ export async function handleLeadFinderSearch(request, deps) {
     }
     if (MESSAGES[code]) return refuse(code, code === 'area_not_found' ? 400 : 502);
     return reply(503, { error: 'Search could not be finished. Try again.' });
+  }
+}
+
+async function handleDetails(body, authorization, deps, reply, refuse) {
+  const ids = body.resultIds;
+  if (Object.keys(body).sort().join(',') !== 'action,resultIds,workspaceId' || typeof body.workspaceId !== 'string' || !UUID.test(body.workspaceId)
+      || !Array.isArray(ids) || ids.length < 1 || ids.length > 10 || !ids.every(id => typeof id === 'string' && UUID.test(id))) {
+    return reply(400, { error: 'Invalid request.' });
+  }
+  const workspaceId = body.workspaceId.toLowerCase();
+  let userId = null;
+  let searchId = null;
+  let calls = 0;
+  try {
+    userId = await deps.getUserId(authorization);
+    if (typeof userId !== 'string' || !UUID.test(userId)) return reply(401, { error: 'Authentication required.' });
+    if (!await deps.canManage(authorization, workspaceId, userId)) return reply(403, { error: 'Only owners and admins with Lead Generation can search.' });
+    if (!(deps.providers ?? []).includes('google_places') || !deps.keys?.google) return refuse('off');
+    let started;
+    try {
+      started = await deps.beginDetails({ target_workspace_id: workspaceId, initiating_user_id: userId, result_ids: [...new Set(ids.map(i => i.toLowerCase()))] });
+    } catch (error) {
+      const code = DB_CODES[error?.message];
+      if (code) return refuse(code, 429);
+      throw error;
+    }
+    searchId = started?.searchId;
+    const places = Array.isArray(started?.places) ? started.places : [];
+    const found = await placeDetails(places.map(p => p.placeId), deps.keys.google, deps.fetcher);
+    calls = found.calls;
+    await deps.finishDetails({ target_search_id: searchId, initiating_user_id: userId, calls_used: calls });
+    const details = {};
+    for (const p of places) if (found.details[p.placeId]) details[p.resultId] = found.details[p.placeId];
+    return reply(200, { details });
+  } catch (error) {
+    if (error instanceof LeadSearchError) calls = Math.max(calls, error.calls);
+    const code = error instanceof LeadSearchError ? error.code : 'unexpected';
+    if (searchId != null) {
+      try { await deps.fail({ target_search_id: searchId, initiating_user_id: userId, code, calls_used: calls }); } catch { /* best effort */ }
+    }
+    if (MESSAGES[code]) return refuse(code, 502);
+    return reply(503, { error: 'Details could not be loaded. Try again.' });
   }
 }
