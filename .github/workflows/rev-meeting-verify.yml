@@ -122,6 +122,7 @@ jobs:
           node src/tests/worker_unavailability_local_validation.mjs
           node src/tests/annual_leave_stage1_local_validation.mjs
           node src/tests/annual_leave_stage2_local_validation.mjs
+          node src/tests/annual_leave_requests_local_validation.mjs
           node src/tests/scheduling_jobs_local_validation.mjs
           node src/tests/scheduling_daily_sessions_local_validation.mjs
           node src/tests/scheduling_assignments_local_validation.mjs
