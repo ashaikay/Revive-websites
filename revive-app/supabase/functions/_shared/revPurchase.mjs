@@ -17,22 +17,24 @@ export function assertTestKey(key) {
 
 export function parsePurchaseInput(body) {
   const b = body ?? {};
-  const keys = Object.keys(b).sort().join();
+  const keys = Object.keys(b).filter(k => k !== 'carePlan').sort().join();
   if (keys !== 'businessName,contactName,email,products,requestKey') throw new InputError('invalid_request');
+  const carePlan = b.carePlan ?? 'none';
+  if (!['none', 'care_starter', 'care_growth', 'care_pro'].includes(carePlan)) throw new InputError('invalid_request');
   const email = String(b.email).trim().toLowerCase();
   const contactName = String(b.contactName).trim();
   const businessName = String(b.businessName).trim();
   if (!UUID.test(String(b.requestKey)) || email.length > 254 || !EMAIL.test(email) ||
       !contactName || contactName.length > 120 || !businessName || businessName.length > 160 ||
-      !Array.isArray(b.products) || !b.products.length || b.products.length > 10 ||
+      !Array.isArray(b.products) || !b.products.length || b.products.length > 15 ||
       !b.products.every(p => typeof p === 'string' && PRODUCT.test(p)) || new Set(b.products).size !== b.products.length) {
     throw new InputError('invalid_request');
   }
-  return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort() };
+  return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort(), carePlan };
 }
 
-// Stripe Checkout form body. Monthly modules -> one subscription; setup fees are one-off items on
-// the first invoice. No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
+// Stripe Checkout form body. Monthly modules -> one subscription; setup fees and website deposits are
+// one-off items on the first invoice (website lines arrive already labelled and priced as the deposit). No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
 export function checkoutForm(purchase, origin) {
   const f = new URLSearchParams();
   const subscription = purchase.monthly > 0;
@@ -48,7 +50,7 @@ export function checkoutForm(purchase, origin) {
       f.set(`line_items[${i}][quantity]`, '1');
       f.set(`line_items[${i}][price_data][currency]`, 'gbp');
       f.set(`line_items[${i}][price_data][unit_amount]`, String(line.setup));
-      f.set(`line_items[${i}][price_data][product_data][name]`, `${line.label} - setup`);
+      f.set(`line_items[${i}][price_data][product_data][name]`, line.kind && line.kind !== 'module' ? line.label : `${line.label} - setup`);
       i++;
     }
     if (subscription && line.monthly > 0) {
@@ -144,6 +146,11 @@ const id = (v) => (v && typeof v === 'object' ? v.id : v) ?? null;
 export async function provisionPurchase(purchaseId, { db, auth, invites }) {
   const owner = await db.ownerLookup(purchaseId);
   if (!owner) throw new Error('unknown_purchase');
+  // Website-only orders need no REV login: just record the paid order and the build job.
+  if (owner.needsWorkspace === false) {
+    const r = await db.provision(purchaseId, null);
+    return { workspace: null, created: r.created, invite: 'not_needed' };
+  }
   let userId = owner.userId;
   if (!userId) userId = await auth.createUser(owner.email, { name: owner.contactName, business: owner.businessName });
   const result = await db.provision(purchaseId, userId);

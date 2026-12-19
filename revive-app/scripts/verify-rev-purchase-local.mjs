@@ -42,8 +42,8 @@ const checkoutDeps = { enabled: true, allowedOrigins: new Set([ORIGIN]), origin:
 const SECRET = 'whsec_localtest';
 const hookDeps = { webhookSecret: SECRET, db, auth, invites: { enabled: true } };
 
-async function buy(products, email = `owner-${randomUUID().slice(0, 8)}@example.test`, requestKey = randomUUID()) {
-  const body = JSON.stringify({ requestKey, email, contactName: 'Sam Test', businessName: 'Fictional Garage Ltd', products });
+async function buy(products, email = `owner-${randomUUID().slice(0, 8)}@example.test`, requestKey = randomUUID(), carePlan) {
+  const body = JSON.stringify({ requestKey, email, contactName: 'Sam Test', businessName: 'Fictional Garage Ltd', products, ...(carePlan ? { carePlan } : {}) });
   const r = await handleCheckoutHttp(new Request('https://fn.test', { method: 'POST', body, headers: { origin: ORIGIN } }), checkoutDeps);
   return { status: r.status, body: await r.json(), email, requestKey };
 }
@@ -93,6 +93,40 @@ await check('Complete Suite: £499 + £129 first payment, opens Scheduling, CRM,
   assert.equal(s.amount_total, 62800);
   await send('checkout.session.completed', s, { payment_status: 'paid' });
   assert.deepEqual(purchaseOf(s).modules, ['customers', 'growth', 'rev', 'scheduling']);
+});
+await check('website rules: one package, one campaign, brand pack not with a logo, care plan needs a website', async () => {
+  assert.equal((await buy(['web_starter', 'web_business'])).status, 400);
+  assert.equal((await buy(['social_ad', 'social_reels'])).status, 400);
+  assert.equal((await buy(['brand_pack', 'logo'])).status, 400);
+  assert.equal((await buy(['scheduling'], undefined, undefined, 'care_growth')).status, 400);
+});
+let combo;
+await check('one basket: Business website + logo + Team + care plan = £349.50 + £24.50 deposit + £129 + £45 = £548 today', async () => {
+  const r = await buy(['web_business', 'logo', 'team'], undefined, undefined, 'care_growth');
+  assert.equal(r.status, 200);
+  const s = lastSession();
+  assert.equal(s.amount_total, 34950 + 2450 + 12900 + 4500);
+  await send('checkout.session.completed', s, { payment_status: 'paid' });
+  combo = purchaseOf(s);
+  assert.equal(combo.status, 'provisioned');
+  assert.deepEqual(combo.modules, ['scheduling']);
+  assert.ok(combo.workspace_id);
+  assert.equal(combo.website_total_pence, 74800);
+  assert.equal(combo.care_plan, 'care_growth');
+  const deal = JSON.parse(sql(`select row_to_json(o) from public.opportunities o where id='${combo.website_opportunity_id}'`));
+  assert.equal(deal.stage, 'won'); assert.match(deal.title, /^Website build/);
+  assert.equal(deal.metadata.balance_due_pence, 37400); assert.equal(deal.metadata.care_plan, 'care_growth');
+  assert.ok(combo.sales_opportunity_id);
+});
+await check('website-only order (Klarna-friendly one-off payment): no REV account, build job recorded', async () => {
+  const before = Number(sql(`select count(*) from auth.users`));
+  await buy(['web_starter', 'social_posts']); const s = lastSession();
+  assert.equal(s.amount_total, 17450 + 7450);
+  await send('checkout.session.completed', s, { payment_status: 'paid', subscription: null });
+  const p = purchaseOf(s);
+  assert.equal(p.status, 'provisioned'); assert.equal(p.workspace_id, null); assert.equal(p.owner_user_id, null);
+  assert.ok(p.website_opportunity_id); assert.equal(p.sales_opportunity_id, null);
+  assert.equal(Number(sql(`select count(*) from auth.users`)), before);
 });
 await check('double tap on Buy reuses one checkout session', async () => {
   const before = creates; const key = randomUUID(); const email = `tap-${randomUUID().slice(0, 6)}@example.test`;

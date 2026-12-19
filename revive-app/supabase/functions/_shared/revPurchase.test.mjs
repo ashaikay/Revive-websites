@@ -24,6 +24,9 @@ test('purchase input: browser sends products only, never prices', () => {
   const parsed = parsePurchaseInput(input);
   assert.equal(parsed.email, 'owner@garage.test');
   assert.deepEqual(parsed.products, ['annual_leave', 'scheduling']);
+  assert.equal(parsed.carePlan, 'none');
+  assert.equal(parsePurchaseInput({ ...input, carePlan: 'care_growth' }).carePlan, 'care_growth');
+  assert.throws(() => parsePurchaseInput({ ...input, carePlan: 'care_free' }), InputError);
   assert.throws(() => parsePurchaseInput({ ...input, total: 1 }), InputError);
   assert.throws(() => parsePurchaseInput({ ...input, products: ['scheduling', 'scheduling'] }), InputError);
   assert.throws(() => parsePurchaseInput({ ...input, products: [] }), InputError);
@@ -40,6 +43,9 @@ test('checkout form: setup fees one-off, modules monthly, no fixed payment metho
   assert.equal(f.get('line_items[1][price_data][recurring][interval]'), 'month');
   assert.equal(f.get('line_items[3][price_data][unit_amount]'), '4900');
   assert.equal([...f.keys()].some(k => k.startsWith('payment_method_types')), false);
+  const web = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test');
+  assert.equal(web.get('line_items[0][price_data][product_data][name]'), 'Business website - 50% deposit');
+  assert.equal(web.get('mode'), 'payment');
   const once = checkoutForm(purchase({ monthly: 0, firstPayment: 29800, lines: [{ label: 'X', setup: 29800, monthly: 0 }] }), 'https://a.test');
   assert.equal(once.get('mode'), 'payment');
 });
@@ -110,6 +116,14 @@ test('paid checkout creates the owner login and workspace; invite held unless sw
   await handleStripeEvent(completed, on);
   assert.deepEqual(on.log.map(x => x[0]), ['apply', 'provision', 'invite']);
   assert.equal(on.log[1][2], 'u-existing');
+});
+
+test('website-only order: no REV login or workspace, just the recorded order', async () => {
+  const d = fakeDeps(); d.db.ownerLookup = async () => ({ email: 'a@b.test', needsWorkspace: false });
+  const r = await handleStripeEvent(completed, d);
+  assert.deepEqual(r.provisioned, { workspace: null, created: true, invite: 'not_needed' });
+  assert.deepEqual(d.log.map(x => x[0]), ['apply', 'provision']);
+  assert.equal(d.log[1][2], null);
 });
 
 test('repeat or unpaid events do not provision; a mismatched purchase is refused', async () => {

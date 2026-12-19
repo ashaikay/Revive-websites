@@ -10,7 +10,7 @@ export function makePurchaseDb(client) {
   };
   return {
     start: (i) => rpc('rev_purchase_start', { p_request_key: i.requestKey, p_email: i.email, p_contact_name: i.contactName,
-      p_business_name: i.businessName, p_products: i.products })
+      p_business_name: i.businessName, p_products: i.products, p_care_plan: i.carePlan ?? 'none' })
       .catch((e) => { if (e.code === '22023') throw new InputError('invalid_selection'); throw e; }),
     bind: (purchase, session, amount) => rpc('rev_purchase_bind_session', { p_purchase: purchase, p_session: session, p_amount: amount }),
     status: (session) => rpc('rev_purchase_status', { p_session: session }),
