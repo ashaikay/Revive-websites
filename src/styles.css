@@ -1566,6 +1566,13 @@ h6 { font-size: 1rem; }
   display: block;
 }
 
+/* Keep the floating "Book Consultation" button clear of "Submit Another Request" on phones */
+@media (max-width: 899px) {
+  .form-success.active {
+    padding-bottom: 120px;
+  }
+}
+
 @media (max-width: 600px) {
   /* The desktop padding left only ~190px for the confirmation text on phones. */
   .form-success {

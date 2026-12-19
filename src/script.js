@@ -295,7 +295,7 @@ function initQuoteForm() {
         const result = await submitRevWebEnquiry(window.REV_WEB_INTAKE, payload);
         revWebIntakeKey = null;
         const reference = document.getElementById('rev-web-reference');
-        if (reference) reference.textContent = 'Reference: ' + result.reference;
+        if (reference) reference.textContent = 'Reference: ' + shortReference(result.reference);
       } else if (window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase) {
         const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
         const { error } = await supabase.from('quotes').insert([payload]);
@@ -662,3 +662,8 @@ function initVideoPlayer() {
   });
 }
 
+
+// Short, customer-friendly reference (e.g. REV-6D944C). The full ID stays in the REV CRM.
+function shortReference(id) {
+  return 'REV-' + String(id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
+}

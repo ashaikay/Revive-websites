@@ -27,7 +27,7 @@ function fixture(responses){
 const go=async form=>{for(let i=0;i<3;i++)await form.submit()}
 
 test('staging intake: one RPC call, mapped fields, reference shown, quotes table untouched',async()=>{
- const f=fixture([{ok:true,body:{reference:'ref-1',status:'captured',duplicate:false}}])
+ const f=fixture([{ok:true,body:{reference:'6d944cb1-459a-42d2-935c-dc6dd651942f',status:'captured',duplicate:false}}])
  await go(f.form)
  await Promise.all([f.form.submit(),f.form.submit()])
  assert.equal(f.calls.length,1)
@@ -35,7 +35,7 @@ test('staging intake: one RPC call, mapped fields, reference shown, quotes table
  const e=f.calls[0].body.p_enquiry
  assert.deepEqual(Object.keys(e).sort(),['business','email','message','name','package','phone','sector'])
  assert.equal(e.package,'enterprise'); assert.equal(e.sector,'other'); assert.match(e.message,/Features: booking/)
- assert.equal(f.ref.textContent,'Reference: ref-1')
+ assert.equal(f.ref.textContent,'Reference: REV-6D944C')
  assert.deepEqual(f.state(),{success:1,failed:0,quotes:0})
 })
 
