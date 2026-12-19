@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npx vitest run src/tests/emailSequencesUI.test.tsx --maxWorkers=1
-      - run: node --experimental-strip-types --test supabase/functions/rev-email-sequence-manage/*.test.ts
+      - run: node --experimental-strip-types --test supabase/functions/rev-email-sequence-manage/*.test.ts supabase/functions/rev-calendar-oauth-start/*.test.ts
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

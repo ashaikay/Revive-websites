@@ -10,6 +10,7 @@ const MESSAGES: Record<string, string> = {
   address_required: 'Add your sender name and business address first.',
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it on the REV page.',
   unavailable: 'Not saved. Try again.',
 };
 const STATUS: Record<string, string> = { active: 'Active', completed: 'Finished', replied: 'Replied', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Not delivered' };
@@ -47,6 +48,11 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     action: 'settings', requestId: newId(), enabled, dailyLimit: settings.dailyLimit, sendFromHour: settings.sendFromHour, sendUntilHour: settings.sendUntilHour,
     senderName: settings.senderName?.trim() || null, businessAddress: settings.businessAddress?.trim() || null, expectedVersion: state?.settings.version ?? 0,
   }, enabled ? 'Sending is on.' : 'Saved. Sending is off.');
+  const allowSending = async (connectionId: string) => {
+    setBusy(true); setNotice(null);
+    try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
+    catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
+  };
   const saveSequence = async () => {
     if (!editing) return;
     const ok = await run({ action: 'save', requestId: newId(), sequenceId: editing.id, name: editing.name.trim(), active: editing.active, expectedVersion: editing.version,
@@ -70,6 +76,21 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <p className="text-neutral-600 text-sm">Send leads a short series of emails. Stops when they reply.</p>
         </div>
         <span role="status" className={`rev-email-switch ${saved.enabled ? 'is-on' : 'is-off'}`}>{saved.enabled ? 'Sending on' : 'Sending off'}</span>
+      </div>
+
+      <div className="rev-email-sender mt-4">
+        <span className="text-sm font-semibold">Send from</span>
+        {state.mailboxes.length === 0
+          ? <p className="text-neutral-600 text-sm">Connect your Outlook on the REV page first.</p>
+          : <div className="flex flex-wrap items-center gap-2 mt-1">
+            <select aria-label="Send from" value={saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
+              <option value="">Choose a mailbox</option>
+              {state.mailboxes.map((m) => <option key={m.connectionId} value={m.connectionId}>{m.email}</option>)}
+            </select>
+            {saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
+          </div>}
+        {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">Outlook hasn't allowed sending yet. Press Allow sending.</p>}
+        {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.</p>}
       </div>
 
       {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}

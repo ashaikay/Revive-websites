@@ -251,7 +251,7 @@ end $$;
 
 -- The sender claims due steps. Checks the switch, the hour window, the daily limit and suppressions
 -- inside one transaction, and writes the send row BEFORE anything is sent (no double sends).
-create function public.claim_rev_email_sequence_sends(target_limit integer)
+create function public.claim_rev_email_sequence_sends(target_limit integer, target_workspace_id uuid default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare out jsonb := '[]'::jsonb; e record; st public.email_sequence_steps; sent_today int; local_hour int; sid uuid; c public.contacts;
 begin
@@ -260,7 +260,7 @@ begin
  for e in select x.*, s.daily_limit, s.send_from_hour, s.send_until_hour, s.timezone, s.sender_name, s.business_address
    from public.email_sequence_enrolments x join public.email_sending_settings s on s.workspace_id = x.workspace_id and s.enabled
    join public.email_sequences q on q.workspace_id = x.workspace_id and q.id = x.sequence_id and q.active
-   where x.status = 'active' and x.next_send_at <= now() order by x.next_send_at limit target_limit for update of x skip locked loop
+   where x.status = 'active' and x.next_send_at <= now() and (target_workspace_id is null or x.workspace_id = target_workspace_id) order by x.next_send_at limit target_limit for update of x skip locked loop
   local_hour = extract(hour from now() at time zone e.timezone);
   if local_hour < e.send_from_hour or local_hour >= e.send_until_hour then continue; end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('email-daily:' || e.workspace_id::text, 0));
@@ -317,7 +317,7 @@ revoke all on function public.save_rev_email_sending_settings(uuid,uuid,uuid,boo
 revoke all on function public.save_rev_email_sequence(uuid,uuid,uuid,uuid,text,boolean,jsonb,bigint) from public, anon, authenticated;
 revoke all on function public.enrol_rev_email_sequence(uuid,uuid,uuid,uuid,uuid[]) from public, anon, authenticated;
 revoke all on function public.stop_rev_email_enrolment(uuid,uuid,uuid) from public, anon, authenticated;
-revoke all on function public.claim_rev_email_sequence_sends(integer) from public, anon, authenticated;
+revoke all on function public.claim_rev_email_sequence_sends(integer,uuid) from public, anon, authenticated;
 revoke all on function public.record_rev_email_sequence_send(uuid,text,text) from public, anon, authenticated;
 revoke all on function public.unsubscribe_rev_email(uuid) from public, anon, authenticated;
 revoke all on function rev_email_private.require_manager(uuid,uuid) from public, anon, authenticated;
@@ -327,7 +327,7 @@ grant execute on function public.save_rev_email_sending_settings(uuid,uuid,uuid,
 grant execute on function public.save_rev_email_sequence(uuid,uuid,uuid,uuid,text,boolean,jsonb,bigint) to service_role;
 grant execute on function public.enrol_rev_email_sequence(uuid,uuid,uuid,uuid,uuid[]) to service_role;
 grant execute on function public.stop_rev_email_enrolment(uuid,uuid,uuid) to service_role;
-grant execute on function public.claim_rev_email_sequence_sends(integer) to service_role;
+grant execute on function public.claim_rev_email_sequence_sends(integer,uuid) to service_role;
 grant execute on function public.record_rev_email_sequence_send(uuid,text,text) to service_role;
 grant execute on function public.unsubscribe_rev_email(uuid) to service_role;
 

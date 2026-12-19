@@ -5,6 +5,7 @@ import { handleEnrol } from '../rev-email-sequence-enrol/enrolBoundary.ts';
 import { refusalFromDatabase } from '../_shared/emailSequenceBoundary.ts';
 import { composeEmail, personalise } from '../rev-email-sequence-run/composeEmail.ts';
 import { runSequences } from '../rev-email-sequence-run/runSequences.ts';
+import { MailPermissionMissing, refreshMailToken, sendGraphMail } from '../rev-email-sequence-run/graphMailSender.ts';
 import { handleUnsubscribe } from '../rev-email-unsubscribe/unsubscribeBoundary.ts';
 
 const ws = '11111111-1111-4111-8111-111111111111', actor = '22222222-2222-4222-8222-222222222222', rid = '44444444-4444-4444-8444-444444444444';
@@ -56,20 +57,46 @@ test('every email has the address and an unsubscribe link; no header injection; 
   assert.equal(personalise('{{first_name}} {{company}}', { contact_name: null, company: null }), 'there your business');
   assert.throws(() => composeEmail(claim, { ...links, page: 'http://evil.test/' }));
 });
+const runDeps = (over: Partial<Parameters<typeof runSequences>[0]> = {}) => ({ provider: 'microsoft_graph', unsubscribePage: links.page, unsubscribeOneClick: links.oneClick,
+  listWorkspaces: async () => [ws], openSender: async () => ({ send: async () => ({ messageId: null }) }), claim: async () => [], record: async () => undefined, ...over });
 test('runner claims nothing while sending is off', async () => {
-  let claimed = 0; const r = await runSequences({ provider: 'off', unsubscribePage: links.page, unsubscribeOneClick: links.oneClick, sender: { send: async () => ({ messageId: 'm' }) }, claim: async () => { claimed++; return [claim]; }, record: async () => undefined });
+  let claimed = 0; const r = await runSequences(runDeps({ provider: 'off', claim: async () => { claimed++; return [claim]; } }));
   assert.equal(r.status, 'provider_off'); assert.equal(claimed, 0);
-  const s = await runSequences({ provider: 'graph', unsubscribePage: links.page, unsubscribeOneClick: links.oneClick, sender: null, claim: async () => { claimed++; return []; }, record: async () => undefined });
-  assert.equal(s.status, 'provider_off'); assert.equal(claimed, 0);
 });
-test('runner records each outcome once; a failed send is recorded as failed', async () => {
+test('a mailbox that cannot send yet never uses up a step', async () => {
+  let claimed = 0;
+  for (const openSender of [async () => null, async () => { throw new Error('token'); }]) {
+    const r = await runSequences(runDeps({ openSender, claim: async () => { claimed++; return [claim]; } }));
+    assert.equal(r.skipped, 1); assert.equal(r.sent, 0);
+  }
+  assert.equal(claimed, 0);
+});
+test('runner records each outcome once; a failed send is recorded as failed; other businesses are ignored', async () => {
   const records: unknown[] = []; const sent: string[] = [];
-  const second = { ...claim, send_id: seq, to: 'sam@beta.co.uk' };
-  const r = await runSequences({ provider: 'graph', unsubscribePage: links.page, unsubscribeOneClick: links.oneClick, claim: async () => [claim, second, { bad: true }],
-    sender: { send: async (_w, e) => { if (e.to === 'sam@beta.co.uk') throw new Error('rejected'); sent.push(e.to); return { messageId: 'm1' }; } },
-    record: async (id, outcome, mid) => { records.push([id, outcome, mid]); } });
-  assert.deepEqual(r, { status: 'ran', sent: 1, failed: 1 }); assert.deepEqual(sent, ['jo@acme.co.uk']);
+  const second = { ...claim, send_id: seq, to: 'sam@beta.co.uk' }, foreign = { ...claim, send_id: tok, workspace_id: actor };
+  const r = await runSequences(runDeps({ claim: async (_l, w) => { assert.equal(w, ws); return [claim, second, foreign, { bad: true }]; },
+    openSender: async () => ({ send: async (e) => { if (e.to === 'sam@beta.co.uk') throw new Error('rejected'); sent.push(e.to); return { messageId: 'm1' }; } }),
+    record: async (id, outcome, mid) => { records.push([id, outcome, mid]); } }));
+  assert.deepEqual(r, { status: 'ran', sent: 1, failed: 1, skipped: 0 }); assert.deepEqual(sent, ['jo@acme.co.uk']);
   assert.deepEqual(records, [[rid, 'sent', 'm1'], [seq, 'failed', null]]);
+});
+const config = { clientId: ws, clientSecret: 'secret', authority: 'common' };
+const tokenReply = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
+test('mail token: needs Mail.Send; a refused refresh means permission is missing', async () => {
+  const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send', refresh_token: 'r2' }) as typeof fetch);
+  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2' });
+  await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'Calendars.ReadWrite' }) as typeof fetch), MailPermissionMissing);
+  await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ error: 'invalid_grant' }, 400) as typeof fetch), MailPermissionMissing);
+  await assert.rejects(refreshMailToken({ ...config, clientId: 'x' }, 'r1', tokenReply({}) as typeof fetch), /configuration/);
+});
+test('sendMail posts one message from the signed-in mailbox and needs 202', async () => {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const f = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response(null, { status: 202 }); }) as unknown as typeof fetch;
+  await sendGraphMail('tok', composeEmail(claim, links), f);
+  assert.equal(calls[0].url, 'https://graph.microsoft.com/v1.0/me/sendMail');
+  const body = JSON.parse(String(calls[0].init.body));
+  assert.deepEqual(body.message.toRecipients, [{ emailAddress: { address: 'jo@acme.co.uk' } }]); assert.match(body.message.body.content, /Unsubscribe/);
+  await assert.rejects(sendGraphMail('tok', composeEmail(claim, links), (async () => new Response(null, { status: 403 })) as unknown as typeof fetch));
 });
 test('unsubscribe: POST with a valid token only', async () => {
   const seen: string[] = []; const un = async (t: string) => { seen.push(t); return true; };

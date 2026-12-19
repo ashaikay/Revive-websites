@@ -3,7 +3,8 @@ import { handleSequenceRequest, validId, validText, type SequenceBoundaryDepende
 export type ManageInput =
   | { rpc: 'save_rev_email_sending_settings'; args: Record<string, unknown> }
   | { rpc: 'save_rev_email_sequence'; args: Record<string, unknown> }
-  | { rpc: 'stop_rev_email_enrolment'; args: Record<string, unknown> };
+  | { rpc: 'stop_rev_email_enrolment'; args: Record<string, unknown> }
+  | { rpc: 'set_rev_email_sender'; args: Record<string, unknown> };
 const keys = (b: Record<string, unknown>) => Object.keys(b).sort().join(',');
 const int = (v: unknown, lo: number, hi: number) => Number.isSafeInteger(v) && (v as number) >= lo && (v as number) <= hi;
 
@@ -21,6 +22,10 @@ export const handleManage = (request: Request, deps: SequenceBoundaryDependencie
     const steps = b.steps.map((s) => s && typeof s === 'object' && !Array.isArray(s) && keys(s as Record<string, unknown>) === 'body,delayDays,subject' && int((s as Record<string, unknown>).delayDays, 0, 30) && validText((s as Record<string, unknown>).subject, 150) && typeof (s as Record<string, unknown>).body === 'string' && ((s as Record<string, unknown>).body as string).trim().length >= 1 && ((s as Record<string, unknown>).body as string).length <= 5000 ? { delay_days: (s as Record<string, unknown>).delayDays, subject: (s as Record<string, unknown>).subject, body: (s as Record<string, unknown>).body } : null);
     if (steps.some((s) => s === null) || steps[0]!.delay_days !== 0) return null;
     return { rpc: 'save_rev_email_sequence', args: { target_workspace_id: b.workspaceId, initiating_user_id: userId, target_request_id: b.requestId, target_sequence_id: b.sequenceId, target_name: b.name, target_active: b.active, target_steps: steps, expected_version: b.expectedVersion } };
+  }
+  if (b.action === 'sender') {
+    if (keys(b) !== 'action,connectionId,workspaceId' || !validId(b.connectionId)) return null;
+    return { rpc: 'set_rev_email_sender', args: { target_workspace_id: b.workspaceId, initiating_user_id: userId, target_connection_id: b.connectionId } };
   }
   if (b.action === 'stop') {
     if (keys(b) !== 'action,enrolmentId,workspaceId' || !validId(b.enrolmentId)) return null;

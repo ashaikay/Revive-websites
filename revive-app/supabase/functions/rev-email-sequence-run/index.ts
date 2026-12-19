@@ -1,22 +1,39 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { runSequences } from './runSequences.ts';
+import { MailPermissionMissing, refreshMailToken, sendGraphMail, validGraphMailConfig } from './graphMailSender.ts';
 
 // Called on a schedule by the database (pg_cron + pg_net) with a shared secret. verify_jwt is off.
-// SENDING GATE: REV_EMAIL_SEQUENCES_PROVIDER must be set to a connected sender. Until a business
-// mailbox connection is built and approved, it stays 'off' and nothing is claimed or sent.
-const timingSafeEqual = (a: string, b: string) => { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
+// SENDING GATE: REV_EMAIL_SEQUENCES_PROVIDER must be 'microsoft_graph'; unset = nothing is claimed or sent.
+// Each business sends from its own connected Outlook mailbox (delegated Mail.Send), never a shared one.
+// The caller proves itself with the secret kept in the database vault (no copy in function settings).
 Deno.serve(async (request) => {
-  const secret = Deno.env.get('REV_EMAIL_RUN_SECRET');
-  if (request.method !== 'POST' || !secret || !timingSafeEqual(request.headers.get('x-rev-run-secret') ?? '', secret)) return new Response(null, { status: 403 });
+  const candidate = request.headers.get('x-rev-run-secret') ?? '';
+  if (request.method !== 'POST' || candidate.length < 32 || candidate.length > 200) return new Response(null, { status: 403 });
   const service = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const rpc = async (name: string, args: Record<string, unknown> = {}) => { const { data, error } = await service.rpc(name, args); if (error) throw new Error(name + ' failed'); return data; };
+  if ((await service.rpc('verify_rev_email_run_secret', { candidate }).then((r) => r.data, () => false)) !== true) return new Response(null, { status: 403 });
+  const provider = Deno.env.get('REV_EMAIL_SEQUENCES_PROVIDER') ?? 'off';
+  const config = { clientId: Deno.env.get('REV_CALENDAR_OAUTH_CLIENT_ID') ?? '', clientSecret: Deno.env.get('REV_CALENDAR_OAUTH_CLIENT_SECRET') ?? '', authority: Deno.env.get('REV_CALENDAR_OAUTH_AUTHORITY') ?? '' };
   try {
+    if (provider !== 'off' && (provider !== 'microsoft_graph' || !validGraphMailConfig(config))) throw new Error('Sender configuration unavailable');
     const result = await runSequences({
-      provider: Deno.env.get('REV_EMAIL_SEQUENCES_PROVIDER') ?? 'off',
+      provider,
       unsubscribePage: Deno.env.get('REV_EMAIL_UNSUBSCRIBE_PAGE') ?? Deno.env.get('REV_APP_URL'),
       unsubscribeOneClick: `${Deno.env.get('SUPABASE_URL')}/functions/v1/rev-email-unsubscribe`,
-      sender: null, // Business mailbox sender is added with the mailbox connection step.
-      claim: async (limit) => { const { data, error } = await service.rpc('claim_rev_email_sequence_sends', { target_limit: limit }); if (error) throw new Error('Claim failed'); return data; },
-      record: async (sendId, outcome, messageId) => { const { error } = await service.rpc('record_rev_email_sequence_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); if (error) throw new Error('Record failed'); },
+      listWorkspaces: () => rpc('list_rev_email_sender_workspaces'),
+      openSender: async (workspaceId) => {
+        const rows = await rpc('load_rev_email_sender_credential', { target_workspace_id: workspaceId });
+        const cred = Array.isArray(rows) ? rows[0] : rows;
+        if (!cred?.refresh_token) return null;
+        let token;
+        try { token = await refreshMailToken(config, cred.refresh_token); }
+        catch (error) { if (error instanceof MailPermissionMissing) await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'needs_permission' }); return null; }
+        if (token.refreshToken !== cred.refresh_token) await rpc('rotate_rev_email_sender_credential', { target_workspace_id: workspaceId, target_connection_id: cred.connection_id, target_credential_reference: cred.credential_reference, expected_revision: cred.revision, refresh_token: token.refreshToken });
+        await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'ok' });
+        return { send: (email) => sendGraphMail(token.accessToken, email) };
+      },
+      claim: (limit, workspaceId) => rpc('claim_rev_email_sequence_sends', { target_limit: limit, target_workspace_id: workspaceId }),
+      record: async (sendId, outcome, messageId) => { await rpc('record_rev_email_sequence_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); },
     });
     console.log(JSON.stringify({ event: 'email_sequence_run', ...result }));
     return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });

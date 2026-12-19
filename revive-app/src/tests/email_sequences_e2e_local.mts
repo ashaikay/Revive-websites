@@ -14,7 +14,7 @@ if (!['127.0.0.1', 'localhost'].includes(base.hostname) || base.port !== '55321'
 const anon = process.env.REV_LOCAL_SUPABASE_ANON_KEY!, service = (process.env.REV_LOCAL_SUPABASE_SERVICE_KEY ?? process.env.REV_LOCAL_SUPABASE_SERVICE_ROLE_KEY)!;
 if (!anon || !service) throw new Error('Local fixture keys required.');
 const call = async (path: string, body?: unknown, token = service) => { const r = await fetch(base.origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { apikey: token === service ? service : anon, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: r.status, data: await r.json().catch(() => null) }; };
-const rpc = async (fn: string, args: unknown) => { const r = await call('/rest/v1/rpc/' + fn, args); if (r.status !== 200) { const e = new Error(r.data?.message ?? 'rpc failed'); throw e; } return r.data; };
+const rpc = async (fn: string, args: unknown) => { const r = await call('/rest/v1/rpc/' + fn, args); if (r.status !== 200 && r.status !== 204) { const e = new Error(r.data?.message ?? 'rpc failed'); throw e; } return r.data; };
 const sql = (q: string) => execFileSync('docker', ['exec', '-i', 'supabase_db_revive-app', 'psql', '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], { input: q }).toString().trim();
 const pass = (label: string, ok: boolean) => { console.log(label + '=' + (ok ? 'PASS' : 'FAIL')); if (!ok) throw new Error(label + ' failed'); };
 const origin = 'http://localhost:5180';
@@ -36,15 +36,38 @@ r = await handleEnrol(http({ workspaceId: ws, requestId: randomUUID(), sequenceI
 pass('E2E_ENROLLED_VIA_FUNCTION', r.status === 200 && (await r.json()).enrolled === 2);
 
 const inbox: ComposedEmail[] = [];
-const mailbox = { send: async (_ws: string, e: ComposedEmail) => { inbox.push(e); return { messageId: 'fake-' + inbox.length }; } };
-const mine = async (limit: number) => ((await rpc('claim_rev_email_sequence_sends', { target_limit: limit })) as { workspace_id: string }[]).filter((x) => x.workspace_id === ws);
-const runner = (provider: string) => runSequences({ provider, unsubscribePage: 'https://rev11.netlify.app/', unsubscribeOneClick: base.origin + '/functions/v1/rev-email-unsubscribe', sender: mailbox, claim: mine, record: async (id, outcome, mid) => { await rpc('record_rev_email_sequence_send', { target_send_id: id, target_outcome: outcome, target_provider_message_id: mid }); } });
+// A connected Outlook account for this business, with its refresh token in the vault (like a real connection).
+const conn = sql(`insert into public.workspace_calendar_connections(workspace_id,provider_key,connection_status,authorized_by_user_id) values('${ws}','microsoft_graph','disconnected','${owner.id}') returning id;`).split('\n')[0];
+const stored = await rpc('store_rev_calendar_credential', { target_workspace_id: ws, target_connection_id: conn, initiating_user_id: owner.id, refresh_token: 'refresh-1', expected_revision: 0 });
+sql(`update public.workspace_calendar_connections set connection_status='connected', credential_reference='${stored[0].credential_reference}', provider_account_reference='sales-${tag}@example.test', authorized_at=now() where id='${conn}';`);
+r = await handleManage(http({ workspaceId: ws, action: 'sender', connectionId: randomUUID() }), deps as never);
+pass('E2E_UNKNOWN_MAILBOX_REFUSED', r.status === 409 && (await r.json()).code === 'mailbox_unavailable');
+r = await handleManage(http({ workspaceId: ws, action: 'sender', connectionId: conn }), deps as never);
+pass('E2E_MAILBOX_CHOSEN', r.status === 200 && (await r.json()).sender_email === `sales-${tag}@example.test`);
+// Fake Microsoft: permission can be missing, then granted; tokens rotate.
+let mailPermission = false; const refreshSeen: string[] = [];
+const openSender = async (workspaceId: string) => {
+  const cred = (await rpc('load_rev_email_sender_credential', { target_workspace_id: workspaceId }))[0];
+  refreshSeen.push(cred.refresh_token);
+  if (!mailPermission) { await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'needs_permission' }); return null; }
+  const next = 'refresh-' + (refreshSeen.length + 1);
+  await rpc('rotate_rev_email_sender_credential', { target_workspace_id: workspaceId, target_connection_id: cred.connection_id, target_credential_reference: cred.credential_reference, expected_revision: cred.revision, refresh_token: next });
+  await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'ok' });
+  return { send: async (e: ComposedEmail) => { inbox.push(e); return { messageId: null }; } };
+};
+const mine = async (limit: number, w: string) => rpc('claim_rev_email_sequence_sends', { target_limit: limit, target_workspace_id: w });
+const listOwn = async () => ((await rpc('list_rev_email_sender_workspaces', {})) as string[]).filter((w) => w === ws);
+const runner = (provider: string) => runSequences({ provider, unsubscribePage: 'https://rev11.netlify.app/', unsubscribeOneClick: base.origin + '/functions/v1/rev-email-unsubscribe', listWorkspaces: listOwn, openSender, claim: mine, record: async (id, outcome, mid) => { await rpc('record_rev_email_sequence_send', { target_send_id: id, target_outcome: outcome, target_provider_message_id: mid }); } });
 
 pass('E2E_PROVIDER_OFF_SENDS_NOTHING', (await runner('off')).sent === 0 && inbox.length === 0);
 pass('E2E_SWITCH_OFF_SENDS_NOTHING', (await runner('fake')).sent === 0 && inbox.length === 0);
-r = await handleManage(http({ workspaceId: ws, action: 'settings', requestId: randomUUID(), enabled: true, dailyLimit: 10, sendFromHour: 0, sendUntilHour: 24, senderName: 'Acme Sales', businessAddress: '1 High St, Walsall', expectedVersion: 0 }), deps as never);
+r = await handleManage(http({ workspaceId: ws, action: 'settings', requestId: randomUUID(), enabled: true, dailyLimit: 10, sendFromHour: 0, sendUntilHour: 24, senderName: 'Acme Sales', businessAddress: '1 High St, Walsall', expectedVersion: 1 }), deps as never);
 pass('E2E_SWITCHED_ON_VIA_FUNCTION', r.status === 200);
+pass('E2E_NO_PERMISSION_SENDS_NOTHING', (await runner('fake')).sent === 0 && inbox.length === 0 && sql(`select sender_status from public.email_sending_settings where workspace_id='${ws}';`) === 'needs_permission');
+pass('E2E_NO_PERMISSION_USES_NO_STEP', sql(`select count(*) from public.email_sequence_sends where workspace_id='${ws}';`) === '0');
+mailPermission = true;
 const first = await runner('fake');
+pass('E2E_TOKEN_ROTATED_IN_VAULT', refreshSeen.at(-1) === 'refresh-1' && (await rpc('load_rev_email_sender_credential', { target_workspace_id: ws }))[0].refresh_token === 'refresh-' + (refreshSeen.length + 1) && sql(`select sender_status from public.email_sending_settings where workspace_id='${ws}';`) === 'ok');
 pass('E2E_TWO_EMAILS_IN_FAKE_MAILBOX', first.sent === 2 && inbox.length === 2);
 const toA = inbox.find((e) => e.to.startsWith('acme-'))!;
 pass('E2E_PERSONALISED', toA.subject === 'Hello Acme Ltd' && toA.text.startsWith('Hi Acme, quick question.'));

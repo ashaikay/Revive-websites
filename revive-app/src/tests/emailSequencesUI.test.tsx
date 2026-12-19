@@ -8,8 +8,8 @@ import { UnsubscribePage, unsubscribeTokenFromHash } from '@/components/email/Un
 import { DEFAULT_SETTINGS, type EmailSequencesApi, type EmailSequencesState } from '@/services/emailSequencesClient';
 
 const ws = '11111111-1111-4111-8111-111111111111', tok = '77777777-7777-4777-8777-777777777777';
-const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], ...over });
-const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result) });
+const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], mailboxes: [], ...over });
+const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x') });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Follow-up emails panel', () => {
@@ -44,6 +44,25 @@ describe('Follow-up emails panel', () => {
     expect(screen.getByText(/Replied/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(a.call.mock.calls[0][1]).toEqual({ workspaceId: ws, action: 'stop', enrolmentId: tok }));
+  });
+});
+
+describe('Send from mailbox', () => {
+  const box = { connectionId: tok, email: 'info@revivementors.com' };
+  it('asks to connect Outlook when there is no mailbox', async () => {
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
+    expect(await screen.findByText('Connect your Outlook on the REV page first.')).toBeInTheDocument();
+  });
+  it('saves the chosen mailbox', async () => {
+    const a = api(state({ mailboxes: [box] })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Send from' }), { target: { value: tok } });
+    await waitFor(() => expect(a.call.mock.calls[0][1]).toEqual({ workspaceId: ws, action: 'sender', connectionId: tok }));
+  });
+  it('tells the business when Outlook has not allowed sending', async () => {
+    const a = api(state({ mailboxes: [box], settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: box.email, senderStatus: 'needs_permission' } }));
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByText(/hasn't allowed sending yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow sending' })).toBeInTheDocument();
   });
 });
 
