@@ -45,6 +45,11 @@ BEGIN
   r := public.add_rev_lead(w, 'person', 'Bo', null, 'bo@example.invalid', null, null);
   r := public.log_rev_lead_outcome(w, (r->>'opportunityId')::uuid, 'not_for_us');
   ASSERT r->>'stage' = 'lost' AND r->>'nextActionAt' IS NULL, 'not for us closes it';
+  -- Limited company tick (for email sequences).
+  r := public.add_rev_lead(w, 'business', null, 'Tick Test Ltd', 'hello@tick.example', null, null);
+  ASSERT (public.set_rev_lead_company(w, (r->>'opportunityId')::uuid, true)->>'isCompany')::boolean, 'ticked';
+  ASSERT (SELECT (x->>'isCompany')::boolean FROM jsonb_array_elements(public.list_rev_leads(w)) x WHERE x->>'opportunityId' = r->>'opportunityId'), 'listed as company';
+  ASSERT NOT (public.set_rev_lead_company(w, (r->>'opportunityId')::uuid, false)->>'isCompany')::boolean, 'unticked';
 
 END $$;
 SELECT 'followups ok' AS step;

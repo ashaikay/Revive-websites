@@ -33,7 +33,7 @@ function KeepForm({ busy, onKeep, onCancel }: { busy: boolean; onKeep(d: KeepDet
   const [d, setD] = useState<KeepDetails>(EMPTY_KEEP);
   const set = (k: keyof KeepDetails) => (e: React.ChangeEvent<HTMLInputElement>) => setD(x => ({ ...x, [k]: e.target.value }));
   return <form className="flex flex-col gap-2 mt-1 p-3 rounded bg-neutral-50 border" aria-label="Keep this lead"
-    onSubmit={e => { e.preventDefault(); if (d.name.trim()) onKeep({ name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), note: d.note.trim() }); }}>
+    onSubmit={e => { e.preventDefault(); if (d.name.trim()) onKeep({ name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), note: d.note.trim(), ...(d.isCompany ? { isCompany: true } : {}) }); }}>
     <p className="text-xs text-neutral-600">Type the details in yourself. Google doesn’t allow us to copy them.</p>
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="flex flex-col text-sm">Business name<input type="text" maxLength={160} value={d.name} onChange={set('name')} required /></label>
@@ -41,6 +41,8 @@ function KeepForm({ busy, onKeep, onCancel }: { busy: boolean; onKeep(d: KeepDet
       <label className="flex flex-col text-sm">Email (optional)<input type="email" maxLength={254} value={d.email} onChange={set('email')} /></label>
       <label className="flex flex-col text-sm">Note (optional)<input type="text" maxLength={500} value={d.note} placeholder="e.g. ask for the manager" onChange={set('note')} /></label>
     </div>
+    <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={Boolean(d.isCompany)} onChange={e => setD(x => ({ ...x, isCompany: e.target.checked }))} />
+      This is a limited company <span className="text-neutral-500">(needed for follow-up emails)</span></label>
     <div className="flex gap-2">
       <button type="submit" className="btn-primary" disabled={busy || !d.name.trim()}>{busy ? 'ADDING…' : 'ADD TO LEADS'}</button>
       <button type="button" className="btn-secondary" onClick={onCancel}>CANCEL</button>

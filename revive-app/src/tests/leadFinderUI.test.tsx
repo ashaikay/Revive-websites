@@ -41,6 +41,7 @@ describe('Leads', () => {
       list_rev_leads: (args?: unknown) => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [won] : [lead], error: null }),
       log_rev_lead_outcome: () => ({ data: { stage: 'contacted', nextActionAt: '2026-12-21T09:00:00Z' }, error: null }),
       set_rev_lead_autofind: () => ({ data: { enabled: true }, error: null }),
+      set_rev_lead_company: () => ({ data: { isCompany: true }, error: null }),
       decide_rev_lead_finder_result: () => ({ data: { status: 'kept' }, error: null }),
       add_rev_lead: () => ({ data: { status: 'added' }, error: null }),
       set_rev_lead_stage: () => ({ data: { stage: 'contacted' }, error: null }),
@@ -199,6 +200,14 @@ describe('Leads', () => {
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_autofind', { target_workspace_id: ws, turn_on: false, run_weekday: 3, run_count: 10 }));
     fireEvent.click(screen.getByLabelText('Auto-find every'));
     await screen.findByText('Auto-find is on: 10 leads every Wednesday.');
+  });
+
+  it('limited company tick on business leads (needed before follow-up emails)', async () => {
+    rpcAnswers.list_rev_leads = (args?: unknown) => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [] : [{ ...lead, kind: 'business', company: 'Tick Ltd', isCompany: false }], error: null });
+    render(<LeadFinder workspaceId={ws} />);
+    fireEvent.click(await screen.findByLabelText('Limited company'));
+    await screen.findByText('Marked as a limited company.');
+    expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_company', { target_workspace_id: ws, target_opportunity_id: opp, is_company: true });
   });
 
   it('add: a person needs a name and a phone or email; a business needs its name', async () => {

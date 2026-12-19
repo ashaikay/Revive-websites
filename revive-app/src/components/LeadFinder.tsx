@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
+  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
   type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
@@ -74,6 +74,11 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }
     return r.nextActionAt ? `Saved. Next call ${dayLabel(r.nextActionAt)}.` : 'Saved.';
   }, 'That could not be saved. Refresh and try again.');
 
+  const markCompany = (lead: Lead, on: boolean) => void run(lead.opportunityId, async () => {
+    await setLeadCompany(workspaceId, lead.opportunityId, on);
+    return on ? 'Marked as a limited company.' : 'No longer marked as a limited company.';
+  }, 'That could not be saved. Refresh and try again.');
+
   const today = leads.filter(l => isDue(l.nextActionAt));
   const later = leads.filter(l => !isDue(l.nextActionAt));
   const toReview = found.filter(l => l.status === 'new' || l.status === 'held').length;
@@ -91,6 +96,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }
             {lead.lastOutcome === 'interested' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-700 text-white">Interested</span>}
           </p>
           {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
+          {lead.kind === 'business' && !lead.companyNumber && <label className="text-xs flex gap-1.5 items-center text-neutral-700">
+            <input type="checkbox" checked={Boolean(lead.isCompany)} disabled={busy !== null} onChange={e => markCompany(lead, e.target.checked)} />Limited company</label>}
           <p className="text-sm flex flex-wrap gap-3">
             {lead.phone && <a className="underline" href={`tel:${lead.phone.replace(/[^+0-9]/g, '')}`}>{lead.phone}</a>}
             {lead.email && <a className="underline" href={`mailto:${lead.email}`}>{lead.email}</a>}

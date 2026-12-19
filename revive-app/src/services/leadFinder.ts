@@ -153,18 +153,21 @@ export async function loadActivity(workspaceId: string): Promise<ActivityRow[]> 
 }
 
 /** What the business types in on Keep. Needed for Google leads, whose details can't be copied. */
-export interface KeepDetails { name: string; phone: string; email: string; note: string }
-export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore', details?: KeepDetails): Promise<{ status: LeadStatus; holdReason?: HoldReason | null }> {
+export interface KeepDetails { name: string; phone: string; email: string; note: string; isCompany?: boolean }
+export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore', details?: KeepDetails): Promise<{ status: LeadStatus; holdReason?: HoldReason | null; opportunityId?: string }> {
   if (!supabaseClient) throw new Error('Unavailable');
   const { data, error } = await supabaseClient.rpc('decide_rev_lead_finder_result', {
-    target_workspace_id: workspaceId, target_result_id: resultId, decision, lead_details: details ?? null,
+    target_workspace_id: workspaceId, target_result_id: resultId, decision,
+    lead_details: details ? { name: details.name, phone: details.phone, email: details.email, note: details.note } : null,
   });
   if (error) {
     const known = REFUSALS[error.message];
     if (known) throw new LeadFinderRefused(known);
     throw new Error('That could not be saved. Refresh and try again.');
   }
-  return data as { status: LeadStatus; holdReason?: HoldReason | null };
+  const out = data as { status: LeadStatus; holdReason?: HoldReason | null; opportunityId?: string };
+  if (decision === 'keep' && details?.isCompany && out?.opportunityId) await setLeadCompany(workspaceId, out.opportunityId, true).catch(() => undefined);
+  return out;
 }
 
 export type LeadStage = 'new' | 'contacted' | 'quote' | 'won' | 'lost';
@@ -176,7 +179,7 @@ export interface Lead {
   opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
   website?: string | null; qualityScore?: number | null;
-  note?: string | null; wonAt?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number;
+  note?: string | null; wonAt?: string | null; isCompany?: boolean; companyNumber?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number;
 }
 
 /** One-tap call outcomes. The database sets the next follow-up date from these. */
@@ -232,6 +235,13 @@ export async function addLead(workspaceId: string, lead: NewLead): Promise<void>
     business_name: lead.kind === 'business' ? lead.business || null : null, lead_email: lead.email || null, lead_phone: lead.phone || null, lead_note: lead.note || null,
   });
   if (error) { const known = ADD_REFUSALS[error.message]; if (known) throw new LeadFinderRefused(known); throw new Error('That could not be saved. Try again.'); }
+}
+
+/** Limited company tick: email sequences only email companies (UK PECR). */
+export async function setLeadCompany(workspaceId: string, opportunityId: string, isCompany: boolean): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('set_rev_lead_company', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId, is_company: isCompany });
+  if (error) throw new Error('That could not be saved. Refresh and try again.');
 }
 
 export async function setLeadStage(workspaceId: string, opportunityId: string, stage: LeadStage): Promise<void> {
