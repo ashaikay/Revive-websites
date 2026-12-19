@@ -38,7 +38,7 @@ describe('Leads', () => {
       list_rev_lead_activity: () => ({ data: [{ id: 3, at: '2026-12-19T05:10:00Z', by: 'mike@example.invalid', source: 'sample', wanted: 10, found: 12, added: 8, status: 'done', error: null, what: 'Roofers · Austin · US' },
         { id: 2, at: '2026-12-19T05:00:00Z', by: 'mike@example.invalid', source: 'google_places', wanted: 5, found: 0, added: 0, status: 'failed', error: 'provider_busy', what: 'Roofers · Austin · US' }], error: null }),
       get_rev_lead_finder_allowance: () => allowance(99),
-      list_rev_leads: (args?: { which?: string }) => ({ data: args?.which === 'won' ? [won] : [lead], error: null }),
+      list_rev_leads: (args?: unknown) => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [won] : [lead], error: null }),
       log_rev_lead_outcome: () => ({ data: { stage: 'contacted', nextActionAt: '2026-12-21T09:00:00Z' }, error: null }),
       set_rev_lead_autofind: () => ({ data: { enabled: true }, error: null }),
       decide_rev_lead_finder_result: () => ({ data: { status: 'kept' }, error: null }),
