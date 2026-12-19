@@ -12,24 +12,33 @@ create schema if not exists rev_billing_private;
 revoke all on schema rev_billing_private from public, anon, authenticated;
 
 -- What can be bought. Prices are in pence and live here so they can be changed with SQL.
--- `module` is the REV app area it opens. Annual Leave lives inside the Scheduling area.
+-- `modules` are the REV app areas it opens (Annual Leave lives inside Scheduling; Email Automation
+-- and Bookings share the REV area). `bundle_of` lists products a bundle already includes, so a
+-- customer can't pay twice for the same thing.
 create table rev_billing_private.catalogue (
   product text primary key check (product ~ '^[a-z_]{2,40}$'),
   label text not null check (length(label) between 2 and 80),
-  module text not null check (module in ('programme','scheduling','rev','customers','growth','business')),
+  modules text[] not null check (cardinality(modules) between 1 and 6
+    and modules <@ array['programme','scheduling','rev','customers','growth','business']::text[]),
+  bundle_of text[] not null default '{}',
   setup_pence integer not null check (setup_pence >= 0 and setup_pence <= 1000000),
   monthly_pence integer not null check (monthly_pence >= 0 and monthly_pence <= 1000000),
   on_sale boolean not null default false,
   updated_at timestamptz not null default now()
 );
 
--- TEST PRICES ONLY. Mike sets the real prices before anything goes live.
-insert into rev_billing_private.catalogue (product, label, module, setup_pence, monthly_pence, on_sale) values
-  ('scheduling',       'REV Scheduling',               'scheduling', 19900, 4900, true),
-  ('annual_leave',     'REV Annual Leave Management',  'scheduling',  9900, 2900, true),
-  ('lead_generation',  'REV Lead Generation',          'growth',     29900, 7900, true),
-  ('email_automation', 'REV Email Automation',         'rev',        19900, 4900, true),
-  ('crm',              'REV Customers (CRM)',          'customers',   9900, 2900, true)
+-- Founding-customer prices agreed with Mike on 19 Dec 2026 (flat per business, up to 15 staff).
+insert into rev_billing_private.catalogue (product, label, modules, bundle_of, setup_pence, monthly_pence, on_sale) values
+  ('scheduling',       'REV Scheduling',              array['scheduling'], '{}',  9900, 3500, true),
+  ('annual_leave',     'REV Annual Leave',            array['scheduling'], '{}',  4900, 1500, true),
+  ('team',             'REV Team (Scheduling + Annual Leave)', array['scheduling'],
+     array['scheduling','annual_leave'], 12900, 4500, true),
+  ('crm',              'REV CRM',                     array['customers'],  '{}',  9900, 2500, true),
+  ('bookings',         'REV Bookings & Reminders',    array['rev'],        '{}',  9900, 2500, true),
+  ('email_automation', 'REV Email Automation',        array['rev'],        '{}', 14900, 3900, true),
+  ('lead_generation',  'REV Lead Generation',         array['growth'],     '{}', 19900, 5900, true),
+  ('suite',            'REV Complete Suite',          array['scheduling','customers','rev','growth'],
+     array['scheduling','annual_leave','team','crm','bookings','email_automation','lead_generation'], 49900, 12900, true)
 on conflict (product) do nothing;
 
 create table rev_billing_private.purchases (
@@ -149,12 +158,17 @@ begin
     raise exception using errcode = '22023', message = 'invalid_selection';
   end if;
   select count(*), coalesce(sum(setup_pence),0), coalesce(sum(monthly_pence),0),
-         array(select distinct c2.module from rev_billing_private.catalogue c2 where c2.product = any(v_products) order by 1),
+         array(select distinct m from rev_billing_private.catalogue c2, unnest(c2.modules) m
+                where c2.product = any(v_products) order by 1),
          coalesce(jsonb_agg(jsonb_build_object('product',product,'label',label,'setup',setup_pence,'monthly',monthly_pence) order by product),'[]')
     into v_count, v_setup, v_monthly, v_modules, v_lines
     from rev_billing_private.catalogue where product = any(v_products) and on_sale;
   if v_count <> cardinality(v_products) or v_setup + v_monthly <= 0 then
     raise exception using errcode = '22023', message = 'invalid_selection';
+  end if;
+  -- A bundle can't be bought together with anything it already includes.
+  if exists (select 1 from rev_billing_private.catalogue c where c.product = any(v_products) and c.bundle_of && v_products) then
+    raise exception using errcode = '22023', message = 'already_in_bundle';
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended(p_request_key::text, 0));

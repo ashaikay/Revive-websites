@@ -72,16 +72,27 @@ sql(`do $$ declare w uuid; begin
 end $$;`);
 const pilot = sql(`select workspace_id from rev_web_private.intake_settings`);
 
-await check('prices come from the server catalogue (Scheduling £199 setup + £49/month = £248 first payment)', async () => {
+await check('prices come from the server catalogue (Scheduling £99 setup + £35/month = £134 first payment)', async () => {
   const r = await buy(['scheduling']);
   assert.equal(r.status, 200);
-  assert.equal(lastSession().amount_total, 24800);
+  assert.equal(lastSession().amount_total, 13400);
 });
 await check('unknown module or extra price field is refused', async () => {
   assert.equal((await buy(['free_stuff'])).status, 400);
   const body = JSON.stringify({ requestKey: randomUUID(), email: 'a@b.test', contactName: 'A', businessName: 'B', products: ['scheduling'], price: 1 });
   const r = await handleCheckoutHttp(new Request('https://fn.test', { method: 'POST', body, headers: { origin: ORIGIN } }), checkoutDeps);
   assert.equal(r.status, 400);
+});
+await check('a bundle cannot be bought with something it already includes', async () => {
+  assert.equal((await buy(['team', 'scheduling'])).status, 400);
+  assert.equal((await buy(['suite', 'crm'])).status, 400);
+  assert.equal((await buy(['suite', 'team'])).status, 400);
+});
+await check('Complete Suite: £499 + £129 first payment, opens Scheduling, CRM, REV and Growth', async () => {
+  await buy(['suite']); const s = lastSession();
+  assert.equal(s.amount_total, 62800);
+  await send('checkout.session.completed', s, { payment_status: 'paid' });
+  assert.deepEqual(purchaseOf(s).modules, ['customers', 'growth', 'rev', 'scheduling']);
 });
 await check('double tap on Buy reuses one checkout session', async () => {
   const before = creates; const key = randomUUID(); const email = `tap-${randomUUID().slice(0, 6)}@example.test`;
@@ -159,8 +170,8 @@ await check('a customer who already has a REV login is reused, not duplicated', 
 });
 await check('full refund pauses access (nothing deleted); repeat refund event is harmless', async () => {
   const s = paid.session;
-  const refund = await send('charge.refunded', s, { object: 'charge', amount: 24800, amount_refunded: 24800, customer: 'cus_' + s.id.slice(-8) });
-  await send('charge.refunded', s, { amount: 24800, amount_refunded: 24800, customer: 'cus_' + s.id.slice(-8) }, refund.eventId);
+  const refund = await send('charge.refunded', s, { object: 'charge', amount: 21300, amount_refunded: 21300, customer: 'cus_' + s.id.slice(-8) });
+  await send('charge.refunded', s, { amount: 21300, amount_refunded: 21300, customer: 'cus_' + s.id.slice(-8) }, refund.eventId);
   assert.equal(sql(`select status from public.workspace_entitlements where purchase_id='${paid.id}'`), 'paused');
   assert.equal(sql(`select public.has_rev_module_access('${paid.workspace_id}','${paid.owner_user_id}','scheduling')`), 'f');
   assert.equal(sql(`select count(*) from public.workspaces where id='${paid.workspace_id}'`), '1');
