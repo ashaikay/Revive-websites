@@ -29,7 +29,11 @@ const sessions = new Map(); let creates = 0;
 const stripe = {
   async createSession(form, idem) {
     creates++;
-    const amount = [...form.entries()].filter(([k]) => k.endsWith('[price_data][unit_amount]')).reduce((s, [, v]) => s + Number(v), 0);
+    // Like Stripe: with a trial, monthly items are not charged today.
+    const trial = form.has('subscription_data[trial_period_days]');
+    const amount = [...form.entries()].filter(([k]) => k.endsWith('[price_data][unit_amount]'))
+      .filter(([k]) => !(trial && form.has(k.replace('[unit_amount]', '[recurring][interval]'))))
+      .reduce((s, [, v]) => s + Number(v), 0);
     const s = { id: 'cs_test_' + randomUUID().replace(/-/g, ''), livemode: false, amount_total: amount, currency: 'gbp',
       client_reference_id: form.get('client_reference_id'), metadata: { purchase: form.get('metadata[purchase]') },
       status: 'open', url: 'https://checkout.stripe.com/c/pay/test', idem };
@@ -72,10 +76,10 @@ sql(`do $$ declare w uuid; begin
 end $$;`);
 const pilot = sql(`select workspace_id from rev_web_private.intake_settings`);
 
-await check('prices come from the server catalogue (Scheduling £99 setup + £35/month = £134 first payment)', async () => {
+await check('prices come from the server catalogue (Scheduling: £99 setup today, £35/month from day 30)', async () => {
   const r = await buy(['scheduling']);
   assert.equal(r.status, 200);
-  assert.equal(lastSession().amount_total, 13400);
+  assert.equal(lastSession().amount_total, 9900);
 });
 await check('unknown module or extra price field is refused', async () => {
   assert.equal((await buy(['free_stuff'])).status, 400);
@@ -88,9 +92,9 @@ await check('a bundle cannot be bought with something it already includes', asyn
   assert.equal((await buy(['suite', 'crm'])).status, 400);
   assert.equal((await buy(['suite', 'team'])).status, 400);
 });
-await check('Complete Suite: £499 + £129 first payment, opens Scheduling, CRM, REV and Growth', async () => {
+await check('Complete Suite: £499 setup today (monthly from day 30), opens Scheduling, CRM, REV and Growth', async () => {
   await buy(['suite']); const s = lastSession();
-  assert.equal(s.amount_total, 62800);
+  assert.equal(s.amount_total, 49900);
   await send('checkout.session.completed', s, { payment_status: 'paid' });
   assert.deepEqual(purchaseOf(s).modules, ['customers', 'growth', 'rev', 'scheduling']);
 });
@@ -101,11 +105,11 @@ await check('website rules: one package, one campaign, brand pack not with a log
   assert.equal((await buy(['scheduling'], undefined, undefined, 'care_growth')).status, 400);
 });
 let combo;
-await check('one basket: Business website + logo + Team + care plan = £349.50 + £24.50 deposit + £129 + £45 = £548 today', async () => {
+await check('one basket: Business website + logo + Team + care plan = £349.50 + £24.50 deposit + £129 setup = £503 today', async () => {
   const r = await buy(['web_business', 'logo', 'team'], undefined, undefined, 'care_growth');
   assert.equal(r.status, 200);
   const s = lastSession();
-  assert.equal(s.amount_total, 34950 + 2450 + 12900 + 4500);
+  assert.equal(s.amount_total, 34950 + 2450 + 12900);
   await send('checkout.session.completed', s, { payment_status: 'paid' });
   combo = purchaseOf(s);
   assert.equal(combo.status, 'provisioned');

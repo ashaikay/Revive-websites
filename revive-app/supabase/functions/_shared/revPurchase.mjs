@@ -42,7 +42,11 @@ export function checkoutForm(purchase, origin) {
   f.set('customer_email', purchase.email);
   f.set('client_reference_id', purchase.id);
   f.set('metadata[purchase]', purchase.id);
-  if (subscription) f.set('subscription_data[metadata][purchase]', purchase.id);
+  if (subscription) {
+    f.set('subscription_data[metadata][purchase]', purchase.id);
+    // Setup fees and deposits are paid today; the first monthly payment is taken 30 days later.
+    f.set('subscription_data[trial_period_days]', '30');
+  }
   else f.set('payment_intent_data[metadata][purchase]', purchase.id);
   let i = 0;
   for (const line of purchase.lines) {
