@@ -14,11 +14,11 @@ function harness(claims, send) {
     send: async email => { sends.push(email); return send(email); },
   } };
 }
-class MicrosoftGraphRejectedError extends Error { name = 'MicrosoftGraphRejectedError'; }
+class MicrosoftGraphRejectedError extends Error { name = 'MicrosoftGraphRejectedError'; status = 403; }
 
 test('accepted alert is marked sent once, one provider call', async () => {
   const h = harness([alert('a')], async () => ({ outcome: 'accepted_by_provider' }));
-  assert.deepEqual(await deliverPendingAlerts(h.deps), { claimed: 1, sent: 1, rejected: 0, unknown: 0, blocked: 0 });
+  assert.deepEqual(await deliverPendingAlerts(h.deps), { claimed: 1, sent: 1, rejected: 0, unknown: 0, blocked: 0, providerStatuses: [] });
   assert.equal(h.sends.length, 1);
   assert.deepEqual(h.finished, [['a', 'sent']]);
   assert.match(h.sends[0].body, /Reference: r-a/);
@@ -44,7 +44,9 @@ test('network failure or odd response is unknown, never treated as sent or retri
 
 test('definite provider refusal is recorded as rejected (database decides retry)', async () => {
   const h = harness([alert('e')], async () => { throw new MicrosoftGraphRejectedError('429'); });
-  assert.equal((await deliverPendingAlerts(h.deps)).rejected, 1);
+  const r = await deliverPendingAlerts(h.deps);
+  assert.equal(r.rejected, 1);
+  assert.deepEqual(r.providerStatuses, [403]);
   assert.deepEqual(h.finished, [['e', 'rejected']]);
 });
 

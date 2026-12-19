@@ -25,7 +25,7 @@ export function parseAllowList(value) {
 
 export async function deliverPendingAlerts(deps) {
   const { claim, finish, send, allowedRecipients, limit = 10 } = deps;
-  const summary = { claimed: 0, sent: 0, rejected: 0, unknown: 0, blocked: 0 };
+  const summary = { claimed: 0, sent: 0, rejected: 0, unknown: 0, blocked: 0, providerStatuses: [] };
   const claims = await claim(limit);
   for (const n of claims) {
     summary.claimed++;
@@ -42,6 +42,8 @@ export async function deliverPendingAlerts(deps) {
       outcome = r?.outcome === 'accepted_by_provider' ? 'sent' : 'unknown';
     } catch (error) {
       outcome = error?.name === 'MicrosoftGraphRejectedError' ? 'rejected' : 'unknown';
+      // HTTP status only (e.g. 403, 404): enough to diagnose, never message bodies or tokens.
+      if (Number.isInteger(error?.status)) summary.providerStatuses.push(error.status);
     }
     summary[outcome === 'sent' ? 'sent' : outcome]++;
     await finish(n.id, outcome);
