@@ -228,11 +228,17 @@ export async function handleWebhookHttp(request, deps) {
   const raw = await request.text();
   let event;
   try { event = await verifyStripeEvent(raw, request.headers.get('stripe-signature'), deps.webhookSecret, deps.now?.()); }
-  catch { return json(400, { error: 'signature' }); }
+  catch (error) {
+    // Reason code only (bad_signature, stale_signature, wrong_mode, missing_secret): never the body or secret.
+    console.error('rev-stripe-webhook refused', error?.message);
+    return json(400, { error: 'signature' });
+  }
   try {
     const result = await handleStripeEvent(event, deps);
+    console.log('rev-stripe-webhook', event.type, result.action ?? 'none');
     return json(200, { received: true, action: result.action ?? 'none' });
-  } catch {
+  } catch (error) {
+    console.error('rev-stripe-webhook retry', event.type, error?.message, error?.code ?? '');
     // 500 makes Stripe retry later; every step above is safe to repeat.
     return json(500, { error: 'retry' });
   }
