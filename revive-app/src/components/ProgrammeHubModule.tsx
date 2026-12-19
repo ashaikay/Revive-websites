@@ -1,5 +1,6 @@
 import { Children, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '@/styles/rev-business-hub.css';
+import '@/styles/rev-brand.css';
 import { supabaseClient } from '@/data/supabaseClient';
 import type {
   ProgrammeHubData,

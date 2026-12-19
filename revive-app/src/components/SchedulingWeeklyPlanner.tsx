@@ -295,7 +295,7 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
  return <section className="rev-scheduling-planner min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm my-6" aria-label="Scheduling planner">
   <div className="rev-planner-toolbar p-4 sm:p-6 border-b border-slate-200">
    <div className="flex flex-wrap items-start justify-between gap-3">
-    <div><h2 className="text-xl font-semibold text-slate-900">{viewMode==='week'?'Weekly planner':plannerMonthHeading(month)}</h2><p className="text-sm text-slate-600 mt-1">Saved work, assignments, leave, sickness and unavailable periods. Select a job card to manage it below.</p></div>
+    <div><h2 className="text-xl font-semibold text-slate-900">{viewMode==='week'?'Weekly planner':plannerMonthHeading(month)}</h2></div>
     <div className="inline-flex rounded-lg border border-slate-300 p-1" role="group" aria-label="Planner view">
      <button type="button" className={viewMode==='week'?'btn-primary':'btn-secondary'} aria-pressed={viewMode==='week'} onClick={()=>setViewMode('week')}>WEEK</button>
      <button type="button" className={viewMode==='month'?'btn-primary ml-1':'btn-secondary ml-1'} aria-pressed={viewMode==='month'} onClick={()=>setViewMode('month')}>MONTH</button>
@@ -313,16 +313,16 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
      <button className="btn-secondary" onClick={()=>setSelectedDate(addPlannerMonths(month,1))}>Next month</button>
      <button className="btn-secondary" onClick={goToday}>Today</button>
     </>}
+   </div>
+   <details className="rev-planner-more mt-3"><summary>Filters and reports</summary><div className="flex flex-wrap items-end gap-3 mt-2">
     <label className="text-sm">Display timezone<select className="block border rounded p-2" value={timezone} onChange={event=>setTimezone(event.target.value)}><option>Europe/London</option><option>UTC</option><option>America/New_York</option></select></label>
     <button className="btn-primary" disabled={busy} onClick={()=>void reload()}>{busy?'Updating…':'REFRESH PLANNER'}</button>
-   </div>
-   <div className="flex flex-wrap gap-3 mt-3">
     <label className="text-sm">Worker<select className="block border rounded p-2" value={workerFilter} onChange={event=>setWorkerFilter(event.target.value)}><option value="">All workers</option>{data?.workers.map(worker=><option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
     <label className="text-sm">Location<select className="block border rounded p-2" value={locationFilter} onChange={event=>setLocationFilter(event.target.value)}><option value="">All locations</option>{[...new Set(data?.jobs.filter(job=>job.status==='open').map(job=>job.location)??[])].sort().map(location=><option key={location} value={location}>{location}</option>)}</select></label>
    </div>
-   <p role="status" className={`text-sm mt-3 ${stale?'text-red-800':'text-slate-600'}`}>{busy?'Updating planner…':message} {updated&&`Last successful update: ${new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(updated))} (${timezone}).`}</p>
-   <p className="text-xs text-slate-500 mt-1">Refreshes every 30 seconds while this page is visible and after saved changes. Cancelled records are kept in history below.</p>
    {data&&<SchedulingReportingPanel data={data} startDate={rangeStart} endDate={rangeEnd} timezone={timezone} workerId={workerFilter} location={locationFilter} periodLabel={viewMode==='week'?'WEEK':'MONTH'} stale={stale}/>}
+   </details>
+   <p role="status" className={`text-sm mt-3 ${stale?'text-red-800':'text-slate-600'}`}>{busy?'Updating planner…':message} {updated&&`Last successful update: ${new Intl.DateTimeFormat('en-GB',{timeZone:timezone,hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(updated))} (${timezone}).`}</p>
    <div className="flex flex-wrap gap-2 mt-3 text-xs">
     <span className="rev-planner-legend-assigned rounded px-2 py-1 bg-blue-50 text-blue-950 border border-blue-200">Assigned</span>
     <span className="rounded px-2 py-1 bg-amber-50 text-amber-950 border border-amber-300">Unfilled</span>
@@ -333,7 +333,7 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
    </div>
    {viewMode==='week'&&bookOffDay&&!bookOffPending&&<fieldset className="mt-4 rounded-lg border border-slate-300 bg-slate-50 p-4" disabled={bookOffBusy}>
     <legend className="px-1 font-semibold">Book worker off — {formatSchedulingDate(bookOffDay)}</legend>
-    <p className="text-sm text-slate-700">Creates a Generic Unavailable period from workspace-local midnight to the next local midnight. It does not use Annual Leave balance, cancel assigned work or send a notification.</p>
+    <p className="text-sm text-slate-700">Marks them unavailable for the whole day. Leave balance is not used.</p>
     <div className="mt-3 flex flex-wrap items-end gap-3">
      <label className="text-sm font-medium">Active worker<select aria-label="Worker to book off" className="block border rounded p-2 min-w-56" value={bookOffWorkerId} onChange={event=>setBookOffWorkerId(event.target.value)}><option value="">Choose worker</option>{activeWorkers.map(worker=><option key={worker.id} value={worker.id}>{worker.name}</option>)}</select></label>
      <button type="button" className="btn-primary" onClick={()=>void saveBookOff()}>{bookOffBusy?'SAVING…':'SAVE UNAVAILABLE DAY'}</button>
@@ -351,7 +351,7 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
   {data&&viewMode==='week'&&<div className="rev-planner-scroll max-w-full overflow-x-auto" role="region" aria-label="Weekly calendar" tabIndex={0}>
    <table className="w-full border-collapse text-sm" style={{minWidth:1100}}>
     <caption className="sr-only">Weekly schedule in {timezone}, week beginning {formatSchedulingDate(week)}</caption>
-    <thead><tr className="bg-slate-50"><th scope="col" className="text-left p-3 border-b w-44">Worker / work</th>{days.map(day=><th key={day} scope="col" className="text-left p-3 border-b"><span className="block">{formatSchedulingDate(day)}</span><button type="button" className="mt-2 text-xs font-semibold underline text-blue-800" disabled={stale||bookOffBusy||Boolean(bookOffPending)||!workspaceTimezone||activeWorkers.length===0} onClick={()=>openBookOff(day)} aria-label={`Book worker off ${formatSchedulingDate(day)}`}>BOOK WORKER OFF</button></th>)}</tr></thead>
+    <thead><tr className="bg-slate-50"><th scope="col" className="text-left p-3 border-b w-44">Worker / work</th>{days.map(day=><th key={day} scope="col" className="text-left p-3 border-b"><span className="block">{formatSchedulingDate(day)}</span><button type="button" className="rev-planner-bookoff" disabled={stale||bookOffBusy||Boolean(bookOffPending)||!workspaceTimezone||activeWorkers.length===0} onClick={()=>openBookOff(day)} aria-label={`Book worker off ${formatSchedulingDate(day)}`}>+ Time off</button></th>)}</tr></thead>
     <tbody>
      <tr><th scope="row" className="text-left p-3 border-b align-top text-amber-900">Unfilled work<p className="text-xs font-normal">{visibleJobs.reduce((sum,job)=>sum+jobVacancies(data,job),0)} places still needed</p></th>{days.map(day=><td key={day} className="p-2 border-b border-l align-top">{visibleJobs.filter(job=>jobVacancies(data,job)>0&&spansPlannerDay(job.startAt,job.endAt,day,timezone)).map(job=><div key={job.id}>{jobCard(job,`Unfilled: ${jobVacancies(data,job)}`)}</div>)}</td>)}</tr>
      {visibleWorkers.map(worker=><tr key={worker.id}><th scope="row" className="text-left p-3 border-b align-top"><span className="font-semibold text-slate-900">{worker.name}</span>{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)&&<><p className="text-xs text-amber-800 mt-1">{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)}</p><button className="text-xs underline text-blue-800 mt-1" onClick={()=>openWorker(worker.id)}>SET WORKING HOURS</button></>}</th>{days.map(day=><td key={day} className="p-2 border-b border-l align-top">{activeAssignments.filter(assignment=>assignment.workerId===worker.id&&jobs.some(job=>job.id===assignment.jobId)&&spansPlannerDay(assignment.startAt,assignment.endAt,day,timezone)).map(assignment=>{const job=jobs.find(candidate=>candidate.id===assignment.jobId)!;return <div key={assignment.id}>{jobCard(job,'Assigned',assignmentConflict(data,assignment))}</div>;})}{data.leave.filter(period=>period.workerId===worker.id&&period.status==='active'&&spansPlannerDay(period.startAt,period.endAt,day,timezone)).map(period=>{const presentation=periodPresentation(period);return <button key={period.id} type="button" onClick={()=>openPeriod(period)} disabled={stale} className={`block w-full text-left rounded-lg border p-2 mb-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${presentation.className}`}><span className="block font-semibold">{presentation.label}</span><span className="block">{formatSchedulingInstant(period.startAt,timezone)} to {formatSchedulingInstant(period.endAt,timezone)}</span><span className="block mt-1 underline">Change or cancel</span></button>;})}</td>)}</tr>)}
