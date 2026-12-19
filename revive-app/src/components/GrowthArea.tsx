@@ -15,6 +15,7 @@ import {
   summarizeOpportunityAttribution,
 } from '@/services/opportunityService';
 import { dataProviderMode } from '@/data/provider';
+import { EmailSequencesPanel } from '@/components/email/EmailSequencesPanel';
 import { ContactRecord, OpportunityRecord } from '@/domain/models';
 import { DiscoveryCandidate, DiscoveryRequest } from '@/domain/discovery';
 
@@ -34,7 +35,7 @@ const ATTRIBUTION_LABEL: Record<string, string> = {
 };
 
 export const GrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => {
-  if (dataProviderMode === 'supabase') return <LiveGrowthArea />;
+  if (dataProviderMode === 'supabase') return <LiveGrowthArea workspaceId={workspaceId} />;
   return <MockGrowthArea workspaceId={workspaceId} />;
 };
 
@@ -416,12 +417,13 @@ const MoneyStat: React.FC<{ label: string; value: number; tone: 'success' | 'neu
  * Live (Supabase) mode GROWTH. Contacts/opportunities are not yet connected to live
  * workspace data per Phase 2D.2 scope, so every section shows an honest empty state.
  */
-const LiveGrowthArea: React.FC = () => (
+const LiveGrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => (
   <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
     <section className="rev-motion-in">
       <h1 className="text-3xl font-bold text-neutral-900 mb-1">GROWTH</h1>
       <p className="text-neutral-600">Commercial intelligence is not yet connected to live workspace data.</p>
     </section>
+    <EmailSequencesPanel workspaceId={workspaceId} />
     <LiveEmptySection title="MONEY REQUIRING ATTENTION" message="Not connected in live mode." />
     <LiveEmptySection title="MONEY REV FOUND" message="Not connected in live mode." />
     <LiveEmptySection title="REVENUE INTELLIGENCE" message="Not connected in live mode." />

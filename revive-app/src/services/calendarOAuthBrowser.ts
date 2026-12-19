@@ -35,6 +35,13 @@ export async function startCalendarWriteConsent(workspaceId:string,userId:string
   return authorizeCalendarOAuth(workspaceId,userId,connectionId,storage,invoke,now,'write');
 }
 
+// Email Automation: same as calendar write consent, but Outlook is also asked for permission to send email.
+export async function startEmailSendConsent(workspaceId:string,userId:string,connectionId:string,storage:OAuthStorage,invoke:OAuthInvoke,now=Date.now()):Promise<string>{
+  if(!uuid.test(workspaceId)||!uuid.test(userId)||!uuid.test(connectionId))throw new Error('Invalid calendar identifiers');
+  storage.setItem(key,JSON.stringify({workspaceId,userId,connectionId,state:'',createdAt:now,accessMode:'write'}));
+  return authorizeCalendarOAuth(workspaceId,userId,connectionId,storage,invoke,now,'send');
+}
+
 export async function completeCalendarOAuth(returned: OAuthReturn, userId: string, storage: OAuthStorage, invoke: OAuthInvoke, now = Date.now()): Promise<'read'|'write'> {
   let pending: PendingCalendarOAuth | null;
   try { pending = JSON.parse(storage.getItem(key) ?? 'null'); } catch { storage.removeItem(key); throw new Error('Start a new Outlook connection'); }
@@ -47,14 +54,15 @@ export async function completeCalendarOAuth(returned: OAuthReturn, userId: strin
   return accessMode;
 }
 
-async function authorizeCalendarOAuth(workspaceId:string,userId:string,requestId:string,storage:OAuthStorage,invoke:OAuthInvoke,now:number,accessMode:'read'|'write'):Promise<string>{
-  const startBody=accessMode==='write'?{workspaceId,connectionId:requestId,accessMode:'write'}:{workspaceId,connectionId:requestId};
+async function authorizeCalendarOAuth(workspaceId:string,userId:string,requestId:string,storage:OAuthStorage,invoke:OAuthInvoke,now:number,requestedMode:'read'|'write'|'send'):Promise<string>{
+  const accessMode=requestedMode==='read'?'read':'write';
+  const startBody=requestedMode==='read'?{workspaceId,connectionId:requestId}:{workspaceId,connectionId:requestId,accessMode:requestedMode};
   const started = row(await invoke('rev-calendar-oauth-start', startBody));
   if (Object.keys(started).join(',') !== 'authorizationUrl' || typeof started.authorizationUrl !== 'string') throw new Error('Authorization unavailable');
   const url = new URL(started.authorizationUrl);
   const authority = url.pathname.split('/')[1];
   const state = url.searchParams.get('state') ?? '';
-  const expectedScope=accessMode==='write'?'offline_access https://graph.microsoft.com/Calendars.ReadWrite':'offline_access https://graph.microsoft.com/Calendars.Read';
+  const expectedScope=requestedMode==='send'?'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send':accessMode==='write'?'offline_access https://graph.microsoft.com/Calendars.ReadWrite':'offline_access https://graph.microsoft.com/Calendars.Read';
   if (url.searchParams.getAll('state').length !== 1 || url.searchParams.getAll('redirect_uri').length !== 1 || !uuid.test(url.searchParams.get('client_id') ?? '') || url.origin !== 'https://login.microsoftonline.com' || url.username || url.password || url.hash || !(uuid.test(authority) || ['common','organizations','consumers'].includes(authority)) || url.pathname !== `/${authority}/oauth2/v2.0/authorize` || !/^[A-Za-z0-9_-]{43,128}$/.test(state) || url.searchParams.get('response_type') !== 'code' || url.searchParams.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get('code_challenge') ?? '') || url.searchParams.get('scope') !== expectedScope) throw new Error('Invalid authorization URL');
   const redirect = new URL(url.searchParams.get('redirect_uri') ?? '');
   if (typeof window !== 'undefined' && (redirect.origin !== window.location.origin || redirect.pathname !== callbackPath || redirect.search || redirect.hash)) throw new Error('Callback configuration does not match this app');

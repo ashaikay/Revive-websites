@@ -1,0 +1,165 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_SETTINGS, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
+import '@/styles/rev-brand.css';
+
+// Follow-up emails (Email Automation). Leads are added from the Leads list; this panel sets up the
+// emails, the sending switch and limits, and shows who is in a sequence. Nothing sends while the switch is off.
+const MESSAGES: Record<string, string> = {
+  not_allowed: 'Only an owner or admin can change this.',
+  stale: 'Someone else changed this. Reload and try again.',
+  address_required: 'Add your sender name and business address first.',
+  invalid: 'Check the details and try again.',
+  sequence_unavailable: 'That sequence is no longer available.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it on the REV page.',
+  unavailable: 'Not saved. Try again.',
+};
+const STATUS: Record<string, string> = { active: 'Active', completed: 'Finished', replied: 'Replied', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Not delivered' };
+const newId = () => crypto.randomUUID();
+const blankStep = (delayDays: number): SequenceStep => ({ delayDays, subject: '', body: '' });
+const STARTER: SequenceStep[] = [
+  { delayDays: 0, subject: 'Quick question, {{first_name}}', body: 'Hi {{first_name}},\n\nI help businesses like {{company}} save time. Would a short call this week be useful?\n\nThanks' },
+  { delayDays: 3, subject: 'Re: Quick question', body: 'Hi {{first_name}}, just checking you saw my last email. Happy to send more details.' },
+];
+
+export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSequencesApi }> = ({ workspaceId, api = emailSequencesApi }) => {
+  const [state, setState] = useState<EmailSequencesState | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState<SendingSettings>(DEFAULT_SETTINGS);
+  const [editing, setEditing] = useState<{ id: string | null; name: string; active: boolean; version: number; steps: SequenceStep[] } | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const reload = useCallback(async () => {
+    try { const next = await api.load(workspaceId); setState(next); setSettings(next.settings); setLoadFailed(false); }
+    catch { setLoadFailed(true); }
+  }, [api, workspaceId]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const run = async (body: Record<string, unknown>, done: string) => {
+    setBusy(true); setNotice(null);
+    const result = await api.call('rev-email-sequence-manage', { workspaceId, ...body });
+    setBusy(false);
+    if (result.ok) { setNotice({ tone: 'ok', text: done }); await reload(); return true; }
+    setNotice({ tone: 'error', text: MESSAGES[result.code] ?? MESSAGES.unavailable });
+    return false;
+  };
+  const saveSettings = (enabled: boolean) => run({
+    action: 'settings', requestId: newId(), enabled, dailyLimit: settings.dailyLimit, sendFromHour: settings.sendFromHour, sendUntilHour: settings.sendUntilHour,
+    senderName: settings.senderName?.trim() || null, businessAddress: settings.businessAddress?.trim() || null, expectedVersion: state?.settings.version ?? 0,
+  }, enabled ? 'Sending is on.' : 'Saved. Sending is off.');
+  const allowSending = async (connectionId: string) => {
+    setBusy(true); setNotice(null);
+    try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
+    catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
+  };
+  const saveSequence = async () => {
+    if (!editing) return;
+    const ok = await run({ action: 'save', requestId: newId(), sequenceId: editing.id, name: editing.name.trim(), active: editing.active, expectedVersion: editing.version,
+      steps: editing.steps.map((s) => ({ delayDays: s.delayDays, subject: s.subject.trim(), body: s.body })) }, 'Sequence saved.');
+    if (ok) setEditing(null);
+  };
+
+  if (loadFailed) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Couldn't load. <button type="button" className="btn-secondary ml-2" onClick={() => void reload()}>Retry</button></p></section>;
+  if (!state) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Loading…</p></section>;
+
+  const saved = state.settings;
+  const active = state.enrolments.filter((e) => e.status === 'active');
+  const canEnable = Boolean(settings.senderName?.trim() && settings.businessAddress?.trim());
+  const valid = editing && editing.name.trim() && editing.steps.every((s) => s.subject.trim() && s.body.trim());
+
+  return (
+    <section className="rev-hub-surface p-4 my-4 rev-email-sequences" aria-labelledby="email-sequences-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="email-sequences-heading" className="text-xl font-semibold">Follow-up emails</h2>
+          <p className="text-neutral-600 text-sm">Send leads a short series of emails. Stops when they reply.</p>
+        </div>
+        <span role="status" className={`rev-email-switch ${saved.enabled ? 'is-on' : 'is-off'}`}>{saved.enabled ? 'Sending on' : 'Sending off'}</span>
+      </div>
+
+      <div className="rev-email-sender mt-4">
+        <span className="text-sm font-semibold">Send from</span>
+        {state.mailboxes.length === 0
+          ? <p className="text-neutral-600 text-sm">Connect your Outlook on the REV page first.</p>
+          : <div className="flex flex-wrap items-center gap-2 mt-1">
+            <select aria-label="Send from" value={saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
+              <option value="">Choose a mailbox</option>
+              {state.mailboxes.map((m) => <option key={m.connectionId} value={m.connectionId}>{m.email}</option>)}
+            </select>
+            {saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
+          </div>}
+        {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">Outlook hasn't allowed sending yet. Press Allow sending.</p>}
+        {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.</p>}
+      </div>
+
+      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {saved.enabled
+          ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => void saveSettings(false)}>Turn sending off</button>
+          : <button type="button" className="btn-primary" disabled={busy || !canEnable} title={canEnable ? undefined : 'Add your sender name and address first'} onClick={() => void saveSettings(true)}>Turn sending on</button>}
+        <button type="button" className="btn-secondary" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>Sender and limits</button>
+      </div>
+
+      {showSettings && (
+        <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSettings(saved.enabled); }}>
+          <label className="flex flex-col text-sm">Sender name<input type="text" maxLength={80} value={settings.senderName ?? ''} onChange={(e) => setSettings({ ...settings, senderName: e.target.value })} /></label>
+          <label className="flex flex-col text-sm">Emails a day (max 200)<input type="number" min={1} max={200} value={settings.dailyLimit} onChange={(e) => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Business address (shown in every email)<input type="text" maxLength={300} value={settings.businessAddress ?? ''} onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })} /></label>
+          <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
+          <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
+        </form>
+      )}
+
+      <h3 className="mt-6 font-semibold">Sequences</h3>
+      {state.sequences.length === 0 && !editing && <p className="text-neutral-600 text-sm">No sequences yet.</p>}
+      <ul className="mt-2 flex flex-col gap-2">
+        {state.sequences.map((q: Sequence) => (
+          <li key={q.id} className="rev-email-row">
+            <span><strong>{q.name}</strong> <span className="text-neutral-600 text-sm">· {q.steps.length} {q.steps.length === 1 ? 'email' : 'emails'}{q.active ? '' : ' · paused'}</span></span>
+            <button type="button" className="btn-secondary" onClick={() => setEditing({ id: q.id, name: q.name, active: q.active, version: q.version, steps: q.steps.map((s) => ({ ...s })) })}>Edit</button>
+          </li>
+        ))}
+      </ul>
+      {!editing && <button type="button" className="btn-secondary my-3" onClick={() => setEditing({ id: null, name: 'Follow-up', active: true, version: 0, steps: STARTER.map((s) => ({ ...s })) })}>+ New sequence</button>}
+
+      {editing && (
+        <form className="mt-3 flex flex-col gap-3" aria-label="Edit sequence" onSubmit={(e) => { e.preventDefault(); void saveSequence(); }}>
+          <div className="flex flex-wrap gap-3 items-end">
+            <label className="flex flex-col text-sm grow">Name<input type="text" maxLength={80} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />Active</label>
+          </div>
+          {editing.steps.map((step, i) => (
+            <fieldset key={i} className="rev-email-step">
+              <legend className="text-sm font-semibold">{i === 0 ? 'Email 1 · straight away' : `Email ${i + 1}`}</legend>
+              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays} max={30} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
+              <label className="flex flex-col text-sm">Subject<input type="text" maxLength={150} value={step.subject} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, subject: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              {i > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}>Remove</button>}
+            </fieldset>
+          ))}
+          <p className="text-neutral-600 text-xs">Use {'{{first_name}}'} and {'{{company}}'}. Your address and an unsubscribe link are added to every email.</p>
+          <div className="flex flex-wrap gap-2">
+            {editing.steps.length < 5 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(Math.min(30, editing.steps[editing.steps.length - 1].delayDays + 3))] })}>+ Add email</button>}
+            <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      <h3 className="mt-6 font-semibold">In a sequence{active.length > 0 ? ` (${active.length})` : ''}</h3>
+      {state.enrolments.length === 0 ? <p className="text-neutral-600 text-sm">Nobody yet. Add companies from your Leads list.</p> : (
+        <ul className="mt-2 flex flex-col gap-2">
+          {state.enrolments.map((e) => (
+            <li key={e.id} className="rev-email-row">
+              <span>{e.email} <span className="text-neutral-600 text-sm">· {STATUS[e.status] ?? e.status}{e.status === 'active' && e.nextSendAt ? ` · next ${new Date(e.nextSendAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span></span>
+              {e.status === 'active' && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run({ action: 'stop', enrolmentId: e.id }, 'Stopped.')}>Stop</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};

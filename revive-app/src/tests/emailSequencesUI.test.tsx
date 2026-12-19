@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('@/data/supabaseClient', () => ({ supabaseClient: null }));
+import { EmailSequencesPanel } from '@/components/email/EmailSequencesPanel';
+import { UnsubscribePage, unsubscribeTokenFromHash } from '@/components/email/UnsubscribePage';
+import { DEFAULT_SETTINGS, type EmailSequencesApi, type EmailSequencesState } from '@/services/emailSequencesClient';
+
+const ws = '11111111-1111-4111-8111-111111111111', tok = '77777777-7777-4777-8777-777777777777';
+const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], mailboxes: [], ...over });
+const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x') });
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe('Follow-up emails panel', () => {
+  it('starts off and will not switch on without a sender name and address', async () => {
+    const a = api(state()); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByRole('status')).toHaveTextContent('Sending off');
+    expect(screen.getByRole('button', { name: 'Turn sending on' })).toBeDisabled();
+    expect(screen.getByText('Nobody yet. Add companies from your Leads list.')).toBeInTheDocument();
+  });
+  it('saves a new sequence with the first email straight away', async () => {
+    const a = api(state()); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ New sequence' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save sequence' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledTimes(1));
+    const body = a.call.mock.calls[0][1] as Record<string, unknown>;
+    expect(body).toMatchObject({ workspaceId: ws, action: 'save', sequenceId: null, name: 'Follow-up', expectedVersion: 0 });
+    expect((body.steps as { delayDays: number }[])[0].delayDays).toBe(0);
+    expect(await screen.findByText('Sequence saved.')).toBeInTheDocument();
+  });
+  it('switches on once the sender details are there, and shows a refusal plainly', async () => {
+    const a = api(state({ settings: { ...DEFAULT_SETTINGS, senderName: 'Bright Care', businessAddress: '1 High St', version: 2 } }), { ok: false, code: 'not_allowed' });
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn sending on' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalled());
+    expect(a.call.mock.calls[0][1]).toMatchObject({ action: 'settings', enabled: true, senderName: 'Bright Care', businessAddress: '1 High St', expectedVersion: 2 });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only an owner or admin can change this.');
+  });
+  it('lists people in a sequence and can stop one', async () => {
+    const a = api(state({ enrolments: [{ id: tok, sequenceId: ws, email: 'jo@acme.co.uk', status: 'active', nextPosition: 2, nextSendAt: '2027-01-05T09:00:00Z' }, { id: ws, sequenceId: ws, email: 'sam@beta.co.uk', status: 'replied', nextPosition: 2, nextSendAt: null }] }));
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByText(/In a sequence \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Replied/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(a.call.mock.calls[0][1]).toEqual({ workspaceId: ws, action: 'stop', enrolmentId: tok }));
+  });
+});
+
+describe('Send from mailbox', () => {
+  const box = { connectionId: tok, email: 'info@revivementors.com' };
+  it('asks to connect Outlook when there is no mailbox', async () => {
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
+    expect(await screen.findByText('Connect your Outlook on the REV page first.')).toBeInTheDocument();
+  });
+  it('saves the chosen mailbox', async () => {
+    const a = api(state({ mailboxes: [box] })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Send from' }), { target: { value: tok } });
+    await waitFor(() => expect(a.call.mock.calls[0][1]).toEqual({ workspaceId: ws, action: 'sender', connectionId: tok }));
+  });
+  it('tells the business when Outlook has not allowed sending', async () => {
+    const a = api(state({ mailboxes: [box], settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: box.email, senderStatus: 'needs_permission' } }));
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByText(/hasn't allowed sending yet/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow sending' })).toBeInTheDocument();
+  });
+});
+
+describe('Unsubscribe page', () => {
+  it('reads only a valid token from the link', () => {
+    expect(unsubscribeTokenFromHash(`#unsubscribe=${tok}`)).toBe(tok);
+    expect(unsubscribeTokenFromHash('#unsubscribe=abc')).toBeNull();
+  });
+  it('does nothing until the button is pressed, then unsubscribes once', async () => {
+    const fetcher = vi.fn(async () => new Response('{}', { status: 200 }));
+    render(<UnsubscribePage token={tok} endpoint="https://x.test/functions/v1/rev-email-unsubscribe" apiKey="k" fetcher={fetcher as unknown as typeof fetch} />);
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Unsubscribe' }));
+    expect(await screen.findByText("You're unsubscribed")).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect((fetcher.mock.calls[0] as unknown[])[0]).toBe(`https://x.test/functions/v1/rev-email-unsubscribe?t=${tok}`);
+  });
+  it('shows a plain message for a broken link', () => {
+    render(<UnsubscribePage token={null} endpoint="https://x.test" apiKey={undefined} />);
+    expect(screen.getByText('Link not valid')).toBeInTheDocument();
+  });
+});
