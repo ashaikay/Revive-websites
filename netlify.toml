@@ -10,6 +10,10 @@
 [context.production]
   command = "node commercial/publish.mjs"
   publish = "rev-public"
+  # Live quote form -> REV CRM lead + Telegram alert, backed up to the quotes table if REV fails.
+  # Instant off switch without a deploy: set rev_web_private.intake_settings.enabled = false.
+  [context.production.environment]
+    REV_WEB_INTAKE_LIVE = "true"
 
 # REV WEB phone test (approved 19 Dec 2026): this branch only, hidden and noindex.
 # The quote form writes to the switched-off "REV WEB Pilot" test area, not the quotes table.

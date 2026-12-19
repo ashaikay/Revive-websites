@@ -289,19 +289,28 @@ function initQuoteForm() {
     };
 
     // Supabase integration
+    const saveQuote = async () => {
+      if (!(window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase)) throw new Error('Quote storage unavailable');
+      const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+      const { error } = await supabase.from('quotes').insert([payload]);
+      if (error) throw error;
+    };
     try {
       if (window.REV_WEB_INTAKE) {
-        // Staging only: REV CRM intake. Production config.js does not define REV_WEB_INTAKE.
-        const result = await submitRevWebEnquiry(window.REV_WEB_INTAKE, payload);
-        revWebIntakeKey = null;
-        const reference = document.getElementById('rev-web-reference');
-        if (reference) reference.textContent = 'Reference: ' + shortReference(result.reference);
-      } else if (window.SUPABASE_URL && window.SUPABASE_ANON_KEY && window.supabase) {
-        const supabase = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
-        const { error } = await supabase.from('quotes').insert([payload]);
-        if (error) throw error;
+        // REV CRM intake (one enquiry -> one lead). Live only when the production build switches it on.
+        try {
+          const result = await submitRevWebEnquiry(window.REV_WEB_INTAKE, payload);
+          revWebIntakeKey = null;
+          const reference = document.getElementById('rev-web-reference');
+          if (reference) reference.textContent = 'Reference: ' + shortReference(result.reference);
+        } catch (intakeError) {
+          // Backup: if REV is unavailable, keep the enquiry in the quotes table (staging has no quotes config).
+          if (!window.SUPABASE_URL) throw intakeError;
+          await saveQuote();
+          revWebIntakeKey = null;
+        }
       } else {
-        throw new Error('Quote storage unavailable');
+        await saveQuote();
       }
       // Show success state
       form.style.display = 'none';
