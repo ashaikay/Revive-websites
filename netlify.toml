@@ -22,3 +22,11 @@
   publish = "rev-staging"
   [context."feature/rev-web-enquiry-form-20261219".environment]
     REV_WEB_STAGING_USE_LIVE_TEST_AREA = "true"
+
+# REV self-serve purchase test (approved 19 Dec 2026): this branch only, hidden and noindex.
+# Buy page talks to the switched-off test-mode payment functions; quote form uses the REV WEB Pilot test area.
+[context."claude/rev-buy-page-20261219"]
+  command = "node commercial/staging.mjs"
+  publish = "rev-staging"
+  [context."claude/rev-buy-page-20261219".environment]
+    REV_WEB_STAGING_USE_LIVE_TEST_AREA = "true"
