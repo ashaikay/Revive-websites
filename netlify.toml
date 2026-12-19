@@ -10,3 +10,11 @@
 [context.production]
   command = "node commercial/publish.mjs"
   publish = "rev-public"
+
+# REV WEB phone test (approved 19 Dec 2026): this branch only, hidden and noindex.
+# The quote form writes to the switched-off "REV WEB Pilot" test area, not the quotes table.
+[context."feature/rev-web-enquiry-form-20261219"]
+  command = "node commercial/staging.mjs"
+  publish = "rev-staging"
+  [context."feature/rev-web-enquiry-form-20261219".environment]
+    REV_WEB_STAGING_USE_LIVE_TEST_AREA = "true"

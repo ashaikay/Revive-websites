@@ -5,9 +5,15 @@ import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from 'node
 import assert from 'node:assert/strict'
 import {publishDemos} from './publish-demos.mjs'
 const out='rev-staging'
-const url=process.env.REV_WEB_STAGING_URL??'', key=process.env.REV_WEB_STAGING_KEY??''
+// Mike approved (19 Dec 2026) a switched-off test area in the live REV database, in its own
+// "REV WEB Pilot" workspace. Only then may the staging page use the live project's public key.
+const liveTestArea=process.env.REV_WEB_STAGING_USE_LIVE_TEST_AREA==='true'
+const live=liveTestArea?readFileSync('config.js','utf8').match(/SUPABASE_URL = "([^"]+)";\s*window\.SUPABASE_ANON_KEY = "([^"]+)"/):null
+if(liveTestArea)assert(live,'config.js not recognised')
+const url=liveTestArea?live[1]:process.env.REV_WEB_STAGING_URL??'', key=liveTestArea?live[2]:process.env.REV_WEB_STAGING_KEY??''
 assert(/^https?:\/\/[^/]+$/.test(url),'REV_WEB_STAGING_URL required (origin only)')
-assert(!url.includes('ntbowgutwyyhhnmkadlv'),'Refusing to point staging at the production project')
+assert(liveTestArea||!url.includes('ntbowgutwyyhhnmkadlv'),'Refusing to point staging at the production project')
+assert.notEqual(process.env.CONTEXT,'production','Staging build must never run in production')
 assert(key.length>20&&!/service_role|sb_secret_/.test(key)&&!key.startsWith('sb_secret'),'Browser key only')
 if(key.startsWith('eyJ'))assert.equal(JSON.parse(Buffer.from(key.split('.')[1],'base64url')).role,'anon','Browser key only')
 assert(!existsSync(out),'Use a clean directory')
