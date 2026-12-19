@@ -41,6 +41,16 @@ function openJob(jobId:string){
  document.getElementById(`scheduling-job-${jobId}`)?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
+/** Takes the manager from a planner entry to the worker's own record, where it can be changed or cancelled. */
+function openPeriod(period:PlannerLeave){
+ const card=document.getElementById(`scheduling-worker-${period.workerId}`);
+ const details=card?.querySelector('details');
+ if(details)details.open=true;
+ const target=document.getElementById(`scheduling-period-${period.id}`)??card;
+ target?.scrollIntoView({behavior:'smooth',block:'start'});
+ (target as HTMLElement|null)?.focus?.({preventScroll:true});
+}
+
 function periodPresentation(period:PlannerLeave){
  if(period.category==='leave')return{label:'Leave',className:'bg-purple-50 text-purple-950 border-purple-200'};
  if(period.category==='sickness')return{label:'Sickness',className:'bg-rose-50 text-rose-950 border-rose-300'};
@@ -240,7 +250,7 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
    <span className="block">{time(job.startAt)}-{time(job.endAt)}</span>
    <span className="block">{job.location}</span>
    {localPlannerDate(job.startAt,timezone)!==localPlannerDate(new Date(Date.parse(job.endAt)-1).toISOString(),timezone)&&<span className="block">Continues across days</span>}
-   <span className="block mt-1 underline">View job</span>
+   <span className="block mt-1 underline">View, change or cancel job</span>
   </button>
  );
 
@@ -253,10 +263,10 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
  );
 
  const compactPeriod=(period:PlannerLeave)=>{const presentation=periodPresentation(period);return(
-  <div key={`period:${period.id}`} className={`rounded border px-2 py-1 text-xs ${presentation.className}`}>
+  <button key={`period:${period.id}`} type="button" onClick={()=>openPeriod(period)} disabled={stale} aria-label={`${presentation.label} for ${workerName(period.workerId)}: change or cancel`} className={`block w-full text-left rounded border px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${presentation.className}`}>
    <span className="block font-semibold">{presentation.label}</span>
    <span className="block truncate">{workerName(period.workerId)}</span>
-  </div>
+  </button>
  );};
 
  const monthEntries=(day:string):ReactElement[]=>{
@@ -344,7 +354,7 @@ export function SchedulingWeeklyPlanner({workspaceId,userId,workspaceTimezone}:{
     <thead><tr className="bg-slate-50"><th scope="col" className="text-left p-3 border-b w-44">Worker / work</th>{days.map(day=><th key={day} scope="col" className="text-left p-3 border-b"><span className="block">{formatSchedulingDate(day)}</span><button type="button" className="mt-2 text-xs font-semibold underline text-blue-800" disabled={stale||bookOffBusy||Boolean(bookOffPending)||!workspaceTimezone||activeWorkers.length===0} onClick={()=>openBookOff(day)} aria-label={`Book worker off ${formatSchedulingDate(day)}`}>BOOK WORKER OFF</button></th>)}</tr></thead>
     <tbody>
      <tr><th scope="row" className="text-left p-3 border-b align-top text-amber-900">Unfilled work<p className="text-xs font-normal">{visibleJobs.reduce((sum,job)=>sum+jobVacancies(data,job),0)} places still needed</p></th>{days.map(day=><td key={day} className="p-2 border-b border-l align-top">{visibleJobs.filter(job=>jobVacancies(data,job)>0&&spansPlannerDay(job.startAt,job.endAt,day,timezone)).map(job=><div key={job.id}>{jobCard(job,`Unfilled: ${jobVacancies(data,job)}`)}</div>)}</td>)}</tr>
-     {visibleWorkers.map(worker=><tr key={worker.id}><th scope="row" className="text-left p-3 border-b align-top"><span className="font-semibold text-slate-900">{worker.name}</span>{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)&&<><p className="text-xs text-amber-800 mt-1">{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)}</p><button className="text-xs underline text-blue-800 mt-1" onClick={()=>openWorker(worker.id)}>SET WORKING HOURS</button></>}</th>{days.map(day=><td key={day} className="p-2 border-b border-l align-top">{activeAssignments.filter(assignment=>assignment.workerId===worker.id&&jobs.some(job=>job.id===assignment.jobId)&&spansPlannerDay(assignment.startAt,assignment.endAt,day,timezone)).map(assignment=>{const job=jobs.find(candidate=>candidate.id===assignment.jobId)!;return <div key={assignment.id}>{jobCard(job,'Assigned',assignmentConflict(data,assignment))}</div>;})}{data.leave.filter(period=>period.workerId===worker.id&&period.status==='active'&&spansPlannerDay(period.startAt,period.endAt,day,timezone)).map(period=>{const presentation=periodPresentation(period);return <div key={period.id} className={`rounded-lg border p-2 mb-2 text-xs ${presentation.className}`}><p className="font-semibold">{presentation.label}</p><p>{formatSchedulingInstant(period.startAt,timezone)} to {formatSchedulingInstant(period.endAt,timezone)}</p></div>;})}</td>)}</tr>)}
+     {visibleWorkers.map(worker=><tr key={worker.id}><th scope="row" className="text-left p-3 border-b align-top"><span className="font-semibold text-slate-900">{worker.name}</span>{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)&&<><p className="text-xs text-amber-800 mt-1">{workerSetupIssue(data,worker.id,rangeStart,rangeEnd)}</p><button className="text-xs underline text-blue-800 mt-1" onClick={()=>openWorker(worker.id)}>SET WORKING HOURS</button></>}</th>{days.map(day=><td key={day} className="p-2 border-b border-l align-top">{activeAssignments.filter(assignment=>assignment.workerId===worker.id&&jobs.some(job=>job.id===assignment.jobId)&&spansPlannerDay(assignment.startAt,assignment.endAt,day,timezone)).map(assignment=>{const job=jobs.find(candidate=>candidate.id===assignment.jobId)!;return <div key={assignment.id}>{jobCard(job,'Assigned',assignmentConflict(data,assignment))}</div>;})}{data.leave.filter(period=>period.workerId===worker.id&&period.status==='active'&&spansPlannerDay(period.startAt,period.endAt,day,timezone)).map(period=>{const presentation=periodPresentation(period);return <button key={period.id} type="button" onClick={()=>openPeriod(period)} disabled={stale} className={`block w-full text-left rounded-lg border p-2 mb-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${presentation.className}`}><span className="block font-semibold">{presentation.label}</span><span className="block">{formatSchedulingInstant(period.startAt,timezone)} to {formatSchedulingInstant(period.endAt,timezone)}</span><span className="block mt-1 underline">Change or cancel</span></button>;})}</td>)}</tr>)}
     </tbody>
    </table>
    {visibleWorkers.length===0&&<p className="p-4 text-sm text-slate-600">No workers match this view.</p>}
