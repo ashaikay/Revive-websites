@@ -21,7 +21,13 @@ export async function exchangeCalendarOAuthCode(config: OAuthTokenConfiguration,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: new URL(config.redirectUri).href, scope: requestedScope }),
   });
-  if (!response.ok) throw new Error('OAuth exchange unavailable');
+  if (!response.ok) {
+    // Log only Microsoft's public error code (e.g. AADSTS7000215), never tokens or secrets.
+    let code = 'unknown';
+    try { const failure = await response.json(); const match = typeof failure.error_description === 'string' ? failure.error_description.match(/AADSTS\d+/) : null; code = `${typeof failure.error === 'string' ? failure.error.slice(0, 40) : 'error'} ${match ? match[0] : ''}`.trim(); } catch { /* keep unknown */ }
+    console.warn(JSON.stringify({ event: 'calendar_oauth_exchange_failed', status: response.status, code }));
+    throw new Error('OAuth exchange unavailable');
+  }
   const body = await response.json();
   const scopes = typeof body.scope === 'string' ? body.scope.split(/\s+/).map((s: string) => s.toLowerCase()) : [];
   const hasRead = scopes.includes('https://graph.microsoft.com/calendars.read') || scopes.includes('calendars.read');
@@ -69,5 +75,5 @@ export async function handleCalendarOAuthCompletion(request: Request, deps: Cale
     if (!uuid.test(stored.credential_reference) || !Number.isSafeInteger(stored.revision) || stored.revision !== transaction.expectedRevision + 1 || stored.connection_status!==expectedStatus) throw new Error('Invalid credential result');
     const result = {status:'authorization_saved',connectionId:body.connectionId,connectionStatus:stored.connection_status};
     return reply(200,transaction.accessMode === 'write' ? {...result,calendarWriteConsentGranted:true} : result);
-  } catch { return reply(403,{error:'Calendar authorization unavailable. Start a new connection attempt.'}); }
+  } catch (error) { console.warn(JSON.stringify({ event: 'calendar_oauth_complete_refused', step: error instanceof Error ? error.message.slice(0, 60) : 'unknown' })); return reply(403,{error:'Calendar authorization unavailable. Start a new connection attempt.'}); }
 }
