@@ -12,8 +12,14 @@ internal notification, in the workspace set in `rev_web_private.intake_settings`
   subject starts `ACTION NEEDED`, so it can be recovered by hand.
 - Does not touch `public.quotes` or its alert workflow.
 
-Not built yet: the worker that delivers `rev_web_private.notification_outbox` to the
-approved Outlook mailbox, rate limiting beyond the honeypot, and the website form change.
+Alerts are delivered by the `rev-web-enquiry-notify` Edge Function (off unless
+`REV_WEB_NOTIFY_ENABLED=true`, needs `x-rev-trigger-secret`). It only sends to addresses in
+`REV_WEB_NOTIFY_ALLOWED_RECIPIENTS`, makes one Microsoft Graph call per claim, marks an
+uncertain outcome `unknown` for reconciliation (never re-sent), and retries a definite
+refusal up to 3 attempts.
+
+Not built yet: hosting it with real Graph credentials on a staging project, a scheduler,
+rate limiting beyond the honeypot, and the website form change.
 
 ## Verify locally
 
@@ -22,4 +28,8 @@ cd revive-app
 npx --yes supabase@2.117.0 start        # applies all migrations to an isolated local DB
 docker exec -i supabase_db_revive-app psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
   < supabase/tests/20261219000000_rev_web_enquiry_intake_test.sql
+# same for 20261219001000_rev_web_enquiry_notify_test.sql
+node --test supabase/functions/rev-web-enquiry-notify/notifyBoundary.test.mjs
+# end to end with a mock Outlook (needs a configured local pilot workspace):
+API_URL=... ANON_KEY=... SERVICE_ROLE_KEY=... node scripts/rev-web-intake/e2e-local.mjs
 ```
