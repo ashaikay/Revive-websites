@@ -24,13 +24,14 @@ export function parseAllowList(value) {
 }
 
 export async function deliverPendingAlerts(deps) {
-  const { claim, finish, send, allowedRecipients, limit = 10 } = deps;
+  const { claim, finish, send, allowedRecipients, channel = 'outlook', limit = 10 } = deps;
   const summary = { claimed: 0, sent: 0, rejected: 0, unknown: 0, blocked: 0, providerStatuses: [] };
   const claims = await claim(limit);
   for (const n of claims) {
     summary.claimed++;
     const recipient = String(n.recipient ?? '').trim().toLowerCase();
-    if (!allowedRecipients.has(recipient)) {
+    // Telegram goes only to the server-configured alert chat; e-mail only to approved addresses.
+    if (channel !== 'telegram' && !allowedRecipients.has(recipient)) {
       // Not an approved destination: refuse without calling the provider.
       summary.blocked++;
       await finish(n.id, 'rejected');
@@ -52,7 +53,8 @@ export async function deliverPendingAlerts(deps) {
 }
 
 // loadConfig(secret) checks the trigger secret in the database (Vault) and returns
-// { enabled, from, allowed: [...] } or null. Nothing is claimed unless all three are set.
+// { enabled, channel, from, allowed: [...] } or null. Nothing is claimed unless sending is on
+// and, for Outlook, a sender and an approved recipient are set.
 export async function handleNotifyRequest(request, loadConfig, makeDeps) {
   const json = (status, body) => new Response(JSON.stringify(body), {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -64,12 +66,35 @@ export async function handleNotifyRequest(request, loadConfig, makeDeps) {
     const config = await loadConfig(given);
     if (!config) return json(401, { error: 'Not authorised.' });
     const allowedRecipients = parseAllowList((config.allowed ?? []).join(','));
-    if (config.enabled !== true || !config.from || allowedRecipients.size === 0) {
+    const channel = config.channel === 'telegram' ? 'telegram' : 'outlook';
+    if (config.enabled !== true || (channel === 'outlook' && (!config.from || allowedRecipients.size === 0))) {
       return json(503, { error: 'Notifications disabled.' });
     }
-    const deps = await makeDeps(config);
-    return json(200, await deliverPendingAlerts({ ...deps, allowedRecipients }));
+    const deps = await makeDeps({ ...config, channel });
+    return json(200, await deliverPendingAlerts({ ...deps, allowedRecipients, channel }));
   } catch {
     return json(503, { error: 'Delivery run failed.' });
   }
+}
+
+// Telegram Bot API sender. ok:true -> accepted; a definite HTTP refusal -> rejected;
+// network error or timeout -> unknown (never re-sent automatically).
+export function makeTelegramSender(botToken, chatId, fetchImpl = fetch) {
+  if (!botToken || !chatId) throw new Error('Telegram alert chat is not configured.');
+  return async ({ subject, body }) => {
+    let response;
+    try {
+      response = await fetchImpl(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: `🚨 ${subject}\n\n${body}`.slice(0, 4000) }),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      const e = new Error('Telegram outcome unknown.'); e.name = 'TelegramOutcomeUnknownError'; throw e;
+    }
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.ok === true) return { outcome: 'accepted_by_provider' };
+    if (response.status >= 500) { const e = new Error('Telegram outcome unknown.'); e.name = 'TelegramOutcomeUnknownError'; e.status = response.status; throw e; }
+    const e = new Error('Telegram refused the alert.'); e.name = 'MicrosoftGraphRejectedError'; e.status = response.status; throw e;
+  };
 }
