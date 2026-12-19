@@ -14,13 +14,38 @@ export const LEAD_SECTORS: { id: string; label: string }[] = [
   { id: 'restaurants_cafes', label: 'Restaurants and cafés' },
   { id: 'accountants', label: 'Accountants' },
   { id: 'estate_agents', label: 'Estate agents' },
+  { id: 'gyms_fitness', label: 'Gyms and fitness' },
+  { id: 'solicitors', label: 'Solicitors and lawyers' },
+  { id: 'custom', label: 'Other (type it below)' },
 ];
+
+export const COUNTRIES: { code: string; name: string }[] = [
+  ['GB', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia'], ['NZ', 'New Zealand'],
+  ['AE', 'United Arab Emirates'], ['SA', 'Saudi Arabia'], ['QA', 'Qatar'], ['DE', 'Germany'], ['FR', 'France'], ['ES', 'Spain'],
+  ['IT', 'Italy'], ['NL', 'Netherlands'], ['BE', 'Belgium'], ['SE', 'Sweden'], ['NO', 'Norway'], ['DK', 'Denmark'], ['PL', 'Poland'],
+  ['PT', 'Portugal'], ['CH', 'Switzerland'], ['AT', 'Austria'], ['IN', 'India'], ['PK', 'Pakistan'], ['NG', 'Nigeria'], ['KE', 'Kenya'],
+  ['ZA', 'South Africa'], ['SG', 'Singapore'], ['MY', 'Malaysia'], ['HK', 'Hong Kong'],
+].map(([code, name]) => ({ code, name }));
+export const countryName = (code: string) => COUNTRIES.find(c => c.code === code)?.name ?? code;
+
+export type Buyer = 'business' | 'people' | 'both';
+export type MustHave = 'phone' | 'website' | 'rating4';
+export interface LeadBrief {
+  buyer: Buyer; sector: string; keywords: string; country: string; area: string; radiusKm: 5 | 10 | 25 | 50;
+  mustHave: MustHave[]; exclude: string; minScore: 0 | 40 | 60 | 80;
+}
+export const DEFAULT_BRIEF: LeadBrief = { buyer: 'business', sector: '', keywords: '', country: 'GB', area: '', radiusKm: 10, mustHave: ['phone'], exclude: '', minScore: 40 };
+export const MUST_HAVE_LABEL: Record<MustHave, string> = { phone: 'Phone number', website: 'Website', rating4: '4★ or better' };
 
 export type LeadStatus = 'new' | 'held' | 'kept' | 'skipped';
 export type HoldReason = 'already_in_leads' | 'opted_out' | 'not_active';
+export type LeadSource = 'companies_house' | 'google_places' | 'sample';
+export const SOURCE_NAME: Record<LeadSource, string> = { companies_house: 'Companies House', google_places: 'Google Maps', sample: 'Sample' };
 export interface FoundLead {
-  id: string; source: 'companies_house' | 'sample'; companyNumber: string; companyName: string; companyStatus: string;
-  address: string | null; postcode: string | null; sourceUrl: string; sector: string; location: string;
+  id: string; source: LeadSource; companyName: string; companyStatus: string;
+  address: string | null; postcode: string | null; country: string; phone: string | null; website: string | null;
+  rating: number | null; reviewCount: number | null; sourceUrl: string; sector: string; location: string;
+  qualityScore: number; qualityReasons: string[]; checkedAt: string;
   status: LeadStatus; holdReason: HoldReason | null; foundAt: string;
 }
 export interface LeadAllowance { used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string }
@@ -48,9 +73,13 @@ export const labelForSector = (id: string) => sectorLabel.get(id) ?? id;
 function parse(row: Record<string, unknown>): FoundLead | null {
   if (typeof row.id !== 'string' || !uuid.test(row.id) || typeof row.company_name !== 'string' || typeof row.source_url !== 'string') return null;
   return {
-    id: row.id, source: row.source as FoundLead['source'], companyNumber: String(row.company_number), companyName: row.company_name,
+    id: row.id, source: row.source as LeadSource, companyName: row.company_name,
     companyStatus: String(row.company_status), address: (row.address as string | null) ?? null, postcode: (row.postcode as string | null) ?? null,
-    sourceUrl: row.source_url, sector: String(row.sector), location: String(row.search_location), status: row.status as LeadStatus,
+    country: String(row.country ?? ''), phone: (row.phone as string | null) ?? null, website: (row.website as string | null) ?? null,
+    rating: row.rating === null || row.rating === undefined ? null : Number(row.rating), reviewCount: (row.review_count as number | null) ?? null,
+    sourceUrl: row.source_url, sector: String(row.sector), location: String(row.search_location),
+    qualityScore: Number(row.quality_score ?? 0), qualityReasons: Array.isArray(row.quality_reasons) ? row.quality_reasons as string[] : [],
+    checkedAt: String(row.checked_at ?? row.found_at), status: row.status as LeadStatus,
     holdReason: (row.hold_reason as HoldReason | null) ?? null, foundAt: String(row.found_at),
   };
 }
@@ -58,8 +87,8 @@ function parse(row: Record<string, unknown>): FoundLead | null {
 export async function loadFoundLeads(workspaceId: string): Promise<FoundLead[]> {
   if (!supabaseClient || !uuid.test(workspaceId)) return [];
   const { data, error } = await supabaseClient.from('lead_finder_results')
-    .select('id,source,company_number,company_name,company_status,address,postcode,source_url,sector,search_location,status,hold_reason,found_at')
-    .eq('workspace_id', workspaceId).order('found_at', { ascending: false }).range(0, 299);
+    .select('id,source,company_name,company_status,address,postcode,country,phone,website,rating,review_count,source_url,sector,search_location,quality_score,quality_reasons,checked_at,status,hold_reason,found_at')
+    .eq('workspace_id', workspaceId).order('quality_score', { ascending: false }).range(0, 299);
   if (error || !Array.isArray(data)) throw new Error('Leads unavailable');
   return data.map(r => parse(r as Record<string, unknown>)).filter((r): r is FoundLead => r !== null);
 }
@@ -71,10 +100,10 @@ export async function loadAllowance(workspaceId: string): Promise<LeadAllowance>
   return data as LeadAllowance;
 }
 
-export interface SearchOutcome { source: string; found: number; added: number; held: number; alreadyInQueue: number }
-export async function searchLeads(workspaceId: string, sector: string, location: string): Promise<SearchOutcome> {
+export interface SearchOutcome { source: LeadSource; wanted: number; checked: number; matched: number; added: number; held: number }
+export async function searchLeads(workspaceId: string, brief: LeadBrief, count: 5 | 10 | 20): Promise<SearchOutcome> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body: { workspaceId, sector, location } });
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body: { workspaceId, brief, count } });
   if (error) {
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
@@ -84,6 +113,27 @@ export async function searchLeads(workspaceId: string, sector: string, location:
     throw new Error('Search could not be finished. Try again.');
   }
   return data as SearchOutcome;
+}
+
+export async function loadBrief(workspaceId: string): Promise<LeadBrief | null> {
+  if (!supabaseClient) return null;
+  const { data, error } = await supabaseClient.from('lead_briefs').select('brief').eq('workspace_id', workspaceId).range(0, 0);
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  return { ...DEFAULT_BRIEF, ...(data[0] as { brief: Partial<LeadBrief> }).brief };
+}
+
+export async function saveBrief(workspaceId: string, brief: LeadBrief): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('save_rev_lead_brief', { target_workspace_id: workspaceId, new_brief: brief });
+  if (error) throw new Error('Your brief could not be saved. Try again.');
+}
+
+export interface ActivityRow { id: number; at: string; by: string; source: LeadSource; wanted: number; found: number | null; added: number | null; status: 'running' | 'done' | 'failed'; error: string | null; what: string }
+export async function loadActivity(workspaceId: string): Promise<ActivityRow[]> {
+  if (!supabaseClient) return [];
+  const { data, error } = await supabaseClient.rpc('list_rev_lead_activity', { target_workspace_id: workspaceId });
+  if (error || !Array.isArray(data)) throw new Error('Activity unavailable');
+  return data as ActivityRow[];
 }
 
 export async function decideLead(workspaceId: string, resultId: string, decision: 'keep' | 'skip' | 'restore'): Promise<{ status: LeadStatus; holdReason?: HoldReason | null }> {
@@ -105,6 +155,7 @@ export const SOURCE_LABEL: Record<string, string> = {
 export interface Lead {
   opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
+  website?: string | null; qualityScore?: number | null;
 }
 
 export async function loadLeads(workspaceId: string): Promise<Lead[]> {

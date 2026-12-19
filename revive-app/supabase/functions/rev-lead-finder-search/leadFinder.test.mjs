@@ -1,98 +1,168 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleLeadFinderSearch, searchCompaniesHouse, sampleCompanies, tidyCompanies, LEAD_SECTORS } from './leadFinder.mjs';
+import {
+  applyBrief, cleanBrief, googleCallsFor, handleLeadFinderSearch, LEAD_SECTORS, pickSource, sampleLeads, scoreLead,
+  searchCompaniesHouse, searchGooglePlaces, tidyCompanies,
+} from './leadFinder.mjs';
 
 const W = '11111111-1111-4111-8111-111111111111';
 const U = '22222222-2222-4222-8222-222222222222';
 const ORIGIN = 'https://rev11.netlify.app';
+const BRIEF = { buyer: 'business', sector: 'garages', keywords: '', country: 'GB', area: 'Leeds', radiusKm: 10, mustHave: [], exclude: '', minScore: 0 };
+const NOW = Date.parse('2026-12-19T06:00:00Z');
 
-function req(body, { origin = ORIGIN, auth = 'Bearer t', method = 'POST', type = 'application/json' } = {}) {
+function req(body, { origin = ORIGIN, auth = 'Bearer t', type = 'application/json' } = {}) {
   const headers = { origin, 'content-type': type };
   if (auth) headers.authorization = auth;
-  return new Request('https://x/functions/v1/rev-lead-finder-search', { method, headers, body: method === 'POST' ? JSON.stringify(body) : undefined });
+  return new Request('https://x/functions/v1/rev-lead-finder-search', { method: 'POST', headers, body: JSON.stringify(body) });
 }
 function deps(over = {}) {
-  const calls = { save: [], fetch: [] };
+  const calls = { begin: [], save: [], fail: [], fetch: [] };
   return {
-    calls,
-    allowedOrigins: [ORIGIN], provider: 'sample', apiKey: '',
-    fetcher: async (url) => { calls.fetch.push(url); return new Response(JSON.stringify({ items: [] }), { status: 200 }); },
+    calls, now: NOW,
+    allowedOrigins: [ORIGIN], providers: ['sample'], keys: {},
+    fetcher: async (url, init) => { calls.fetch.push({ url, init }); return new Response(JSON.stringify({ items: [] }), { status: 200 }); },
     getUserId: async () => U,
     canManage: async () => true,
-    save: async (input) => { calls.save.push(input); return { workspaceId: W, found: input.results.length, added: input.results.length, held: 1, alreadyInQueue: 0 }; },
+    begin: async (input) => { calls.begin.push(input); return 41; },
+    save: async (input) => { calls.save.push(input); return { workspaceId: W, searchId: 41, found: input.results.length, added: Math.min(5, input.results.length), held: 0 }; },
+    fail: async (input) => { calls.fail.push(input); },
     ...over,
   };
 }
-const good = { workspaceId: W, sector: 'garages', location: 'Leeds' };
+const good = { workspaceId: W, brief: BRIEF, count: 5 };
 
-test('sample search saves made-up companies for the caller, server-bound user', async () => {
+test('brief is checked strictly; unknown fields, countries and sectors are refused', () => {
+  assert.equal(cleanBrief(BRIEF).sectorLabel, 'Garages and car repairs');
+  for (const bad of [{ ...BRIEF, country: 'XX' }, { ...BRIEF, sector: 'employer_ips' }, { ...BRIEF, area: '' }, { ...BRIEF, area: '<b>' },
+    { ...BRIEF, radiusKm: 7 }, { ...BRIEF, mustHave: ['email'] }, { ...BRIEF, minScore: 55 }, { ...BRIEF, extra: 1 },
+    { ...BRIEF, sector: 'custom', keywords: '' }, { ...BRIEF, buyer: 'robots' }]) {
+    assert.equal(cleanBrief(bad), null, JSON.stringify(bad));
+  }
+  assert.ok(cleanBrief({ ...BRIEF, country: 'AE', area: 'Dubai', sector: 'custom', keywords: 'interior design' }));
+  assert.ok(cleanBrief({ ...BRIEF, area: 'Düsseldorf', country: 'DE' }), 'non-English town names work');
+});
+
+test('score: reasons a person understands, capped at 100', () => {
+  const brief = cleanBrief({ ...BRIEF, keywords: 'mot' });
+  const strong = scoreLead({ companyName: 'Leeds MOT Centre', companyStatus: 'active', phone: '+44 113 496 0000', website: 'https://x.example', rating: 4.7, reviewCount: 130, distanceKm: 2.4 }, brief, NOW);
+  assert.equal(strong.qualityScore, 90);
+  assert.deepEqual(strong.qualityReasons, ['Phone listed', 'Has a website', '4.7★ from 130 reviews', 'Matches “mot”', '2 km away']);
+  const weak = scoreLead({ companyName: 'X Ltd', companyStatus: 'active', phone: '', website: '', incorporatedOn: '2026-05-01' }, brief, NOW);
+  assert.equal(weak.qualityScore, 30);
+  assert.deepEqual(weak.qualityReasons, ['No phone listed', 'No website', 'New this year']);
+});
+
+test('brief filters: must-haves, exclusions, radius and minimum score', () => {
+  const brief = cleanBrief({ ...BRIEF, mustHave: ['phone'], exclude: 'kwik, halfords', minScore: 60 });
+  const leads = [
+    { companyName: 'Good Garage', companyStatus: 'active', phone: '1', website: 'https://a', rating: 4.6, reviewCount: 50 },
+    { companyName: 'No Phone Garage', companyStatus: 'active', phone: '', website: 'https://a' },
+    { companyName: 'Kwik Fit Leeds', companyStatus: 'active', phone: '1', website: 'https://a', rating: 4.6, reviewCount: 50 },
+    { companyName: 'Far Garage', companyStatus: 'active', phone: '1', website: 'https://a', rating: 4.6, reviewCount: 50, distanceKm: 40 },
+    { companyName: 'Weak Garage', companyStatus: 'active', phone: '1', website: '' },
+  ];
+  assert.deepEqual(applyBrief(leads, brief, NOW).map(l => l.companyName), ['Good Garage']);
+});
+
+test('sample search: logged first, saved with scores, never calls a provider', async () => {
   const d = deps();
-  const res = await handleLeadFinderSearch(req(good), d);
+  const res = await handleLeadFinderSearch(req({ ...good, brief: { ...BRIEF, country: 'US', area: 'Austin' }, count: 10 }), d);
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.source, 'sample');
-  assert.equal(d.calls.save.length, 1);
-  assert.equal(d.calls.save[0].initiating_user_id, U);
-  assert.equal(d.calls.save[0].target_source, 'sample');
-  assert.equal(d.calls.fetch.length, 0, 'sample mode never calls Companies House');
+  assert.equal(d.calls.begin[0].initiating_user_id, U);
+  assert.equal(d.calls.begin[0].wanted, 10);
+  assert.equal(d.calls.begin[0].max_calls, 0);
+  assert.equal(d.calls.begin[0].target_brief.country, 'US');
+  assert.equal(d.calls.save[0].target_search_id, 41);
+  assert.ok(d.calls.save[0].results.every(r => Number.isInteger(r.qualityScore) && Array.isArray(r.qualityReasons) && r.country === 'US'));
+  assert.equal(d.calls.fetch.length, 0);
 });
 
-test('off by default: no provider means no search and nothing saved', async () => {
-  const d = deps({ provider: '' });
-  const res = await handleLeadFinderSearch(req(good), d);
-  assert.equal(res.status, 409);
-  assert.equal((await res.json()).code, 'off');
-  assert.equal(d.calls.save.length, 0);
-  const noKey = deps({ provider: 'companies_house', apiKey: '' });
-  assert.equal((await handleLeadFinderSearch(req(good), noKey)).status, 409);
+test('off by default, and a country with no source switched on says so', async () => {
+  const off = deps({ providers: [] });
+  assert.equal((await (await handleLeadFinderSearch(req(good), off)).json()).code, 'off');
+  assert.equal(off.calls.begin.length, 0);
+  const ukOnly = deps({ providers: ['companies_house'], keys: { companiesHouse: 'k' } });
+  assert.equal((await (await handleLeadFinderSearch(req({ ...good, brief: { ...BRIEF, country: 'FR', area: 'Paris' } }), ukOnly)).json()).code, 'country_off');
+  assert.equal(pickSource('GB', ['companies_house', 'google_places'], { companiesHouse: 'k', google: 'g' }), 'google_places');
+  assert.equal(pickSource('GB', ['companies_house', 'google_places'], { companiesHouse: 'k' }), 'companies_house');
+  assert.equal(pickSource('US', ['google_places'], {}), 'country_off', 'no key means not switched on');
 });
 
 test('refuses wrong origin, no login, non-managers and bad input', async () => {
   assert.equal((await handleLeadFinderSearch(req(good, { origin: 'https://evil.example' }), deps())).status, 403);
   assert.equal((await handleLeadFinderSearch(req(good, { auth: '' }), deps())).status, 401);
-  assert.equal((await handleLeadFinderSearch(req(good), deps({ getUserId: async () => null }))).status, 401);
   const notManager = deps({ canManage: async () => false });
   assert.equal((await handleLeadFinderSearch(req(good), notManager)).status, 403);
-  assert.equal(notManager.calls.save.length, 0);
-  for (const bad of [{ ...good, sector: 'employer_ips' }, { ...good, location: '' }, { ...good, location: '<script>' },
-    { ...good, workspaceId: 'x' }, { ...good, extra: 1 }]) {
+  assert.equal(notManager.calls.begin.length, 0);
+  for (const bad of [{ ...good, count: 50 }, { ...good, workspaceId: 'x' }, { ...good, extra: 1 }, { ...good, brief: { ...BRIEF, country: 'ZZ' } }]) {
     assert.equal((await handleLeadFinderSearch(req(bad), deps())).status, 400, JSON.stringify(bad));
   }
   assert.equal((await handleLeadFinderSearch(req(good, { type: 'text/plain' }), deps())).status, 415);
 });
 
-test('Companies House search uses the commercial SIC codes, active only, capped at 20', async () => {
-  let seen;
-  const items = Array.from({ length: 30 }, (_, i) => ({ company_number: `0${1000000 + i}`, company_name: `Garage ${i} Ltd`, company_status: 'active',
-    registered_office_address: { address_line_1: '1 Road', locality: 'Leeds', postal_code: 'LS1 1AA' }, sic_codes: ['45200'], date_of_creation: '2015-02-01' }));
-  const rows = await searchCompaniesHouse({ sector: 'garages', location: 'Leeds' }, 'key', async (url, init) => {
-    seen = { url, init }; return new Response(JSON.stringify({ items }), { status: 200 });
-  });
-  const u = new URL(seen.url);
-  assert.equal(u.searchParams.get('sic_codes'), '45200');
-  assert.equal(u.searchParams.get('company_status'), 'active');
-  assert.equal(u.searchParams.get('location'), 'Leeds');
-  assert.match(seen.init.headers.Authorization, /^Basic /);
-  assert.equal(rows.length, 20);
-  assert.deepEqual(rows[0], { companyNumber: '01000000', companyName: 'Garage 0 Ltd', companyStatus: 'active', address: '1 Road, Leeds', postcode: 'LS1 1AA', sicCodes: ['45200'], incorporatedOn: '2015-02-01' });
+test('limits from the database lock the search before any provider call', async () => {
+  for (const [message, code] of [['Search limit reached', 'limit'], ['Too many searches', 'too_fast'], ['Provider cap reached', 'provider_cap']]) {
+    const d = deps({ providers: ['google_places'], keys: { google: 'g' }, begin: async () => { throw new Error(message); } });
+    const res = await handleLeadFinderSearch(req(good), d);
+    assert.equal(res.status, 429);
+    assert.equal((await res.json()).code, code);
+    assert.equal(d.calls.fetch.length, 0, 'no paid call once a limit is hit');
+  }
 });
 
-test('Companies House errors become plain messages, and no match is an empty list', async () => {
-  const call = (status) => handleLeadFinderSearch(req(good), deps({ provider: 'companies_house', apiKey: 'k', fetcher: async () => new Response('{}', { status }) }));
+function googleFetcher(pages, log) {
+  return async (url, init) => {
+    log.push(JSON.parse(init.body));
+    if (init.headers['X-Goog-FieldMask'] === 'places.location') return new Response(JSON.stringify({ places: [{ location: { latitude: 53.8, longitude: -1.55 } }] }), { status: 200 });
+    return new Response(JSON.stringify(pages.shift() ?? { places: [] }), { status: 200 });
+  };
+}
+const place = (id, extra = {}) => ({ id, displayName: { text: `Garage ${id}` }, formattedAddress: '1 Road, Leeds', location: { latitude: 53.81, longitude: -1.55 },
+  internationalPhoneNumber: '+44 113 496 0000', websiteUri: 'https://garage.example', rating: 4.5, userRatingCount: 40,
+  businessStatus: 'OPERATIONAL', googleMapsUri: `https://maps.google.com/?cid=${id}`, types: ['car_repair'], ...extra });
+
+test('Google: finds the town, then pages by the number wanted; calls are counted', async () => {
+  assert.deepEqual([5, 10, 20].map(googleCallsFor), [2, 3, 4]);
+  const log = [];
+  const out = await searchGooglePlaces(cleanBrief(BRIEF), 10, 'g', googleFetcher([{ places: [place('AAAA1'), place('AAAA2', { businessStatus: 'CLOSED_PERMANENTLY' })], nextPageToken: 'n1' }, { places: [place('AAAA3')] }], log));
+  assert.equal(out.calls, 3);
+  assert.equal(log[0].textQuery, 'Leeds, United Kingdom');
+  assert.equal(log[1].textQuery, 'car repair garage');
+  assert.equal(log[1].locationBias.circle.radius, 10000);
+  assert.equal(log[2].pageToken, 'n1');
+  assert.equal(out.leads[0].sourceRef, 'gp:AAAA1');
+  assert.equal(out.leads[0].distanceKm, 1.1);
+  assert.equal(out.leads[1].companyStatus, 'closed');
+  assert.equal(applyBrief(out.leads, cleanBrief(BRIEF), NOW).length, 2, 'permanently closed places are dropped');
+});
+
+test('Google failure mid-search is logged with the calls really used', async () => {
+  let n = 0;
+  const d = deps({ providers: ['google_places'], keys: { google: 'g' }, fetcher: async () => {
+    n += 1;
+    return n === 1 ? new Response(JSON.stringify({ places: [{ location: { latitude: 1, longitude: 1 } }] }), { status: 200 }) : new Response('{}', { status: 429 });
+  } });
+  const res = await handleLeadFinderSearch(req(good), d);
+  assert.equal((await res.json()).code, 'provider_busy');
+  assert.deepEqual(d.calls.fail[0], { target_search_id: 41, initiating_user_id: U, code: 'provider_busy', calls_used: 2 });
+});
+
+test('Companies House: UK sector codes, active only; errors become plain messages', async () => {
+  let seen;
+  const items = [{ company_number: '01000000', company_name: 'Garage 0 Ltd', company_status: 'active', date_of_creation: '2015-02-01',
+    registered_office_address: { address_line_1: '1 Road', locality: 'Leeds', postal_code: 'LS1 1AA' }, sic_codes: ['45200'] }];
+  const out = await searchCompaniesHouse(cleanBrief(BRIEF), 'key', async (url) => { seen = new URL(url); return new Response(JSON.stringify({ items }), { status: 200 }); });
+  assert.equal(seen.searchParams.get('sic_codes'), '45200');
+  assert.equal(seen.searchParams.get('company_status'), 'active');
+  assert.equal(out.leads[0].sourceRef, '01000000');
+  assert.equal(out.leads[0].country, 'GB');
+  const call = (status) => handleLeadFinderSearch(req(good), deps({ providers: ['companies_house'], keys: { companiesHouse: 'k' }, fetcher: async () => new Response('{}', { status }) }));
   assert.equal((await (await call(429)).json()).code, 'provider_busy');
   assert.equal((await (await call(401)).json()).code, 'provider_authentication');
-  assert.equal((await (await call(500)).json()).code, 'provider_unavailable');
-  const empty = await call(404);
-  assert.equal(empty.status, 200);
-});
-
-test('daily search limit from the database is shown as a plain message', async () => {
-  const res = await handleLeadFinderSearch(req(good), deps({ save: async () => { throw new Error('Search limit reached'); } }));
-  assert.equal(res.status, 429);
-  assert.equal((await res.json()).code, 'limit');
-  const fast = await handleLeadFinderSearch(req(good), deps({ save: async () => { throw new Error('Too many searches'); } }));
-  assert.equal(fast.status, 429);
-  assert.equal((await fast.json()).code, 'too_fast');
+  assert.equal((await call(404)).status, 200);
 });
 
 test('tidy rows drop junk and repeated company numbers', () => {
@@ -100,15 +170,12 @@ test('tidy rows drop junk and repeated company numbers', () => {
     { company_number: '12345678', company_name: 'Again', company_status: 'active' }]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].companyName, 'A Ltd');
-  assert.equal(rows[0].companyStatus, 'active');
 });
 
-test('sample companies are clearly made up, stable, and include one closed company', () => {
-  const a = sampleCompanies({ sector: 'roofing', location: 'York' });
-  const b = sampleCompanies({ sector: 'roofing', location: 'York' });
-  assert.deepEqual(a, b);
-  assert.ok(a.every(r => /^ZZ\d{5}$/.test(r.companyNumber)));
-  assert.equal(a.filter(r => r.companyStatus !== 'active').length, 1);
+test('sample leads are clearly made up and stable', () => {
+  const a = sampleLeads(cleanBrief(BRIEF));
+  assert.deepEqual(a, sampleLeads(cleanBrief(BRIEF)));
+  assert.ok(a.every(r => r.sourceRef.startsWith('sample:') && r.sourceUrl.startsWith('https://example.com/')));
 });
 
 test('commercial sectors are separate from programme/IPS sectors', () => {

@@ -1,31 +1,93 @@
--- REV Lead Generation: manual "Find leads".
--- An owner/admin picks a sector and a town. The rev-lead-finder-search function looks the
--- companies up (Companies House, or sample companies while testing) and saves them here
--- through save_rev_lead_finder_results. Each company is checked against the workspace's
--- existing contacts (duplicate) and opt-outs (suppression) and held if either matches or the
--- company is not active. Keep adds it to Leads (one contact + one opportunity, once).
+-- REV Lead Generation.
+-- A business saves a lead brief (who they sell to, where, what a good lead looks like) and asks
+-- REV to find 5, 10 or 20 leads. The rev-lead-finder-search function looks them up (Companies
+-- House for the UK, Google Places worldwide, or sample companies while testing), scores each
+-- one 0-100 with plain reasons, and saves them here. Each is checked against the business's
+-- existing contacts (duplicate) and opt-outs and held if either matches or it has closed.
+-- Keep adds it to Leads (one contact + one opportunity, once). Every search is logged.
 -- Limits per business (fair use): 100 kept leads a calendar month (UK time), 30 searches a day,
 -- 5 a minute, 200 hand-added leads a day. Raise a business's limits in rev_leads_private.workspace_limits.
+-- Paid providers have a hard monthly call cap across all businesses (rev_leads_private.provider_caps).
 -- Nothing here sends, contacts or drafts anything. Separate from programme/IPS discovery.
 begin;
 
 create schema if not exists rev_leads_private;
 revoke all on schema rev_leads_private from public, anon, authenticated;
 
+-- Searches: the audit log. A row is reserved before any provider is called (so limits and the
+-- provider cap hold even if the search fails) and finished with what it found.
+create table rev_leads_private.searches (
+  id bigint generated always as identity primary key,
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  user_id uuid not null,
+  source text not null check (source in ('companies_house', 'google_places', 'sample')),
+  brief jsonb not null,
+  wanted integer not null check (wanted between 1 and 20),
+  reserved_calls integer not null check (reserved_calls between 0 and 10),
+  provider_calls integer,
+  status text not null default 'running' check (status in ('running', 'done', 'failed')),
+  error_code text check (error_code is null or error_code ~ '^[a-z_]{2,40}$'),
+  found integer,
+  added integer,
+  searched_at timestamptz not null default now(),
+  finished_at timestamptz
+);
+create index searches_workspace_day on rev_leads_private.searches(workspace_id, searched_at);
+create index searches_source_month on rev_leads_private.searches(source, searched_at);
+revoke all on rev_leads_private.searches from public, anon, authenticated, service_role;
+
+-- Per-business limits. Defaults: 100 kept leads a month, 30 searches a day.
+-- A bigger plan = a row here (no code change).
+create table rev_leads_private.workspace_limits (
+  workspace_id uuid primary key references public.workspaces(id) on delete cascade,
+  monthly_leads integer not null default 100 check (monthly_leads between 0 and 5000),
+  daily_searches integer not null default 30 check (daily_searches between 0 and 500),
+  updated_at timestamptz not null default now()
+);
+revoke all on rev_leads_private.workspace_limits from public, anon, authenticated, service_role;
+
+-- Hard cap on provider calls per calendar month across all businesses. Google Places gives
+-- 1,000 Enterprise text searches free a month, so the default keeps it free. 0 = switched off.
+create table rev_leads_private.provider_caps (
+  source text primary key check (source in ('companies_house', 'google_places', 'sample')),
+  monthly_calls integer not null check (monthly_calls between 0 and 1000000),
+  updated_at timestamptz not null default now()
+);
+insert into rev_leads_private.provider_caps (source, monthly_calls) values
+  ('google_places', 1000), ('companies_house', 100000), ('sample', 100000);
+revoke all on rev_leads_private.provider_caps from public, anon, authenticated, service_role;
+
+create function rev_leads_private.limits(target_workspace_id uuid, out monthly_leads integer, out daily_searches integer)
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select l.monthly_leads from rev_leads_private.workspace_limits l where l.workspace_id = target_workspace_id), 100),
+         coalesce((select l.daily_searches from rev_leads_private.workspace_limits l where l.workspace_id = target_workspace_id), 30);
+$$;
+revoke all on function rev_leads_private.limits(uuid) from public, anon, authenticated;
+
 create table public.lead_finder_results (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  source text not null check (source in ('companies_house', 'sample')),
-  company_number text not null check (company_number ~ '^[A-Z0-9]{6,10}$'),
+  search_id bigint references rev_leads_private.searches(id) on delete set null,
+  source text not null check (source in ('companies_house', 'google_places', 'sample')),
+  source_ref text not null check (source_ref ~ '^[A-Za-z0-9_:-]+$' and char_length(source_ref) between 4 and 300),
+  company_number text check (company_number is null or company_number ~ '^[A-Z0-9]{6,10}$'),
   company_name text not null check (char_length(company_name) between 1 and 160),
-  company_status text not null check (char_length(company_status) between 1 and 40),
+  company_status text not null check (company_status in ('active', 'temporarily_closed', 'closed')),
   address text check (address is null or char_length(address) <= 300),
   postcode text check (postcode is null or char_length(postcode) <= 12),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  phone text check (phone is null or phone ~ '^\+?[0-9 ()-]{6,24}$'),
+  website text check (website is null or (website ~ '^https?://' and char_length(website) <= 300)),
+  rating numeric(2,1) check (rating is null or rating between 0 and 5),
+  review_count integer check (review_count is null or review_count >= 0),
   sic_codes text[] not null default '{}' check (cardinality(sic_codes) <= 8),
   incorporated_on date,
-  source_url text not null check (source_url ~ '^https://find-and-update\.company-information\.service\.gov\.uk/company/[A-Z0-9]+$'),
+  source_url text not null check (source_url ~ '^https://' and char_length(source_url) <= 500),
   sector text not null check (sector ~ '^[a-z_]{2,40}$'),
-  search_location text not null check (char_length(search_location) between 2 and 60),
+  search_location text not null check (char_length(search_location) between 2 and 80),
+  quality_score integer not null check (quality_score between 0 and 100),
+  quality_reasons text[] not null default '{}' check (cardinality(quality_reasons) <= 8),
+  checked_at timestamptz not null default now(),
   status text not null default 'new' check (status in ('new', 'held', 'kept', 'skipped')),
   hold_reason text check (hold_reason in ('already_in_leads', 'opted_out', 'not_active')),
   matched_contact_id uuid,
@@ -36,14 +98,14 @@ create table public.lead_finder_results (
   found_at timestamptz not null default now(),
   decided_at timestamptz,
   unique (workspace_id, id),
-  unique (workspace_id, source, company_number),
+  unique (workspace_id, source, source_ref),
   check ((status = 'held') = (hold_reason is not null)),
   check ((status = 'kept') = (contact_id is not null and opportunity_id is not null)),
   check ((status in ('kept', 'skipped')) = (decided_at is not null)),
   foreign key (workspace_id, contact_id) references public.contacts(workspace_id, id),
   foreign key (workspace_id, opportunity_id) references public.opportunities(workspace_id, id)
 );
-create index lead_finder_results_queue on public.lead_finder_results(workspace_id, status, found_at desc);
+create index lead_finder_results_queue on public.lead_finder_results(workspace_id, status, quality_score desc);
 create index lead_finder_results_kept_month on public.lead_finder_results(workspace_id, decided_at) where status = 'kept';
 
 alter table public.lead_finder_results enable row level security;
@@ -55,69 +117,64 @@ create policy rev_module_access_guard on public.lead_finder_results as restricti
 create policy lead_finder_results_managers_read on public.lead_finder_results for select to authenticated
   using (public.has_workspace_role(workspace_id, array['owner', 'admin']));
 
--- One row per search, to cap searches per day (Companies House is free but rate limited).
-create table rev_leads_private.searches (
-  id bigint generated always as identity primary key,
-  workspace_id uuid not null references public.workspaces(id) on delete cascade,
-  user_id uuid not null,
-  source text not null,
-  sector text not null,
-  search_location text not null,
-  found integer not null,
-  added integer not null,
-  searched_at timestamptz not null default now()
-);
-create index searches_workspace_day on rev_leads_private.searches(workspace_id, searched_at);
-revoke all on rev_leads_private.searches from public, anon, authenticated, service_role;
-
--- Per-business limits. Defaults: 100 kept leads a month, 30 searches a day, 5 a minute,
--- 200 hand-added leads a day. A bigger plan = a row here (no code change).
-create table rev_leads_private.workspace_limits (
+-- The business's lead brief (one per business). Read directly; saved through save_rev_lead_brief.
+create table public.lead_briefs (
   workspace_id uuid primary key references public.workspaces(id) on delete cascade,
-  monthly_leads integer not null default 100 check (monthly_leads between 0 and 5000),
-  daily_searches integer not null default 30 check (daily_searches between 0 and 500),
+  brief jsonb not null check (pg_catalog.jsonb_typeof(brief) = 'object' and pg_column_size(brief) <= 4000),
+  updated_by_user_id uuid not null references auth.users(id),
   updated_at timestamptz not null default now()
 );
-revoke all on rev_leads_private.workspace_limits from public, anon, authenticated, service_role;
-
-create function rev_leads_private.limits(target_workspace_id uuid, out monthly_leads integer, out daily_searches integer)
-language sql stable security definer set search_path = '' as $$
-  select coalesce((select l.monthly_leads from rev_leads_private.workspace_limits l where l.workspace_id = target_workspace_id), 100),
-         coalesce((select l.daily_searches from rev_leads_private.workspace_limits l where l.workspace_id = target_workspace_id), 30);
-$$;
-revoke all on function rev_leads_private.limits(uuid) from public, anon, authenticated;
+alter table public.lead_briefs enable row level security;
+revoke all on public.lead_briefs from public, anon, authenticated;
+grant select on public.lead_briefs to authenticated;
+grant all on public.lead_briefs to service_role;
+create policy rev_module_access_guard on public.lead_briefs as restrictive for all to authenticated
+  using (public.can_use_rev_module(workspace_id, 'growth')) with check (public.can_use_rev_module(workspace_id, 'growth'));
+create policy lead_briefs_managers_read on public.lead_briefs for select to authenticated
+  using (public.has_workspace_role(workspace_id, array['owner', 'admin']));
 
 -- Same company? Compare names without case, punctuation or "ltd"/"limited" endings.
 create function rev_leads_private.company_key(value text) returns text
 language sql immutable set search_path = '' as $$
   select nullif(pg_catalog.regexp_replace(
     pg_catalog.regexp_replace(pg_catalog.lower(coalesce(value, '')), '[^a-z0-9 ]', ' ', 'g'),
-    '(\s+(ltd|limited|plc|llp|uk|the|co|company))+\s*$|^\s*the\s+|\s+', '', 'g'), '');
+    '(\s+(ltd|limited|plc|llp|uk|the|co|company|inc|llc|gmbh|pty))+\s*$|^\s*the\s+|\s+', '', 'g'), '');
 $$;
 
--- Existing contact for this company (by company number on a kept lead, or by name), and
--- whether that contact has opted out. Locks nothing; callers re-check under the workspace lock.
-create function rev_leads_private.match_contact(target_workspace_id uuid, target_company_number text, target_company_name text)
+-- Last 9 digits of a phone number, so +44 113 496 0000 and 0113 4960000 match.
+create function rev_leads_private.phone_key(value text) returns text
+language sql immutable set search_path = '' as $$
+  select case when char_length(d) >= 7 then pg_catalog.right(d, 9) end
+    from (select pg_catalog.regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g') d) x;
+$$;
+
+-- Existing contact for this lead (same source record, company number, phone or name), and
+-- whether that contact has opted out. Callers hold the workspace lock.
+create function rev_leads_private.match_contact(target_workspace_id uuid, target_source_ref text, target_company_number text,
+  target_company_name text, target_phone text)
 returns table (contact_id uuid, suppressed boolean)
 language sql stable security definer set search_path = '' as $$
   with matched as (
     select r.contact_id as id from public.lead_finder_results r
-     where r.workspace_id = target_workspace_id and r.company_number = target_company_number and r.status = 'kept'
+     where r.workspace_id = target_workspace_id and r.status = 'kept'
+       and (r.source_ref = target_source_ref or (target_company_number is not null and r.company_number = target_company_number))
     union
     select o.contact_id from public.opportunities o
-     where o.workspace_id = target_workspace_id and o.metadata->>'company_number' = target_company_number
+     where o.workspace_id = target_workspace_id
+       and (o.metadata->>'source_ref' = target_source_ref or (target_company_number is not null and o.metadata->>'company_number' = target_company_number))
     union
     select c.id from public.contacts c
      where c.workspace_id = target_workspace_id
-       and rev_leads_private.company_key(target_company_name) is not null
-       and (rev_leads_private.company_key(c.company) = rev_leads_private.company_key(target_company_name)
-         or rev_leads_private.company_key(c.name) = rev_leads_private.company_key(target_company_name))
+       and ((rev_leads_private.company_key(target_company_name) is not null
+             and (rev_leads_private.company_key(c.company) = rev_leads_private.company_key(target_company_name)
+               or rev_leads_private.company_key(c.name) = rev_leads_private.company_key(target_company_name)))
+         or (rev_leads_private.phone_key(target_phone) is not null and rev_leads_private.phone_key(c.phone) = rev_leads_private.phone_key(target_phone)))
   )
   select m.id, exists (select 1 from public.contact_suppressions s where s.workspace_id = target_workspace_id and s.contact_id = m.id)
     from matched m where m.id is not null
    order by 2 desc, 1 limit 1;
 $$;
-revoke all on function rev_leads_private.match_contact(uuid, text, text) from public, anon, authenticated;
+revoke all on function rev_leads_private.match_contact(uuid, text, text, text, text) from public, anon, authenticated;
 
 create function rev_leads_private.can_manage(target_workspace_id uuid, target_user_id uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -152,22 +209,31 @@ $$;
 revoke all on function public.get_rev_lead_finder_allowance(uuid) from public, anon;
 grant execute on function public.get_rev_lead_finder_allowance(uuid) to authenticated;
 
--- Called only by the rev-lead-finder-search function (service role) with the verified user.
--- A company already in the queue (any status) is not added again.
-create function public.save_rev_lead_finder_results(
-  target_workspace_id uuid, initiating_user_id uuid, target_source text, target_sector text,
-  target_location text, results jsonb
-) returns jsonb
+-- Save the lead brief. Shape is checked by the app and the search function; here only size and owner.
+create function public.save_rev_lead_brief(target_workspace_id uuid, new_brief jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare
-  item jsonb; added integer := 0; held integer := 0; m record; new_status text; new_reason text; inserted uuid;
+declare actor uuid := auth.uid();
+begin
+  if actor is null or not rev_leads_private.can_manage(target_workspace_id, actor) then raise exception 'Lead finder unavailable'; end if;
+  if new_brief is null or pg_catalog.jsonb_typeof(new_brief) <> 'object' or pg_column_size(new_brief) > 4000 then raise exception 'Invalid brief'; end if;
+  insert into public.lead_briefs (workspace_id, brief, updated_by_user_id) values (target_workspace_id, new_brief, actor)
+  on conflict (workspace_id) do update set brief = excluded.brief, updated_by_user_id = actor, updated_at = now();
+  return pg_catalog.jsonb_build_object('workspaceId', target_workspace_id, 'saved', true);
+end;
+$$;
+revoke all on function public.save_rev_lead_brief(uuid, jsonb) from public, anon;
+grant execute on function public.save_rev_lead_brief(uuid, jsonb) to authenticated;
+
+-- Step 1 of a search (rev-lead-finder-search, service role): check every limit and reserve the
+-- provider calls. Fair use per business (a day, a minute) and a hard monthly cap per provider.
+create function public.begin_rev_lead_search(target_workspace_id uuid, initiating_user_id uuid, target_source text,
+  target_brief jsonb, wanted integer, max_calls integer) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare new_id bigint; cap integer;
 begin
   if not rev_leads_private.can_manage(target_workspace_id, initiating_user_id) then raise exception 'Lead finder unavailable'; end if;
-  if target_source not in ('companies_house', 'sample') or pg_catalog.jsonb_typeof(results) <> 'array'
-     or pg_catalog.jsonb_array_length(results) > 50 then raise exception 'Invalid results'; end if;
+  if wanted not between 1 and 20 or max_calls not between 0 and 10 or pg_catalog.jsonb_typeof(target_brief) <> 'object' then raise exception 'Invalid search'; end if;
   perform pg_advisory_xact_lock(pg_catalog.hashtextextended('rev_lead_finder:' || target_workspace_id::text, 0));
-  -- Fair use: per business a day and a minute, and across all businesses (Companies House
-  -- allows 600 requests per 5 minutes per key; REV keeps well under that).
   if (select count(*) from rev_leads_private.searches s
        where s.workspace_id = target_workspace_id and s.searched_at >= now() - interval '1 day')
      >= (rev_leads_private.limits(target_workspace_id)).daily_searches then
@@ -177,45 +243,109 @@ begin
        where s.workspace_id = target_workspace_id and s.searched_at >= now() - interval '1 minute') >= 5 then
     raise exception 'Too many searches';
   end if;
+  perform pg_advisory_xact_lock(pg_catalog.hashtextextended('rev_lead_provider:' || target_source, 0));
+  -- Companies House allows 600 requests per 5 minutes per key; REV keeps well under that.
   if target_source = 'companies_house' and (select count(*) from rev_leads_private.searches s
        where s.source = 'companies_house' and s.searched_at >= now() - interval '5 minutes') >= 400 then
     raise exception 'Too many searches';
   end if;
-  for item in select * from pg_catalog.jsonb_array_elements(results) loop
-    select * into m from rev_leads_private.match_contact(target_workspace_id, item->>'companyNumber', item->>'companyName');
+  select c.monthly_calls into cap from rev_leads_private.provider_caps c where c.source = target_source;
+  if coalesce(cap, 0) < max_calls + coalesce((select sum(coalesce(s.provider_calls, s.reserved_calls)) from rev_leads_private.searches s
+       where s.source = target_source and s.searched_at >= rev_leads_private.month_start()), 0) then
+    raise exception 'Provider cap reached';
+  end if;
+  insert into rev_leads_private.searches (workspace_id, user_id, source, brief, wanted, reserved_calls)
+  values (target_workspace_id, initiating_user_id, target_source, target_brief, wanted, max_calls)
+  returning id into new_id;
+  return new_id;
+end;
+$$;
+revoke all on function public.begin_rev_lead_search(uuid, uuid, text, jsonb, integer, integer) from public, anon, authenticated;
+grant execute on function public.begin_rev_lead_search(uuid, uuid, text, jsonb, integer, integer) to service_role;
+
+-- Step 2: a failed search is logged with its reason and the calls it actually used.
+create function public.fail_rev_lead_search(target_search_id bigint, initiating_user_id uuid, code text, calls_used integer)
+returns void
+language sql security definer set search_path = '' as $$
+  update rev_leads_private.searches set status = 'failed', error_code = left(code, 40), provider_calls = greatest(0, least(calls_used, reserved_calls)),
+         finished_at = now(), found = 0, added = 0
+   where id = target_search_id and user_id = initiating_user_id and status = 'running';
+$$;
+revoke all on function public.fail_rev_lead_search(bigint, uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.fail_rev_lead_search(bigint, uuid, text, integer) to service_role;
+
+-- Step 2: save what was found, best first, until the wanted number of new leads is reached.
+-- A lead already in the queue (any status) is not added again.
+create function public.save_rev_lead_finder_results(target_search_id bigint, initiating_user_id uuid, results jsonb, calls_used integer)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  s rev_leads_private.searches; item jsonb; n_added integer := 0; n_held integer := 0; m record; new_status text; new_reason text; inserted uuid;
+  b jsonb;
+begin
+  select * into s from rev_leads_private.searches where id = target_search_id and user_id = initiating_user_id and status = 'running' for update;
+  if not found then raise exception 'Search not found'; end if;
+  if not rev_leads_private.can_manage(s.workspace_id, initiating_user_id) then raise exception 'Lead finder unavailable'; end if;
+  if pg_catalog.jsonb_typeof(results) <> 'array' or pg_catalog.jsonb_array_length(results) > 60 then raise exception 'Invalid results'; end if;
+  perform pg_advisory_xact_lock(pg_catalog.hashtextextended('rev_lead_finder:' || s.workspace_id::text, 0));
+  b := s.brief;
+  for item in select x from pg_catalog.jsonb_array_elements(results) x
+               order by (x->>'qualityScore')::int desc nulls last loop
+    exit when n_added >= s.wanted;
+    select * into m from rev_leads_private.match_contact(s.workspace_id, item->>'sourceRef', nullif(item->>'companyNumber', ''),
+      item->>'companyName', nullif(item->>'phone', ''));
     new_status := 'new'; new_reason := null;
     if m.contact_id is not null and m.suppressed then new_status := 'held'; new_reason := 'opted_out';
     elsif m.contact_id is not null then new_status := 'held'; new_reason := 'already_in_leads';
     elsif item->>'companyStatus' <> 'active' then new_status := 'held'; new_reason := 'not_active';
     end if;
-    insert into public.lead_finder_results (workspace_id, source, company_number, company_name, company_status, address,
-      postcode, sic_codes, incorporated_on, source_url, sector, search_location, status, hold_reason, matched_contact_id, found_by_user_id)
-    values (target_workspace_id, target_source, item->>'companyNumber', item->>'companyName', item->>'companyStatus',
-      nullif(item->>'address', ''), nullif(item->>'postcode', ''),
+    insert into public.lead_finder_results (workspace_id, search_id, source, source_ref, company_number, company_name, company_status,
+      address, postcode, country, phone, website, rating, review_count, sic_codes, incorporated_on, source_url, sector, search_location,
+      quality_score, quality_reasons, status, hold_reason, matched_contact_id, found_by_user_id)
+    values (s.workspace_id, s.id, s.source, item->>'sourceRef', nullif(item->>'companyNumber', ''), item->>'companyName', item->>'companyStatus',
+      nullif(item->>'address', ''), nullif(item->>'postcode', ''), coalesce(nullif(item->>'country', ''), b->>'country'),
+      nullif(item->>'phone', ''), nullif(item->>'website', ''), (item->>'rating')::numeric, (item->>'reviewCount')::int,
       coalesce(array(select pg_catalog.jsonb_array_elements_text(coalesce(item->'sicCodes', '[]'::jsonb))), '{}'),
-      (nullif(item->>'incorporatedOn', ''))::date,
-      'https://find-and-update.company-information.service.gov.uk/company/' || (item->>'companyNumber'),
-      target_sector, target_location, new_status, new_reason, m.contact_id, initiating_user_id)
-    on conflict (workspace_id, source, company_number) do nothing
+      (nullif(item->>'incorporatedOn', ''))::date, item->>'sourceUrl', coalesce(b->>'sector', 'custom'),
+      left(coalesce(b->>'area', '') || ', ' || coalesce(b->>'country', ''), 80),
+      (item->>'qualityScore')::int,
+      coalesce(array(select pg_catalog.jsonb_array_elements_text(coalesce(item->'qualityReasons', '[]'::jsonb))), '{}'),
+      new_status, new_reason, m.contact_id, initiating_user_id)
+    on conflict (workspace_id, source, source_ref) do nothing
     returning id into inserted;
     if inserted is not null then
-      added := added + 1;
-      if new_status = 'held' then held := held + 1; end if;
+      if new_status = 'held' then n_held := n_held + 1; else n_added := n_added + 1; end if;
     end if;
     inserted := null;
   end loop;
-  insert into rev_leads_private.searches (workspace_id, user_id, source, sector, search_location, found, added)
-  values (target_workspace_id, initiating_user_id, target_source, target_sector, target_location,
-          pg_catalog.jsonb_array_length(results), added);
-  return pg_catalog.jsonb_build_object('workspaceId', target_workspace_id, 'found', pg_catalog.jsonb_array_length(results),
-    'added', added, 'held', held, 'alreadyInQueue', pg_catalog.jsonb_array_length(results) - added);
+  update rev_leads_private.searches set status = 'done', provider_calls = greatest(0, least(calls_used, reserved_calls)),
+         found = pg_catalog.jsonb_array_length(results), added = n_added, finished_at = now()
+   where id = s.id;
+  return pg_catalog.jsonb_build_object('workspaceId', s.workspace_id, 'searchId', s.id, 'found', pg_catalog.jsonb_array_length(results),
+    'added', n_added, 'held', n_held);
 end;
 $$;
-revoke all on function public.save_rev_lead_finder_results(uuid, uuid, text, text, text, jsonb) from public, anon, authenticated;
-grant execute on function public.save_rev_lead_finder_results(uuid, uuid, text, text, text, jsonb) to service_role;
+revoke all on function public.save_rev_lead_finder_results(bigint, uuid, jsonb, integer) from public, anon, authenticated;
+grant execute on function public.save_rev_lead_finder_results(bigint, uuid, jsonb, integer) to service_role;
 
--- Keep, skip or bring back one company. Owner/admin with the Lead Generation module.
--- Keep re-checks duplicates and opt-outs, counts against the 100 a month, and creates one
+-- The activity log for owners/admins: the last 50 searches, who ran them and what came back.
+create function public.list_rev_lead_activity(target_workspace_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not rev_leads_private.can_manage(target_workspace_id, auth.uid()) then raise exception 'Lead finder unavailable'; end if;
+  return coalesce((select pg_catalog.jsonb_agg(x order by (x->>'id')::bigint desc) from (
+    select pg_catalog.jsonb_build_object('id', s.id, 'at', s.searched_at, 'by', coalesce(u.email, 'Unknown'), 'source', s.source,
+      'wanted', s.wanted, 'found', s.found, 'added', s.added, 'status', s.status, 'error', s.error_code,
+      'what', pg_catalog.concat_ws(' · ', nullif(s.brief->>'keywords', ''), nullif(s.brief->>'sectorLabel', ''), nullif(s.brief->>'area', ''), nullif(s.brief->>'country', ''))) x
+      from rev_leads_private.searches s left join auth.users u on u.id = s.user_id
+     where s.workspace_id = target_workspace_id order by s.id desc limit 50) q), '[]'::jsonb);
+end;
+$$;
+revoke all on function public.list_rev_lead_activity(uuid) from public, anon;
+grant execute on function public.list_rev_lead_activity(uuid) to authenticated;
+
+-- Keep, skip or bring back one lead. Owner/admin with the Lead Generation module.
+-- Keep re-checks duplicates and opt-outs, counts against the monthly limit, and creates one
 -- contact (prospect) and one opportunity (new commercial lead). Repeating a keep is harmless.
 create function public.decide_rev_lead_finder_result(target_workspace_id uuid, target_result_id uuid, decision text)
 returns jsonb
@@ -232,7 +362,7 @@ begin
   if decision = 'keep' then
     if r.status = 'kept' then return pg_catalog.jsonb_build_object('status', 'kept', 'resultId', r.id, 'contactId', r.contact_id, 'opportunityId', r.opportunity_id); end if;
     if r.status = 'skipped' then raise exception 'Lead skipped'; end if;
-    select * into m from rev_leads_private.match_contact(target_workspace_id, r.company_number, r.company_name);
+    select * into m from rev_leads_private.match_contact(target_workspace_id, r.source_ref, r.company_number, r.company_name, r.phone);
     if m.contact_id is not null then
       update public.lead_finder_results set status = 'held', hold_reason = case when m.suppressed then 'opted_out' else 'already_in_leads' end,
              matched_contact_id = m.contact_id where id = r.id;
@@ -243,16 +373,17 @@ begin
      where workspace_id = target_workspace_id and status = 'kept' and decided_at >= rev_leads_private.month_start();
     if used >= (rev_leads_private.limits(target_workspace_id)).monthly_leads then raise exception 'Monthly limit reached'; end if;
 
-    insert into public.contacts (workspace_id, lifecycle, name, company, source, next_action_at, owner_user_id)
-    values (target_workspace_id, 'prospect', r.company_name, r.company_name, 'rev_lead_finder', now() + interval '1 day', actor)
+    insert into public.contacts (workspace_id, lifecycle, name, company, phone, source, next_action_at, owner_user_id)
+    values (target_workspace_id, 'prospect', r.company_name, r.company_name, r.phone, 'rev_lead_finder', now() + interval '1 day', actor)
     returning id into new_contact;
     insert into public.opportunities (workspace_id, contact_id, title, description, opportunity_type, stage, source,
       attribution, created_by_type, next_action_at, metadata)
-    values (target_workspace_id, new_contact, r.company_name || ' - new lead',
+    values (target_workspace_id, new_contact, left(r.company_name || ' - new lead', 200),
       'Found with Find leads. Next step: find the right person to speak to.',
       'commercial_lead', 'new', 'rev_prospect_discovery', 'rev_assisted', 'user', now() + interval '1 day',
-      pg_catalog.jsonb_build_object('company_number', r.company_number, 'source_url', r.source_url, 'sector', r.sector,
-        'found_via', 'lead_finder', 'lead_finder_source', r.source, 'lead_finder_result_id', r.id))
+      pg_catalog.jsonb_strip_nulls(pg_catalog.jsonb_build_object('company_number', r.company_number, 'source_ref', r.source_ref,
+        'source_url', r.source_url, 'website', r.website, 'country', r.country, 'sector', r.sector, 'quality_score', r.quality_score,
+        'found_via', 'lead_finder', 'lead_finder_source', r.source, 'lead_finder_result_id', r.id)))
     returning id into new_opportunity;
     update public.lead_finder_results set status = 'kept', hold_reason = null, contact_id = new_contact, opportunity_id = new_opportunity,
            decided_by_user_id = actor, decided_at = now() where id = r.id;
@@ -265,7 +396,7 @@ begin
     return pg_catalog.jsonb_build_object('status', 'skipped', 'resultId', r.id);
   end if;
   -- restore: back to the queue, re-checked.
-  select * into m from rev_leads_private.match_contact(target_workspace_id, r.company_number, r.company_name);
+  select * into m from rev_leads_private.match_contact(target_workspace_id, r.source_ref, r.company_number, r.company_name, r.phone);
   update public.lead_finder_results set
     status = case when m.contact_id is not null or r.company_status <> 'active' then 'held' else 'new' end,
     hold_reason = case when m.contact_id is not null and m.suppressed then 'opted_out' when m.contact_id is not null then 'already_in_leads'
@@ -333,7 +464,8 @@ begin
   return coalesce((select pg_catalog.jsonb_agg(x order by x->>'createdAt' desc) from (
     select pg_catalog.jsonb_build_object('opportunityId', o.id, 'title', o.title, 'stage', o.stage, 'source', o.source,
       'createdAt', o.created_at, 'nextActionAt', o.next_action_at, 'name', c.name, 'company', c.company,
-      'email', c.email, 'phone', c.phone, 'sourceUrl', o.metadata->>'source_url',
+      'email', c.email, 'phone', c.phone, 'sourceUrl', o.metadata->>'source_url', 'website', o.metadata->>'website',
+      'qualityScore', (o.metadata->>'quality_score')::int,
       'kind', coalesce(o.metadata->>'lead_kind', case when c.company is null then 'person' else 'business' end)) x
       from public.opportunities o join public.contacts c on c.workspace_id = o.workspace_id and c.id = o.contact_id
      where o.workspace_id = target_workspace_id and o.opportunity_type = 'commercial_lead' and o.stage not in ('won', 'lost')
