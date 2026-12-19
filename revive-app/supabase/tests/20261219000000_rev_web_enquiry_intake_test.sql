@@ -66,6 +66,19 @@ DO $$ DECLARE w uuid := (SELECT id FROM wi_ids WHERE key='pilot'); ref text := (
      OR (SELECT count(*) FROM rev_web_private.notification_outbox) <> 1 THEN RAISE EXCEPTION 'T3/T4 duplicated'; END IF;
 END $$;
 
+-- 4b. Same email (different case) re-typed with a different message the same day: a repeat.
+SET LOCAL ROLE anon;
+CREATE TEMP TABLE wi_r4 ON COMMIT DROP AS SELECT public.submit_rev_web_enquiry(gen_random_uuid(),
+  (SELECT body FROM wi_enquiry) || '{"email":"SAM@example.invalid","message":"Also need a logo, synthetic"}') AS r;
+RESET ROLE;
+DO $$ DECLARE w uuid := (SELECT id FROM wi_ids WHERE key='pilot'); rr jsonb := (SELECT r FROM wi_r4); first_ref text := (SELECT r->>'reference' FROM wi_r1); BEGIN
+  IF NOT (rr->>'duplicate')::boolean OR rr->>'reference' <> first_ref THEN RAISE EXCEPTION 'T4b result %', rr; END IF;
+  IF (SELECT count(*) FROM public.opportunities WHERE workspace_id=w) <> 1
+     OR (SELECT count(*) FROM rev_web_private.notification_outbox) <> 1 THEN RAISE EXCEPTION 'T4b duplicated'; END IF;
+  IF (SELECT count(*) FROM rev_web_private.enquiries WHERE workspace_id=w AND status='repeat' AND repeat_of=first_ref::uuid) <> 1 THEN RAISE EXCEPTION 'T4b repeat not kept'; END IF;
+  IF (SELECT description FROM public.opportunities WHERE workspace_id=w) NOT LIKE '%Repeat enquiry%Also need a logo%' THEN RAISE EXCEPTION 'T4b details not appended'; END IF;
+END $$;
+
 -- 5. Reusing a key for different content is refused. 6. Invalid input and honeypot are refused.
 SET LOCAL ROLE anon;
 DO $$ DECLARE bad jsonb; BEGIN
@@ -137,5 +150,5 @@ DO $$ BEGIN
 EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL; END $$;
 RESET ROLE;
 
-SELECT 'rev_web_enquiry_intake: 10 checks passed' AS result;
+SELECT 'rev_web_enquiry_intake: 11 checks passed' AS result;
 ROLLBACK;
