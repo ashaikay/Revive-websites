@@ -73,10 +73,11 @@
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
         .then(function (r) {
           if (r.ok && r.body && /^https:\/\/checkout\.stripe\.com\//.test(r.body.url)) { window.location.assign(r.body.url); return; }
-          throw new Error(r.body && r.body.error === 'invalid_selection' ? 'That combination is not available. Please change your choice.' : 'Checkout could not start. Please try again.');
+          throw new Error(r.body && r.body.error === 'invalid_selection' ? 'That combination is not available. Please change your choice.'
+            : r.body && /not open yet/.test(r.body.error || '') ? 'Online purchase is not open yet. Please request a quote instead.' : 'Checkout could not start. Please try again.');
         })
         .catch(function (err) {
-          busy = false; msg.textContent = err && err.message && err.message.indexOf('combination') >= 0 ? err.message : 'Checkout could not start. Please try again.';
+          busy = false; msg.textContent = err && err.message && /combination|not open yet/.test(err.message) ? err.message : 'Checkout could not start. Please try again.';
           refresh();
         });
     });
