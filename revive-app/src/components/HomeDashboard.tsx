@@ -1,5 +1,6 @@
 import React from 'react';
 import '@/styles/rev-business-hub.css';
+import '@/styles/rev-brand.css';
 import { dataProviderMode } from '@/data/provider';
 import { useAppStore } from '@/hooks/useAppStore';
 import { WorkspaceService } from '@/services/workspaceService';

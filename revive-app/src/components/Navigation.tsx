@@ -1,4 +1,5 @@
 import '@/styles/rev-premium-navigation.css';
+import '@/styles/rev-brand.css';
 import React from 'react';
 import { useAppStore } from '@/hooks/useAppStore';
 import { WorkspaceService } from '@/services/workspaceService';
