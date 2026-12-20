@@ -249,3 +249,40 @@ export async function setLeadStage(workspaceId: string, opportunityId: string, s
   const { error } = await supabaseClient.rpc('set_rev_lead_stage', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId, new_stage: stage, next_step_on: null });
   if (error) throw new Error('That could not be saved. Refresh and try again.');
 }
+
+/** Follow-up email sequences a lead can be put on, and which leads are on one now. */
+export interface SequenceChoice { id: string; name: string }
+export async function loadSequenceChoices(workspaceId: string): Promise<{ sequences: SequenceChoice[]; onSequence: Record<string, string> }> {
+  if (!supabaseClient || !uuid.test(workspaceId)) return { sequences: [], onSequence: {} };
+  const [s, e] = await Promise.all([
+    supabaseClient.from('email_sequences').select('id,name').eq('workspace_id', workspaceId).eq('active', true).order('name'),
+    supabaseClient.from('email_sequence_enrolments').select('opportunity_id,sequence_id').eq('workspace_id', workspaceId).eq('status', 'active').limit(1000),
+  ]);
+  if (s.error || e.error) return { sequences: [], onSequence: {} };
+  const sequences = (s.data ?? []).map(r => ({ id: String(r.id), name: String(r.name) }));
+  const names = Object.fromEntries(sequences.map(x => [x.id, x.name]));
+  const onSequence: Record<string, string> = {};
+  for (const r of e.data ?? []) if (r.opportunity_id) onSequence[String(r.opportunity_id)] = names[String(r.sequence_id)] ?? 'a sequence';
+  return { sequences, onSequence };
+}
+
+export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found';
+export const SKIP_LABEL: Record<SkipReason, string> = {
+  no_email: 'no email', suppressed: 'opted out', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found',
+};
+/** Put leads on a follow-up email sequence. The server checks email, opt-outs and company status again. */
+export async function enrolLeads(workspaceId: string, sequenceId: string, opportunityIds: string[]): Promise<{ enrolled: number; skipped: SkipReason[] }> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const requestId = crypto.randomUUID();
+  const { data, error } = await supabaseClient.functions.invoke('rev-email-sequence-enrol', { body: { workspaceId, requestId, sequenceId, opportunityIds } });
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    let code = '';
+    try { const j = context ? await context.json() : null; code = typeof j?.code === 'string' ? j.code : ''; } catch { /* keep blank */ }
+    throw new LeadFinderRefused(code === 'sequence_unavailable' ? 'That sequence is switched off. Turn it on in Follow-up emails.'
+      : code === 'not_allowed' ? 'You need the Leads module to start emails.' : 'Could not start the emails. Try again.');
+  }
+  const enrolled = Number(data?.enrolled ?? 0);
+  const skipped = Array.isArray(data?.skipped) ? data.skipped.map((x: { reason?: string }) => x.reason as SkipReason) : [];
+  return { enrolled, skipped };
+}

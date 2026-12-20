@@ -5,9 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ws = '11111111-1111-4111-8111-111111111111';
 const id1 = '33333333-3333-4333-8333-333333333333', id2 = '44444444-4444-4444-8444-444444444444';
-const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], seqs: [] as Record<string, unknown>[], enrols: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/data/supabaseClient', () => ({ supabaseClient: {
-  from: (table: string) => { const chain = { select: () => chain, eq: () => chain, order: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : table === 'lead_autofind' ? [] : mocks.rows, error: null }) }; return chain; },
+  from: (table: string) => {
+    const chain: Record<string, unknown> = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : table === 'lead_autofind' ? [] : mocks.rows, error: null }) };
+    if (table.startsWith('email_')) chain.then = (ok: (v: unknown) => void) => ok({ data: table === 'email_sequences' ? mocks.seqs : mocks.enrols, error: null });
+    return chain;
+  },
   functions: { invoke: mocks.invoke },
   rpc: mocks.rpc,
 } }));
@@ -240,5 +244,38 @@ describe('foundMessage', () => {
     expect(msg).toContain('2 you have seen before');
     expect(msg).toContain('untick some must-haves');
     expect(foundMessage({ wanted: 5, checked: 12, matched: 9, added: 5, held: 0 })).toBe('Found 5 new leads. Review them below.');
+  });
+});
+
+describe('Leads to email sequences', () => {
+  const biz = { opportunityId: opp, title: 'Acme', stage: 'new', source: 'lead_finder', createdAt: '2026-12-19T05:00:00Z', nextActionAt: null,
+    name: 'Acme Builders Ltd', company: 'Acme Builders Ltd', email: 'hello@acme.example', phone: null, sourceUrl: null, kind: 'business', isCompany: true };
+  const seq = '77777777-7777-4777-8777-777777777777';
+  beforeEach(() => {
+    mocks.seqs = [{ id: seq, name: 'Builders intro' }]; mocks.enrols = [];
+    mocks.rpc.mockImplementation(async (name: string, args?: { which?: string }) => name === 'list_rev_leads' ? { data: args?.which === 'won' ? [] : [biz], error: null }
+      : name === 'get_rev_lead_finder_allowance' ? { data: { used: 0, limit: 100, left: 100, searchesToday: 0, searchLimit: 30 }, error: null } : { data: [], error: null });
+    mocks.invoke.mockResolvedValue({ data: { enrolled: 1, skipped: [] }, error: null });
+  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it('puts a company lead with an email on a sequence', async () => {
+    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'PUT ON EMAIL SEQUENCE' }));
+    expect(screen.getByLabelText('Email sequence')).toHaveValue(seq);
+    fireEvent.click(screen.getByRole('button', { name: 'START' }));
+    await screen.findByText('1 lead is on Builders intro. The first email goes in the next sending window.');
+    expect(mocks.invoke).toHaveBeenCalledWith('rev-email-sequence-enrol', { body: expect.objectContaining({ workspaceId: ws, sequenceId: seq, opportunityIds: [opp] }) });
+  });
+
+  it('shows who is already on a sequence and asks for the company tick first', async () => {
+    mocks.enrols = [{ opportunity_id: opp, sequence_id: seq }];
+    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    expect(await screen.findByText('On emails: Builders intro')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'PUT ON EMAIL SEQUENCE' })).not.toBeInTheDocument();
+    cleanup(); mocks.enrols = []; biz.isCompany = false;
+    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    expect(await screen.findByText(/Tick Limited company to send follow-up emails/)).toBeInTheDocument();
+    biz.isCompany = true;
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
-  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome,
+  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, SOURCE_LABEL, STAGE_LABEL,
+  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
@@ -34,11 +34,15 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [loadFailed, setLoadFailed] = useState(false);
+  const [sequences, setSequences] = useState<SequenceChoice[]>([]);
+  const [onSequence, setOnSequence] = useState<Record<string, string>>({});
+  const [emailing, setEmailing] = useState<{ id: string; seq: string } | null>(null);
 
   const refresh = async () => {
     try {
       const [l, c] = await Promise.all([loadLeads(workspaceId), loadLeads(workspaceId, 'won')]);
       setLeads([...l].sort(byNextStep)); setCustomers(c); setLoadFailed(false);
+      if (emails) { const q = await loadSequenceChoices(workspaceId); setSequences(q.sequences); setOnSequence(q.onSequence); }
       if (canFind) { const [f, a] = await Promise.all([loadFoundLeads(workspaceId), loadAllowance(workspaceId)]); setFound(f); setAllowance(a); }
     } catch { setLoadFailed(true); }
   };
@@ -79,6 +83,17 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
     return on ? 'Marked as a limited company.' : 'No longer marked as a limited company.';
   }, 'That could not be saved. Refresh and try again.');
 
+  const startEmails = (ids: string[], seq: string) => void run(ids.length === 1 ? ids[0] : 'enrol', async () => {
+    const r = await enrolLeads(workspaceId, seq, ids);
+    setEmailing(null);
+    const name = sequences.find(x => x.id === seq)?.name ?? 'the sequence';
+    const why = [...new Set(r.skipped)].map(k => SKIP_LABEL[k] ?? k).join(', ');
+    if (r.enrolled === 0) return `Not started${why ? `: ${why}` : ''}.`;
+    return `${r.enrolled === 1 ? '1 lead is' : `${r.enrolled} leads are`} on ${name}. The first email goes in the next sending window.${r.skipped.length ? ` ${r.skipped.length} left out (${why}).` : ''}`;
+  }, 'Could not start the emails. Try again.');
+  const canEmail = (l: Lead) => Boolean(l.email) && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
+  const ready = leads.filter(canEmail);
+
   const today = leads.filter(l => isDue(l.nextActionAt));
   const later = leads.filter(l => !isDue(l.nextActionAt));
   const toReview = found.filter(l => l.status === 'new' || l.status === 'held').length;
@@ -94,6 +109,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
             <span className="ml-1 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{SOURCE_LABEL[lead.source] ?? 'Other'}</span>
             {typeof lead.qualityScore === 'number' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-50 text-emerald-900">Score {lead.qualityScore}</span>}
             {lead.lastOutcome === 'interested' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-700 text-white">Interested</span>}
+            {onSequence[lead.opportunityId] && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-indigo-50 text-indigo-900">On emails: {onSequence[lead.opportunityId]}</span>}
           </p>
           {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
           {lead.kind === 'business' && !lead.companyNumber && <label className="text-xs flex gap-1.5 items-center text-neutral-700">
@@ -115,6 +131,19 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           </select>
         </label>
       </div>
+      {emails && emailing?.id === lead.opportunityId && <div className="flex flex-wrap gap-2 items-end">
+        <label className="text-sm flex flex-col">Email sequence
+          <select value={emailing.seq} onChange={e => setEmailing({ id: lead.opportunityId, seq: e.target.value })}>
+            {sequences.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}
+          </select></label>
+        <button type="button" className="btn-primary" disabled={busy !== null || !emailing.seq} onClick={() => startEmails([lead.opportunityId], emailing.seq)}>START</button>
+        <button type="button" className="btn-secondary" onClick={() => setEmailing(null)}>CANCEL</button>
+      </div>}
+      {emails && emailing?.id !== lead.opportunityId && canEmail(lead) && (sequences.length
+        ? <button type="button" className="btn-secondary text-sm self-start" disabled={busy !== null} onClick={() => setEmailing({ id: lead.opportunityId, seq: sequences[0].id })}>PUT ON EMAIL SEQUENCE</button>
+        : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
+      {emails && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
+        <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
       {callBack?.id === lead.opportunityId
         ? <div className="flex flex-wrap gap-2 items-end">
           <label className="text-sm flex flex-col">Call back on<input type="date" min={londonDate()} value={callBack.on} onChange={e => setCallBack({ id: lead.opportunityId, on: e.target.value })} /></label>
@@ -149,6 +178,14 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       {tab === 'leads' && (
         <section aria-label="Your leads" className="flex flex-col gap-3">
           {leads.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">No leads yet. {canFind ? 'Use Find, or add' : 'Add'} someone you have spoken to.</div>}
+          {emails && ready.length > 1 && sequences.length > 0 && <div className="rev-hub-surface flex flex-wrap gap-2 items-end">
+            <label className="text-sm flex flex-col">Put all {ready.length} leads with an email on
+              <select value={emailing?.id === 'all' ? emailing.seq : sequences[0].id} onChange={e => setEmailing({ id: 'all', seq: e.target.value })}>
+                {sequences.map(q => <option key={q.id} value={q.id}>{q.name}</option>)}
+              </select></label>
+            <button type="button" className="btn-primary" disabled={busy !== null}
+              onClick={() => startEmails(ready.slice(0, 100).map(l => l.opportunityId), emailing?.id === 'all' ? emailing.seq : sequences[0].id)}>{busy === 'enrol' ? 'STARTING…' : 'START EMAILS'}</button>
+          </div>}
           {today.length > 0 && <h2 className="text-lg font-semibold">Call today ({today.length})</h2>}
           {today.map(lead => card(lead))}
           {today.length > 0 && later.length > 0 && <h2 className="text-lg font-semibold mt-2">Coming up</h2>}
