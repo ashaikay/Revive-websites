@@ -13,7 +13,12 @@ const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); retu
 const EMPTY: NewLead = { kind: 'person', name: '', business: '', email: '', phone: '', note: '' };
 const STAGES: LeadStage[] = ['new', 'contacted', 'quote', 'won', 'lost'];
 
-const dayLabel = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+const dayLabel = (iso: string) => {
+  const day = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  if (day === londonDate()) return 'today';
+  if (day === londonDate(1)) return 'tomorrow';
+  return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
+};
 const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= endOfToday();
 const isLate = (iso: string | null) => iso !== null && new Date(iso).getTime() < new Date(`${londonDate()}T00:00:00Z`).getTime();
 const byNextStep = (a: Lead, b: Lead) => (a.nextActionAt ?? '9999').localeCompare(b.nextActionAt ?? '9999');
@@ -33,6 +38,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [draft, setDraft] = useState<NewLead>(EMPTY);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [messageFor, setMessageFor] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [sequences, setSequences] = useState<SequenceChoice[]>([]);
   const [onSequence, setOnSequence] = useState<Record<string, string>>({});
@@ -50,7 +56,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const go = (t: Tab) => { setTab(t); setMessage(''); };
 
   const run = async (key: string, work: () => Promise<string>, fallback: string) => {
-    setBusy(key); setMessage('');
+    setBusy(key); setMessage(''); setMessageFor(key);
     try { setMessage(await work()); }
     catch (e) { setMessage(e instanceof LeadFinderRefused ? e.message : fallback); }
     finally { setBusy(null); await refresh(); }
@@ -144,6 +150,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
       {emails && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
+      {message && messageFor === lead.opportunityId && <p role="status" className="text-sm font-medium text-indigo-900">{message}</p>}
       {callBack?.id === lead.opportunityId
         ? <div className="flex flex-wrap gap-2 items-end">
           <label className="text-sm flex flex-col">Call back on<input type="date" min={londonDate()} value={callBack.on} onChange={e => setCallBack({ id: lead.opportunityId, on: e.target.value })} /></label>
@@ -172,7 +179,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
       </nav>
 
-      {message && <p role="status" className="text-sm font-medium">{message}</p>}
+      {message && !leads.some(l => l.opportunityId === messageFor) && <p role="status" className="text-sm font-medium">{message}</p>}
       {loadFailed && <p role="alert" className="text-sm">Your leads could not be loaded. Refresh the page.</p>}
 
       {tab === 'leads' && (
