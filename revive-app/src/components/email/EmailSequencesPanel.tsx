@@ -161,7 +161,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
             {saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
           </div>}
         {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">Outlook hasn't allowed sending yet. Press Allow sending.</p>}
-        {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.</p>}
+        {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.{saved.replyCheck === 'on' ? ' Replies stop the emails automatically.' : ''}</p>}
+        {saved.senderStatus === 'ok' && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
       </div>
 
       {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}

@@ -93,4 +93,17 @@ pass('ATT_ENROLLED', (await rpc('enrol_rev_email_sequence', { target_workspace_i
 const fileClaim = mine(await claim());
 pass('ATT_RETURNED_WITH_CLAIM', fileClaim.length === 1 && JSON.stringify(fileClaim[0].attachments) === JSON.stringify([{ name: 'Brochure.pdf', mime_type: 'application/pdf', size_bytes: 1200, storage_path: filePath }]));
 sql(`update public.email_sending_settings set enabled=false where workspace_id='${ws}';`);
+// Replies seen in the sending mailbox stop that lead's sequence (only replies after they were started).
+sql(`update public.email_sequence_enrolments set status='active', ended_at=null where workspace_id='${ws}' and email='files@filed.test';`);
+pass('REPLY_NOT_CALLABLE_BY_BROWSER', (await rpc('record_rev_email_replies', { target_workspace_id: ws, target_replies: [], target_checked_at: null, target_status: 'on' }, owner.token)).status >= 400);
+const watch = (await rpc('list_rev_email_reply_watch', { target_workspace_id: ws })).data;
+pass('REPLY_WATCH_LISTS_ACTIVE_LEADS', Array.isArray(watch?.emails) && watch.emails.includes('files@filed.test') && typeof watch.since === 'string');
+const before = new Date(Date.now() - 30 * 86400000).toISOString(), after = new Date().toISOString();
+pass('REPLY_BEFORE_START_IGNORED', (await rpc('record_rev_email_replies', { target_workspace_id: ws, target_replies: [{ email: 'FILES@filed.test', received_at: before }], target_checked_at: after, target_status: 'on' })).data?.stopped === 0);
+pass('REPLY_STOPS_SEQUENCE', (await rpc('record_rev_email_replies', { target_workspace_id: ws, target_replies: [{ email: 'FILES@filed.test', received_at: after }], target_checked_at: after, target_status: 'on' })).data?.stopped === 1
+  && sql(`select status from public.email_sequence_enrolments where workspace_id='${ws}' and email='files@filed.test';`) === 'replied');
+pass('REPLY_STATUS_SAVED', sql(`select reply_check_status||'|'||(replies_checked_at is not null) from public.email_sending_settings where workspace_id='${ws}';`) === 'on|true');
+pass('REPLY_NO_PERMISSION_RECORDED', (await rpc('record_rev_email_replies', { target_workspace_id: ws, target_replies: [], target_checked_at: null, target_status: 'needs_permission' })).status === 200
+  && sql(`select reply_check_status from public.email_sending_settings where workspace_id='${ws}';`) === 'needs_permission');
+pass('REPLY_AUDITED', sql(`select count(*) from public.audit_log where workspace_id='${ws}' and action='email.sequence.replied';`) === '1');
 console.log('EMAIL_SEQUENCES_LOCAL_VALIDATION=PASS');

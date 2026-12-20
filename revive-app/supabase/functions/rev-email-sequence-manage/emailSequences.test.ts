@@ -5,7 +5,7 @@ import { handleEnrol } from '../rev-email-sequence-enrol/enrolBoundary.ts';
 import { refusalFromDatabase } from '../_shared/emailSequenceBoundary.ts';
 import { composeEmail, personalise } from '../rev-email-sequence-run/composeEmail.ts';
 import { runSequences } from '../rev-email-sequence-run/runSequences.ts';
-import { MailPermissionMissing, refreshMailToken, sendGraphMail } from '../rev-email-sequence-run/graphMailSender.ts';
+import { MailPermissionMissing, readInboxSenders, refreshMailToken, sendGraphMail } from '../rev-email-sequence-run/graphMailSender.ts';
 import { handleUnsubscribe } from '../rev-email-unsubscribe/unsubscribeBoundary.ts';
 
 const ws = '11111111-1111-4111-8111-111111111111', actor = '22222222-2222-4222-8222-222222222222', rid = '44444444-4444-4444-8444-444444444444';
@@ -84,7 +84,7 @@ const config = { clientId: ws, clientSecret: 'secret', authority: 'common' };
 const tokenReply = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 test('mail token: needs Mail.Send; a refused refresh means permission is missing', async () => {
   const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send', refresh_token: 'r2' }) as typeof fetch);
-  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2' });
+  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2', canReadReplies: false });
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'Calendars.ReadWrite' }) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ error: 'invalid_grant' }, 400) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken({ ...config, clientId: 'x' }, 'r1', tokenReply({}) as typeof fetch), /configuration/);
@@ -151,4 +151,33 @@ test('attachments: the runner fetches each file and Outlook gets them as file at
   const calls: RequestInit[] = [];
   await sendGraphMail('tok', { ...composeEmail(claim, links), attachments: [{ name: 'a.png', contentType: 'image/png', contentBytes: 'iVBO' }] }, (async (_u: string, init: RequestInit) => { calls.push(init); return new Response(null, { status: 202 }); }) as unknown as typeof fetch);
   assert.deepEqual(JSON.parse(String(calls[0].body)).message.attachments, [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'a.png', contentType: 'image/png', contentBytes: 'iVBO' }]);
+});
+test('replies: whoever replied is stopped before anything is sent; no permission means carry on and say so', async () => {
+  const order: string[] = []; const recorded: unknown[] = [];
+  const sender = { send: async () => { order.push('send'); return { messageId: null }; }, readReplies: async (since: string) => { order.push('read:' + since); return { replies: [{ email: 'jo@acme.co.uk', receivedAt: '2026-12-21T10:00:00.000Z' }, { email: 'stranger@x.test', receivedAt: '2026-12-21T11:00:00.000Z' }], checkedAt: '2026-12-21T12:00:00.000Z' }; } };
+  const deps = runDeps({ openSender: async () => sender, watchReplies: async () => ({ since: '2026-12-20T09:00:00Z', emails: ['Jo@Acme.co.uk'] }), recordReplies: async (...a: unknown[]) => { order.push('record'); recorded.push(a); }, claim: async () => { order.push('claim'); return []; } });
+  await runSequences(deps);
+  assert.deepEqual(order, ['read:2026-12-20T09:00:00Z', 'record', 'claim']);
+  assert.deepEqual(recorded[0], [ws, [{ email: 'jo@acme.co.uk', received_at: '2026-12-21T10:00:00.000Z' }], '2026-12-21T12:00:00.000Z', 'on']);
+  const noRead: unknown[] = []; let claimed = 0;
+  await runSequences(runDeps({ watchReplies: async () => ({ since: 'x', emails: [] }), recordReplies: async (...a: unknown[]) => { noRead.push(a); }, claim: async () => { claimed++; return []; } }));
+  assert.deepEqual(noRead, [[ws, [], null, 'needs_permission']]); assert.equal(claimed, 1);
+  let claimedAfterFail = 0;
+  const r = await runSequences(runDeps({ openSender: async () => ({ ...sender, readReplies: async () => { throw new Error('inbox down'); } }), watchReplies: async () => ({ since: 'x', emails: ['a@b.co'] }), recordReplies: async () => undefined, claim: async () => { claimedAfterFail++; return []; } }));
+  assert.equal(claimedAfterFail, 0); assert.equal(r.skipped, 1);
+});
+test('replies: inbox read takes sender and time only, skips automatic replies, and follows pages', async () => {
+  const urls: string[] = [];
+  const pages = [
+    { value: [{ from: { emailAddress: { address: 'Jo@Acme.co.uk' } }, receivedDateTime: '2026-12-21T10:00:00Z', subject: 'Re: Quick idea' }, { from: { emailAddress: { address: 'sam@beta.co.uk' } }, receivedDateTime: '2026-12-21T10:05:00Z', subject: 'Automatic reply: Quick idea' }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/next' },
+    { value: [{ from: { emailAddress: { address: 'kim@gamma.co.uk' } }, receivedDateTime: '2026-12-21T11:00:00Z', subject: 'Out of Office' }] },
+  ];
+  const f = (async (url: string) => { urls.push(url); return new Response(JSON.stringify(pages[urls.length - 1])); }) as unknown as typeof fetch;
+  const out = await readInboxSenders('tok', '2026-12-20T09:00:00Z', f);
+  assert.deepEqual(out.replies, [{ email: 'jo@acme.co.uk', receivedAt: '2026-12-21T10:00:00.000Z' }]);
+  assert.match(decodeURIComponent(urls[0]), /\$select=from,receivedDateTime,subject/); assert.doesNotMatch(urls[0], /body/);
+  assert.equal(urls.length, 2); assert.ok(Math.abs(Date.parse(out.checkedAt) - Date.now()) < 5000); // all pages read, so checked up to now
+  const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic' }) as typeof fetch);
+  assert.equal(ok.canReadReplies, true);
+  await assert.rejects(readInboxSenders('tok', 'x', f));
 });

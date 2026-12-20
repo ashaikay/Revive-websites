@@ -43,7 +43,7 @@ export async function handleCalendarOAuthStart(request: Request, deps: CalendarO
     const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
     const url = new URL(`https://login.microsoftonline.com/${deps.authority}/oauth2/v2.0/authorize`);
     const scope = sendConsent
-      ? 'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send'
+      ? 'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic'
       : writeConsent
       ? 'offline_access https://graph.microsoft.com/Calendars.ReadWrite'
       : 'offline_access https://graph.microsoft.com/Calendars.Read';
