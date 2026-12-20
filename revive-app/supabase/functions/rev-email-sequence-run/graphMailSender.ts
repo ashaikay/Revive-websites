@@ -29,7 +29,10 @@ export async function sendGraphMail(accessToken: string, email: ComposedEmail, f
   const response = await fetchImpl('https://graph.microsoft.com/v1.0/me/sendMail', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: { subject: email.subject, body: { contentType: 'HTML', content: email.html }, toRecipients: [{ emailAddress: { address: email.to } }] }, saveToSentItems: true }),
+    body: JSON.stringify({ message: {
+      subject: email.subject, body: { contentType: 'HTML', content: email.html }, toRecipients: [{ emailAddress: { address: email.to } }],
+      ...(email.attachments?.length ? { attachments: email.attachments.map((a) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.name, contentType: a.contentType, contentBytes: a.contentBytes })) } : {}),
+    }, saveToSentItems: true }),
   });
   if (response.status !== 202) throw new Error(`Send refused (${response.status})`);
   return { messageId: null };

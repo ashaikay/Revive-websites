@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_SETTINGS, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
+import { ATTACHMENT_ACCEPT, DEFAULT_SETTINGS, MAX_ATTACHMENT_BYTES, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
 import '@/styles/rev-brand.css';
 
 // Follow-up emails (Email Automation). Leads are added from the Leads list; this panel sets up the
@@ -12,7 +12,10 @@ const MESSAGES: Record<string, string> = {
   sequence_unavailable: 'That sequence is no longer available.',
   mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it on the REV page.',
   unavailable: 'Not saved. Try again.',
+  too_large: 'Files can be up to 2.5 MB in total per email.',
+  wrong_type: 'Attach a PDF, image (PNG, JPG, GIF), Word, Excel, PowerPoint, TXT or CSV file.',
 };
+const size = (bytes: number) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const STATUS: Record<string, string> = { active: 'Active', completed: 'Finished', replied: 'Replied', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Not delivered' };
 const newId = () => crypto.randomUUID();
 const blankStep = (delayDays: number): SequenceStep => ({ delayDays, subject: '', body: '' });
@@ -98,10 +101,26 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     setEditing({ ...editing, steps });
     if (target) requestAnimationFrame(() => { target.el.focus(); target.el.setSelectionRange(start + token.length, start + token.length); });
   };
+  // Upload the chosen file, then add it to that email (up to 3 files, 2.5 MB in total).
+  const attach = async (index: number, file: File | undefined) => {
+    if (!editing || !file) return;
+    const current = editing.steps[index].attachments ?? [];
+    if (current.length >= 3) { setNotice({ tone: 'error', text: 'Up to 3 files per email.' }); return; }
+    if (current.reduce((t, a) => t + a.sizeBytes, 0) + file.size > MAX_ATTACHMENT_BYTES) { setNotice({ tone: 'error', text: MESSAGES.too_large }); return; }
+    setBusy(true); setNotice(null);
+    const result = await api.upload(workspaceId, file);
+    setBusy(false);
+    if (!result.ok) { setNotice({ tone: 'error', text: MESSAGES[result.code] ?? 'File not attached. Try again.' }); return; }
+    setEditing((e) => { if (!e) return e; const steps = [...e.steps]; steps[index] = { ...steps[index], attachments: [...(steps[index].attachments ?? []), result.attachment] }; return { ...e, steps }; });
+  };
+  const detach = (index: number, id: string) => {
+    if (!editing) return;
+    const steps = [...editing.steps]; steps[index] = { ...steps[index], attachments: (steps[index].attachments ?? []).filter((a) => a.id !== id) }; setEditing({ ...editing, steps });
+  };
   const saveSequence = async () => {
     if (!editing) return;
     const ok = await run({ action: 'save', requestId: newId(), sequenceId: editing.id, name: editing.name.trim(), active: editing.active, expectedVersion: editing.version,
-      steps: editing.steps.map((s) => ({ delayDays: s.delayDays, subject: s.subject.trim(), body: s.body })) }, 'Sequence saved.');
+      steps: editing.steps.map((s) => ({ delayDays: s.delayDays, subject: s.subject.trim(), body: s.body, ...(s.attachments?.length ? { attachmentIds: s.attachments.map((a) => a.id) } : {}) })) }, 'Sequence saved.');
     if (ok) setEditing(null);
   };
 
@@ -172,7 +191,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
         {state.sequences.map((q: Sequence) => (
           <li key={q.id} className="rev-email-row">
             <span><strong>{q.name}</strong> <span className="text-neutral-600 text-sm">· {q.steps.length} {q.steps.length === 1 ? 'email' : 'emails'}{q.active ? '' : ' · paused'}</span></span>
-            <button type="button" className="btn-secondary" onClick={() => setEditing({ id: q.id, name: q.name, active: q.active, version: q.version, steps: q.steps.map((s) => ({ ...s })) })}>Edit</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditing({ id: q.id, name: q.name, active: q.active, version: q.version, steps: q.steps.map((s) => ({ ...s, attachments: [...(s.attachments ?? [])] })) })}>Edit</button>
           </li>
         ))}
       </ul>
@@ -193,9 +212,13 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
               <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onFocus={(e) => { lastField.current = { index: i, part: 'body', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
               <div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-neutral-600">Insert:</span>{FIELDS.map((f) => <button key={f.token} type="button" className="btn-secondary" onMouseDown={(e) => e.preventDefault()} onClick={() => insertField(i, f.token)}>{f.label}</button>)}
                 {i > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}>Remove</button>}</div>
+              <div className="flex flex-wrap gap-2 items-center text-sm">
+                {(step.attachments ?? []).map((a) => <span key={a.id} className="rev-email-file">📎 {a.name} <span className="text-neutral-600">({size(a.sizeBytes)})</span> <button type="button" className="btn-secondary" aria-label={`Remove ${a.name}`} onClick={() => detach(i, a.id)}>×</button></span>)}
+                {(step.attachments ?? []).length < 3 && <label className="btn-secondary cursor-pointer">Attach file<input type="file" className="sr-only" accept={ATTACHMENT_ACCEPT} disabled={busy} aria-label={`Attach a file to email ${i + 1}`} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void attach(i, file); }} /></label>}
+              </div>
             </fieldset>
           ))}
-          <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Your address and an unsubscribe link are added to every email.</p>
+          <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Attach up to 3 files per email (2.5 MB in total). Your address and an unsubscribe link are added to every email.</p>
           <div className="flex flex-wrap gap-2">
             {editing.steps.length < MAX_STEPS && editing.steps[editing.steps.length - 1].delayDays + 3 <= MAX_DAY && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(editing.steps[editing.steps.length - 1].delayDays + 3)] })}>+ Add email</button>}
             <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>

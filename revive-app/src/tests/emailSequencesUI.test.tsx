@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type EmailSequencesApi, type EmailSequencesState } fr
 
 const ws = '11111111-1111-4111-8111-111111111111', tok = '77777777-7777-4777-8777-777777777777';
 const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], mailboxes: [], ...over });
-const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x') });
+const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x'), upload: vi.fn(async (_ws: string, f: File) => ({ ok: true as const, attachment: { id: '88888888-8888-4888-8888-888888888888', name: f.name, mimeType: 'application/pdf', sizeBytes: f.size } })) });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Follow-up emails panel', () => {
@@ -51,6 +51,29 @@ describe('Follow-up emails panel', () => {
     subject.focus(); subject.setSelectionRange(6, 6);
     fireEvent.click(screen.getAllByRole('button', { name: 'Company' })[0]);
     expect((screen.getAllByLabelText('Subject')[0] as HTMLInputElement).value).toBe('Hello {{company}}');
+  });
+  it('attaches a file to an email and saves it with the sequence', async () => {
+    const a = api(state());
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
+    const file = new File(['%PDF-1.4'], 'Brochure.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Attach a file to email 1'), { target: { files: [file] } });
+    expect(await screen.findByText(/Brochure\.pdf/)).toBeInTheDocument();
+    expect(a.upload).toHaveBeenCalledWith(ws, file);
+    fireEvent.click(screen.getByRole('button', { name: 'Save sequence' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledTimes(1));
+    const body = a.call.mock.calls[0][1] as { steps: { attachmentIds?: string[] }[] };
+    expect(body.steps[0].attachmentIds).toEqual(['88888888-8888-4888-8888-888888888888']);
+    expect(body.steps[1].attachmentIds).toBeUndefined();
+  });
+  it('refuses files over 2.5 MB before uploading', async () => {
+    const a = api(state());
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
+    const big = new File([new Uint8Array(2621441)], 'Big.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Attach a file to email 1'), { target: { files: [big] } });
+    expect(await screen.findByText('Files can be up to 2.5 MB in total per email.')).toBeInTheDocument();
+    expect(a.upload).not.toHaveBeenCalled();
   });
   it('switches on once the sender details are there, and shows a refusal plainly', async () => {
     const a = api(state({ settings: { ...DEFAULT_SETTINGS, senderName: 'Bright Care', businessAddress: '1 High St', version: 2 } }), { ok: false, code: 'not_allowed' });
