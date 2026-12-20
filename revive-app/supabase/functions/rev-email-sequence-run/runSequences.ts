@@ -1,6 +1,10 @@
 import { composeEmail, type ClaimedAttachment, type ClaimedSend, type ComposedEmail, type EmailAttachment } from './composeEmail.ts';
 
-export interface MailSender { send(email: ComposedEmail): Promise<{ messageId: string | null }>; }
+export interface MailSender {
+  send(email: ComposedEmail): Promise<{ messageId: string | null }>;
+  // Present only when the mailbox allowed REV to see who replied (Mail.ReadBasic).
+  readReplies?(since: string): Promise<{ replies: { email: string; receivedAt: string }[]; checkedAt: string }>;
+}
 export interface RunDependencies {
   provider: string | undefined;           // unset/'off' = nothing is claimed or sent
   unsubscribePage: string | undefined;
@@ -10,6 +14,8 @@ export interface RunDependencies {
   claim(limit: number, workspaceId: string): Promise<unknown>;
   record(sendId: string, outcome: 'sent' | 'failed', messageId: string | null): Promise<void>;
   loadAttachment?(storagePath: string): Promise<Uint8Array>; // private file from the rev-email-attachments bucket
+  watchReplies?(workspaceId: string): Promise<unknown>; // { since, emails } of leads still in a sequence
+  recordReplies?(workspaceId: string, replies: { email: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isClaim = (v: unknown, workspaceId: string): v is ClaimedSend => {
@@ -41,6 +47,22 @@ async function loadFiles(item: ClaimedSend, deps: RunDependencies): Promise<Emai
 
 // Per business: open its own mailbox first; only then claim that business's due emails.
 // So a mailbox without permission never uses up a step, and nothing is marked sent that was not.
+// Before sending, stop anyone who has replied. If the mailbox can't show replies, say so and carry on as before;
+// if the check itself fails, send nothing for that business this run, so a reply is never missed.
+async function checkReplies(workspaceId: string, sender: MailSender, deps: RunDependencies): Promise<boolean> {
+  if (!deps.watchReplies || !deps.recordReplies) return true;
+  try {
+    if (!sender.readReplies) { await deps.recordReplies(workspaceId, [], null, 'needs_permission'); return true; }
+    const watch = await deps.watchReplies(workspaceId) as { since?: unknown; emails?: unknown } | null;
+    const emails = Array.isArray(watch?.emails) ? new Set(watch!.emails.filter((e): e is string => typeof e === 'string').map((e) => e.toLowerCase())) : null;
+    if (!emails || typeof watch?.since !== 'string') return false;
+    if (emails.size === 0) { await deps.recordReplies(workspaceId, [], new Date().toISOString(), 'on'); return true; }
+    const found = await sender.readReplies(watch.since);
+    await deps.recordReplies(workspaceId, found.replies.filter((r) => emails.has(r.email)).map((r) => ({ email: r.email, received_at: r.receivedAt })), found.checkedAt, 'on');
+    return true;
+  } catch { return false; }
+}
+
 export async function runSequences(deps: RunDependencies, limit = 50) {
   const result = { status: 'ran' as 'ran' | 'provider_off', sent: 0, failed: 0, skipped: 0 };
   if (!deps.provider || deps.provider === 'off') return { ...result, status: 'provider_off' as const };
@@ -53,6 +75,7 @@ export async function runSequences(deps: RunDependencies, limit = 50) {
     let sender: MailSender | null = null;
     try { sender = await deps.openSender(workspaceId); } catch { sender = null; }
     if (!sender) { result.skipped++; continue; }
+    if (!await checkReplies(workspaceId, sender, deps)) { result.skipped++; continue; }
     let claimed: unknown;
     try { claimed = await deps.claim(limit, workspaceId); } catch { result.skipped++; continue; }
     if (!Array.isArray(claimed)) continue;

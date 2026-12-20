@@ -75,6 +75,14 @@ describe('Follow-up emails panel', () => {
     expect(await screen.findByText('Files can be up to 2.5 MB in total per email.')).toBeInTheDocument();
     expect(a.upload).not.toHaveBeenCalled();
   });
+  it('asks for Reconnect when replies cannot be seen yet, and says when they can', async () => {
+    const box = { connectionId: tok, email: 'info@revivementors.com' };
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state({ mailboxes: [box], settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: box.email, senderStatus: 'ok', replyCheck: 'needs_permission' } }))} />);
+    expect(await screen.findByText('Press Reconnect so REV can see when a lead replies and stop their emails.')).toBeInTheDocument();
+    cleanup();
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state({ mailboxes: [box], settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: box.email, senderStatus: 'ok', replyCheck: 'on' } }))} />);
+    expect(await screen.findByText(/Replies stop the emails automatically/)).toBeInTheDocument();
+  });
   it('switches on once the sender details are there, and shows a refusal plainly', async () => {
     const a = api(state({ settings: { ...DEFAULT_SETTINGS, senderName: 'Bright Care', businessAddress: '1 High St', version: 2 } }), { ok: false, code: 'not_allowed' });
     render(<EmailSequencesPanel workspaceId={ws} api={a} />);
