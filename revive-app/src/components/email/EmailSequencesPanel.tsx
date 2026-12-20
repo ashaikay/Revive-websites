@@ -1,0 +1,244 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ATTACHMENT_ACCEPT, DEFAULT_SETTINGS, MAX_ATTACHMENT_BYTES, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
+import '@/styles/rev-brand.css';
+
+// Follow-up emails (Email Automation). Leads are added from the Leads list; this panel sets up the
+// emails, the sending switch and limits, and shows who is in a sequence. Nothing sends while the switch is off.
+const MESSAGES: Record<string, string> = {
+  not_allowed: 'Only an owner or admin can change this.',
+  stale: 'Someone else changed this. Reload and try again.',
+  address_required: 'Add your sender name and business address first.',
+  invalid: 'Check the details and try again.',
+  sequence_unavailable: 'That sequence is no longer available.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it on the REV page.',
+  unavailable: 'Not saved. Try again.',
+  too_large: 'Files can be up to 2.5 MB in total per email.',
+  wrong_type: 'Attach a PDF, image (PNG, JPG, GIF), Word, Excel, PowerPoint, TXT or CSV file.',
+};
+const size = (bytes: number) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const STATUS: Record<string, string> = { active: 'Active', completed: 'Finished', replied: 'Replied', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Not delivered' };
+const newId = () => crypto.randomUUID();
+const blankStep = (delayDays: number): SequenceStep => ({ delayDays, subject: '', body: '' });
+const MAX_STEPS = 10;
+const MAX_DAY = 90;
+const STARTER: SequenceStep[] = [
+  { delayDays: 0, subject: 'Quick question, {{first_name}}', body: 'Hi {{first_name}},\n\nI help businesses like {{company}} save time. Would a short call this week be useful?\n\nThanks' },
+  { delayDays: 3, subject: 'Re: Quick question', body: 'Hi {{first_name}}, just checking you saw my last email. Happy to send more details.' },
+];
+// Ten emails over two months, aimed at getting noticed and starting a collaboration. Any reply stops it.
+const COLLABORATE: SequenceStep[] = [
+  { delayDays: 0, subject: 'Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nI came across {{company}} and liked what you\'re doing. I had a quick idea that could help you win more customers.\n\nWould you be open to a short chat this week?\n\nThanks' },
+  { delayDays: 3, subject: 'Re: Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nJust bumping this up in case it got buried. Happy to share the idea by email first. Just reply "send it".' },
+  { delayDays: 7, subject: 'How we helped a business like {{company}}', body: 'Hi {{first_name}},\n\nA business we work with was losing enquiries because nobody followed up fast enough. A few simple changes and they now answer every enquiry within minutes.\n\nI think something similar could work for {{company}}. Worth 15 minutes?' },
+  { delayDays: 11, subject: 'A 15-minute swap?', body: 'Hi {{first_name}},\n\nAn open offer: 15 minutes on a call and I\'ll share three quick wins for {{company}}, free. If it\'s useful, great. If not, no hard feelings.\n\nShall I send a couple of times?' },
+  { delayDays: 16, subject: 'One thing most small teams miss', body: 'Hi {{first_name}},\n\nThe most common thing we see: enquiries come in, but nobody follows up after the first reply. Two or three polite nudges often double the number who book.\n\nHappy to help {{company}} set that up.' },
+  { delayDays: 21, subject: 'Could we work together, {{first_name}}?', body: 'Hi {{first_name}},\n\nI\'m always looking for businesses to partner with: referrals, joint offers or sharing each other\'s audience. If {{company}} serves similar customers, there could be a good fit both ways.\n\nOpen to a quick chat?' },
+  { delayDays: 28, subject: 'Free resource for {{company}}', body: 'Hi {{first_name}},\n\nI put together a short checklist on turning more website visitors into enquiries. Reply "yes" and I\'ll send it over.' },
+  { delayDays: 35, subject: 'Still worth a chat?', body: 'Hi {{first_name}},\n\nI don\'t want to fill your inbox. Is winning more customers a focus for {{company}} right now, or should I check back later in the year?' },
+  { delayDays: 45, subject: 'Something new that might help {{company}}', body: 'Hi {{first_name}},\n\nWe\'ve just added something new that saves small teams hours each week. If you\'d like a quick look, just reply and I\'ll send a short demo.' },
+  { delayDays: 60, subject: 'Closing the loop', body: 'Hi {{first_name}},\n\nI\'ll stop here so I\'m not a nuisance. If the timing\'s ever right for {{company}}, just reply to this email and I\'ll pick it up.\n\nAll the best' },
+];
+const TEMPLATES = [
+  { label: 'Short follow-up', name: 'Follow-up', steps: STARTER },
+  { label: 'Get noticed & collaborate (10 emails)', name: 'Get noticed & collaborate', steps: COLLABORATE },
+];
+// The date an email would go if a lead were started today, so the timing is easy to picture.
+const sendDate = (days: number, from = new Date()) => new Date(from.getTime() + days * 86400000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const FIELDS = [{ label: 'First name', token: '{{first_name}}' }, { label: 'Company', token: '{{company}}' }];
+
+export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSequencesApi }> = ({ workspaceId, api = emailSequencesApi }) => {
+  const [state, setState] = useState<EmailSequencesState | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState<SendingSettings>(DEFAULT_SETTINGS);
+  const [editing, setEditing] = useState<{ id: string | null; name: string; active: boolean; version: number; steps: SequenceStep[] } | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  // The subject or message box last typed in, so Insert puts the field where the cursor is.
+  const lastField = useRef<{ index: number; part: 'subject' | 'body'; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+
+  const reload = useCallback(async () => {
+    try { const next = await api.load(workspaceId); setState(next); setSettings(next.settings); setLoadFailed(false); }
+    catch { setLoadFailed(true); }
+  }, [api, workspaceId]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const run = async (body: Record<string, unknown>, done: string) => {
+    setBusy(true); setNotice(null);
+    const result = await api.call('rev-email-sequence-manage', { workspaceId, ...body });
+    setBusy(false);
+    if (result.ok) { setNotice({ tone: 'ok', text: done }); await reload(); return true; }
+    setNotice({ tone: 'error', text: MESSAGES[result.code] ?? MESSAGES.unavailable });
+    return false;
+  };
+  const saveSettings = (enabled: boolean) => run({
+    action: 'settings', requestId: newId(), enabled, dailyLimit: settings.dailyLimit, sendFromHour: settings.sendFromHour, sendUntilHour: settings.sendUntilHour,
+    senderName: settings.senderName?.trim() || null, businessAddress: settings.businessAddress?.trim() || null, expectedVersion: state?.settings.version ?? 0,
+  }, enabled ? 'Sending is on.' : 'Saved. Sending is off.');
+  // Sender form Save: the settings, then the signature if it changed.
+  const saveSenderForm = async () => {
+    const ok = await saveSettings(state?.settings.enabled ?? false);
+    const next = settings.signature?.trim() || null;
+    if (ok && next !== (state?.settings.signature ?? null)) await run({ action: 'signature', signature: next }, 'Saved.');
+  };
+  const allowSending = async (connectionId: string) => {
+    setBusy(true); setNotice(null);
+    try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
+    catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
+  };
+  // Put a lead field at the cursor in the box last typed in for that email (the message if none yet).
+  const insertField = (index: number, token: string) => {
+    if (!editing) return;
+    const target = lastField.current && lastField.current.index === index ? lastField.current : null;
+    const part = target?.part ?? 'body';
+    const step = editing.steps[index];
+    const current = step[part];
+    const start = target ? target.el.selectionStart ?? current.length : current.length;
+    const end = target ? target.el.selectionEnd ?? start : start;
+    const next = current.slice(0, start) + token + current.slice(end);
+    if (next.length > (part === 'subject' ? 150 : 5000)) return;
+    const steps = [...editing.steps]; steps[index] = { ...step, [part]: next };
+    setEditing({ ...editing, steps });
+    if (target) requestAnimationFrame(() => { target.el.focus(); target.el.setSelectionRange(start + token.length, start + token.length); });
+  };
+  // Upload the chosen file, then add it to that email (up to 3 files, 2.5 MB in total).
+  const attach = async (index: number, file: File | undefined) => {
+    if (!editing || !file) return;
+    const current = editing.steps[index].attachments ?? [];
+    if (current.length >= 3) { setNotice({ tone: 'error', text: 'Up to 3 files per email.' }); return; }
+    if (current.reduce((t, a) => t + a.sizeBytes, 0) + file.size > MAX_ATTACHMENT_BYTES) { setNotice({ tone: 'error', text: MESSAGES.too_large }); return; }
+    setBusy(true); setNotice(null);
+    const result = await api.upload(workspaceId, file);
+    setBusy(false);
+    if (!result.ok) { setNotice({ tone: 'error', text: MESSAGES[result.code] ?? 'File not attached. Try again.' }); return; }
+    setEditing((e) => { if (!e) return e; const steps = [...e.steps]; steps[index] = { ...steps[index], attachments: [...(steps[index].attachments ?? []), result.attachment] }; return { ...e, steps }; });
+  };
+  const detach = (index: number, id: string) => {
+    if (!editing) return;
+    const steps = [...editing.steps]; steps[index] = { ...steps[index], attachments: (steps[index].attachments ?? []).filter((a) => a.id !== id) }; setEditing({ ...editing, steps });
+  };
+  const saveSequence = async () => {
+    if (!editing) return;
+    const ok = await run({ action: 'save', requestId: newId(), sequenceId: editing.id, name: editing.name.trim(), active: editing.active, expectedVersion: editing.version,
+      steps: editing.steps.map((s) => ({ delayDays: s.delayDays, subject: s.subject.trim(), body: s.body, ...(s.attachments?.length ? { attachmentIds: s.attachments.map((a) => a.id) } : {}) })) }, 'Sequence saved.');
+    if (ok) setEditing(null);
+  };
+
+  if (loadFailed) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Couldn't load. <button type="button" className="btn-secondary ml-2" onClick={() => void reload()}>Retry</button></p></section>;
+  if (!state) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Loading…</p></section>;
+
+  const saved = state.settings;
+  // "3 of 10 sent · email 4 on Wed 23 Dec", so it's clear where a lead is and when to stop them.
+  const progress = (e: typeof state.enrolments[number]) => {
+    const total = state.sequences.find((q) => q.id === e.sequenceId)?.steps.length ?? 0;
+    const sent = Math.max(0, e.nextPosition - 1);
+    const next = e.status === 'active' && e.nextSendAt && e.nextPosition <= total ? ` · email ${e.nextPosition} on ${new Date(e.nextSendAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : '';
+    return total ? ` · ${sent} of ${total} sent${next}` : next;
+  };
+  const active = state.enrolments.filter((e) => e.status === 'active');
+  const canEnable = Boolean(settings.senderName?.trim() && settings.businessAddress?.trim());
+  const valid = editing && editing.name.trim() && editing.steps.every((s, i) => s.subject.trim() && s.body.trim() && (i === 0 || (s.delayDays > editing.steps[i - 1].delayDays && s.delayDays <= MAX_DAY)));
+
+  return (
+    <section className="rev-hub-surface p-4 my-4 rev-email-sequences" aria-labelledby="email-sequences-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="email-sequences-heading" className="text-xl font-semibold">Follow-up emails</h2>
+          <p className="text-neutral-600 text-sm">Send leads a series of emails, at least a day apart. Stops when they reply. Press Stop on a lead at any time.</p>
+        </div>
+        <span role="status" className={`rev-email-switch ${saved.enabled ? 'is-on' : 'is-off'}`}>{saved.enabled ? 'Sending on' : 'Sending off'}</span>
+      </div>
+
+      <div className="rev-email-sender mt-4">
+        <span className="text-sm font-semibold">Send from</span>
+        {state.mailboxes.length === 0
+          ? <p className="text-neutral-600 text-sm">Connect your Outlook on the REV page first.</p>
+          : <div className="flex flex-wrap items-center gap-2 mt-1">
+            <select aria-label="Send from" value={saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
+              <option value="">Choose a mailbox</option>
+              {state.mailboxes.map((m) => <option key={m.connectionId} value={m.connectionId}>{m.email}</option>)}
+            </select>
+            {saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
+          </div>}
+        {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">Outlook hasn't allowed sending yet. Press Allow sending.</p>}
+        {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.{saved.replyCheck === 'on' ? ' Replies stop the emails automatically.' : ''}</p>}
+        {saved.senderStatus === 'ok' && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
+      </div>
+
+      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {saved.enabled
+          ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => void saveSettings(false)}>Turn sending off</button>
+          : <button type="button" className="btn-primary" disabled={busy || !canEnable} title={canEnable ? undefined : 'Add your sender name and address first'} onClick={() => void saveSettings(true)}>Turn sending on</button>}
+        <button type="button" className="btn-secondary" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>Sender and limits</button>
+      </div>
+
+      {showSettings && (
+        <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSenderForm(); }}>
+          <label className="flex flex-col text-sm">Sender name<input type="text" maxLength={80} value={settings.senderName ?? ''} onChange={(e) => setSettings({ ...settings, senderName: e.target.value })} /></label>
+          <label className="flex flex-col text-sm">Emails a day (max 200)<input type="number" min={1} max={200} value={settings.dailyLimit} onChange={(e) => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Business address (shown in every email)<input type="text" maxLength={300} value={settings.businessAddress ?? ''} onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })} /></label>
+          <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
+          <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
+        </form>
+      )}
+
+      <h3 className="mt-6 font-semibold">Sequences</h3>
+      {state.sequences.length === 0 && !editing && <p className="text-neutral-600 text-sm">No sequences yet.</p>}
+      <ul className="mt-2 flex flex-col gap-2">
+        {state.sequences.map((q: Sequence) => (
+          <li key={q.id} className="rev-email-row">
+            <span><strong>{q.name}</strong> <span className="text-neutral-600 text-sm">· {q.steps.length} {q.steps.length === 1 ? 'email' : 'emails'}{q.active ? '' : ' · paused'}</span></span>
+            <button type="button" className="btn-secondary" onClick={() => setEditing({ id: q.id, name: q.name, active: q.active, version: q.version, steps: q.steps.map((s) => ({ ...s, attachments: [...(s.attachments ?? [])] })) })}>Edit</button>
+          </li>
+        ))}
+      </ul>
+      {!editing && <div className="flex flex-wrap gap-2 my-3">{TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
+
+      {editing && (
+        <form className="mt-3 flex flex-col gap-3" aria-label="Edit sequence" onSubmit={(e) => { e.preventDefault(); void saveSequence(); }}>
+          <div className="flex flex-wrap gap-3 items-end">
+            <label className="flex flex-col text-sm grow">Name<input type="text" maxLength={80} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />Active</label>
+          </div>
+          {editing.steps.map((step, i) => (
+            <fieldset key={i} className="rev-email-step">
+              <legend className="text-sm font-semibold">{i === 0 ? 'Email 1 · straight away' : `Email ${i + 1} · day ${step.delayDays}`}</legend>
+              <p className="text-neutral-600 text-xs">If you start a lead today, this goes on {sendDate(step.delayDays)}.</p>
+              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays + 1} max={MAX_DAY} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
+              <label className="flex flex-col text-sm">Subject<input type="text" maxLength={150} value={step.subject} onFocus={(e) => { lastField.current = { index: i, part: 'subject', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, subject: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onFocus={(e) => { lastField.current = { index: i, part: 'body', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              <div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-neutral-600">Insert:</span>{FIELDS.map((f) => <button key={f.token} type="button" className="btn-secondary" onMouseDown={(e) => e.preventDefault()} onClick={() => insertField(i, f.token)}>{f.label}</button>)}
+                {i > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}>Remove</button>}</div>
+              <div className="flex flex-wrap gap-2 items-center text-sm">
+                {(step.attachments ?? []).map((a) => <span key={a.id} className="rev-email-file">📎 {a.name} <span className="text-neutral-600">({size(a.sizeBytes)})</span> <button type="button" className="btn-secondary" aria-label={`Remove ${a.name}`} onClick={() => detach(i, a.id)}>×</button></span>)}
+                {(step.attachments ?? []).length < 3 && <label className="btn-secondary cursor-pointer">Attach file<input type="file" className="sr-only" accept={ATTACHMENT_ACCEPT} disabled={busy} aria-label={`Attach a file to email ${i + 1}`} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void attach(i, file); }} /></label>}
+              </div>
+            </fieldset>
+          ))}
+          <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Attach up to 3 files per email (2.5 MB in total). Your address and an unsubscribe link are added to every email.</p>
+          <div className="flex flex-wrap gap-2">
+            {editing.steps.length < MAX_STEPS && editing.steps[editing.steps.length - 1].delayDays + 3 <= MAX_DAY && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(editing.steps[editing.steps.length - 1].delayDays + 3)] })}>+ Add email</button>}
+            <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>
+            <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      <h3 className="mt-6 font-semibold">In a sequence{active.length > 0 ? ` (${active.length})` : ''}</h3>
+      {state.enrolments.length === 0 ? <p className="text-neutral-600 text-sm">Nobody yet. Add companies from your Leads list.</p> : (
+        <ul className="mt-2 flex flex-col gap-2">
+          {state.enrolments.map((e) => (
+            <li key={e.id} className="rev-email-row">
+              <span>{e.email} <span className="text-neutral-600 text-sm">· {STATUS[e.status] ?? e.status}{progress(e)}</span></span>
+              {e.status === 'active' && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run({ action: 'stop', enrolmentId: e.id }, 'Stopped.')}>Stop</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+};

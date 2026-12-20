@@ -29,8 +29,9 @@ export async function handleCalendarOAuthStart(request: Request, deps: CalendarO
     const raw = await request.text();
     if (raw.length > 1024) return reply(400, { error: 'Invalid request.' });
     const body = JSON.parse(raw);
-    if (!body || typeof body !== 'object' || Array.isArray(body) || !['connectionId,workspaceId','accessMode,connectionId,workspaceId'].includes(Object.keys(body).sort().join(',')) || !uuid.test(body.workspaceId) || !uuid.test(body.connectionId) || (body.accessMode !== undefined && body.accessMode !== 'write')) return reply(400, { error: 'Invalid request.' });
-    const writeConsent = body.accessMode === 'write';
+    if (!body || typeof body !== 'object' || Array.isArray(body) || !['connectionId,workspaceId','accessMode,connectionId,workspaceId'].includes(Object.keys(body).sort().join(',')) || !uuid.test(body.workspaceId) || !uuid.test(body.connectionId) || (body.accessMode !== undefined && body.accessMode !== 'write' && body.accessMode !== 'send')) return reply(400, { error: 'Invalid request.' });
+    const writeConsent = body.accessMode === 'write' || body.accessMode === 'send';
+    const sendConsent = body.accessMode === 'send'; // Email Automation: also ask Outlook for permission to send email.
     const userId = await deps.getUserId(authorization);
     if (!userId || !uuid.test(userId)) return reply(401, { error: 'Authentication required.' });
     if (!await deps.canManage(authorization, body.workspaceId, userId) || !await deps.hasConnection(authorization, body.workspaceId, body.connectionId)) return reply(403, { error: 'Calendar connection unavailable.' });
@@ -41,7 +42,9 @@ export async function handleCalendarOAuthStart(request: Request, deps: CalendarO
     const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
     const url = new URL(`https://login.microsoftonline.com/${deps.authority}/oauth2/v2.0/authorize`);
-    const scope = writeConsent
+    const scope = sendConsent
+      ? 'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic'
+      : writeConsent
       ? 'offline_access https://graph.microsoft.com/Calendars.ReadWrite'
       : 'offline_access https://graph.microsoft.com/Calendars.Read';
     url.search = new URLSearchParams({ client_id: deps.clientId, response_type: 'code', redirect_uri: redirect.href, response_mode: 'query', scope, state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account' }).toString();

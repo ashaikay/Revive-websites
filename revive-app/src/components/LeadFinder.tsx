@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, SOURCE_LABEL, STAGE_LABEL,
   type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome,
@@ -6,7 +6,7 @@ import {
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
 
-type Tab = 'leads' | 'customers' | 'find' | 'add';
+type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add';
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
@@ -23,7 +23,7 @@ const byNextStep = (a: Lead, b: Lead) => (a.nextActionAt ?? '9999').localeCompar
  * outcomes), Customers (won), Find (brief + scored search + weekly auto-find; Lead Generation
  * only), Add (person or business). canFind = the business has Lead Generation.
  */
-export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }: { workspaceId: string; canFind?: boolean; initialTab?: Tab }) {
+export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', emails }: { workspaceId: string; canFind?: boolean; initialTab?: Tab; emails?: ReactNode }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [customers, setCustomers] = useState<Lead[]>([]);
@@ -139,6 +139,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }
         <button type="button" role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('leads')}>YOUR LEADS</button>
         <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('customers')}>CUSTOMERS</button>
         {canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>}
+        {emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>FOLLOW-UP EMAILS</button>}
         <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
       </nav>
 
@@ -174,6 +175,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }
         </section>
       )}
 
+      {tab === 'emails' && emails}
+
       {tab === 'find' && canFind && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} />}
 
       {tab === 'add' && (
@@ -191,7 +194,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads' }
         </form>
       )}
 
-      <p className="text-xs text-neutral-500">REV never contacts anyone for you.</p>
+      <p className="text-xs text-neutral-500">REV only emails leads you put on a follow-up sequence.</p>
     </div>
   );
 }

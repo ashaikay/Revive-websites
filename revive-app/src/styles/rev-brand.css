@@ -1,0 +1,65 @@
+/* REV brand layer: matches revivementors.com (navy, indigo-to-cyan gradient, Inter). Loaded last. */
+:root { --rev-navy:#0b0d17; --rev-navy-2:#141827; --rev-indigo:#4f46e5; --rev-cyan:#0ea5e9; --rev-gradient:linear-gradient(135deg,#6366f1 0%,#0ea5e9 100%); }
+
+/* Shell: dark sidebar like the website header */
+.rev-app-shell { background:#f5f6fb; --rev-shell-canvas:#f5f6fb; --rev-shell-accent:#4f46e5; --rev-shell-line:#e6e8f0; --rev-shell-ink:#151826; --rev-shell-muted:#5b6275; }
+.rev-shell-sidebar, .rev-shell-drawer { background:var(--rev-navy); color:#fff; --rev-shell-ink:#fff; --rev-shell-muted:rgba(255,255,255,.6); --rev-shell-line:rgba(255,255,255,.08); border-right:0; }
+.rev-shell-mark { background:var(--rev-gradient); box-shadow:0 6px 20px rgba(99,102,241,.45); }
+.rev-shell-workspace { background:rgba(255,255,255,.04); border-color:rgba(255,255,255,.08); }
+.rev-shell-workspace select { color:#fff; }
+.rev-shell-workspace select option { color:#151826; }
+.rev-shell-nav button { color:rgba(255,255,255,.72); }
+.rev-shell-nav button:hover { background:rgba(255,255,255,.06); color:#fff; }
+.rev-shell-nav button[aria-current=page] { background:var(--rev-gradient); color:#fff; box-shadow:0 6px 18px rgba(79,70,229,.35); }
+.rev-shell-avatar { background:rgba(255,255,255,.1); color:#fff; }
+.rev-shell-account button:hover { background:rgba(255,255,255,.06); color:#fff; }
+.rev-shell-topbar { background:#fff; }
+.rev-shell-nav button:focus-visible, .rev-shell-workspace select:focus-visible, .rev-shell-account button:focus-visible { outline-color:#7dd3fc; }
+.rev-shell-skip { background:var(--rev-indigo); }
+
+/* Module bodies */
+body .rev-dashboard,body .rev-scheduling,body .rev-outcomes { --rev-hub-canvas:#f5f6fb; --rev-hub-ink:#151826; --rev-hub-muted:#5b6275; --rev-hub-line:#e6e8f0; --rev-hub-accent:#4f46e5; }
+body .rev-hub-heading h1 { font-weight:800; letter-spacing:-.04em; }
+body .rev-hub-surface,body .rev-scheduling .card,body .rev-scheduling .rev-scheduling-planner { border-radius:16px; border-color:var(--rev-hub-line); box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05); }
+body .rev-scheduling .card { box-shadow:0 1px 2px rgba(16,24,40,.04); }
+
+/* Buttons: website gradient, sentence case */
+body .rev-scheduling .btn-primary,body .rev-dashboard .btn-primary,body .rev-outcomes .btn-primary { background:var(--rev-gradient); border:0; color:#fff; font-weight:600; border-radius:10px; box-shadow:0 4px 14px rgba(79,70,229,.3); transition:transform .15s ease, box-shadow .15s ease; }
+body .rev-scheduling .btn-primary:hover:not(:disabled),body .rev-dashboard .btn-primary:hover,body .rev-outcomes .btn-primary:hover:not(:disabled) { background:var(--rev-gradient); transform:translateY(-1px); box-shadow:0 8px 22px rgba(79,70,229,.38); }
+body .rev-scheduling .btn-secondary { background:#fff; border:1px solid #d9dcea; color:#1f2337; font-weight:600; border-radius:10px; }
+body .rev-scheduling .btn-secondary:hover:not(:disabled) { background:#f1f2fb; border-color:#c4c8e4; }
+body .rev-scheduling :is(.btn-primary,.btn-secondary) { text-transform:lowercase; }
+body .rev-scheduling :is(.btn-primary,.btn-secondary)::first-letter { text-transform:uppercase; }
+body .rev-scheduling :is(input:not([type=checkbox],[type=radio]),select,textarea) { border:1px solid #d9dcea; border-radius:10px; background:#fff; padding:8px 12px; }
+body .rev-scheduling :is(button,input,select,textarea,summary,a,.rev-planner-scroll):focus-visible { outline-color:var(--rev-indigo); }
+body .rev-scheduling summary { font-weight:600; color:#1f2337; }
+
+/* Tabs */
+body .rev-scheduling-views { display:inline-flex; gap:4px; padding:4px; margin:20px 0 24px; background:#fff; border:1px solid var(--rev-hub-line); border-radius:14px; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+body .rev-tab { min-height:44px; padding:0 22px; border-radius:10px; font-weight:600; color:#5b6275; transition:background-color .15s ease,color .15s ease; }
+body .rev-tab:hover { color:#151826; background:#f1f2fb; }
+body .rev-tab-active,body .rev-tab-active:hover { background:var(--rev-gradient); color:#fff; box-shadow:0 4px 14px rgba(79,70,229,.3); }
+
+/* Planner */
+body .rev-scheduling .rev-planner-scroll th { background:#f7f8fc; }
+body .rev-planner-bookoff { display:inline-block; margin-top:6px; font-size:12px; font-weight:600; color:var(--rev-indigo); border-radius:999px; padding:2px 10px; background:#eef0ff; }
+body .rev-planner-bookoff:hover:not(:disabled) { background:#e0e4ff; }
+body .rev-planner-bookoff:disabled { opacity:.45; }
+body .rev-scheduling .rev-planner-scroll .rev-planner-bookoff { min-height:0; }
+body .rev-planner-more summary { min-height:36px; padding:6px 0; font-size:13px; color:var(--rev-indigo); cursor:pointer; }
+body .rev-worker-status { background:#e9fbf3; color:#067647; }
+body .rev-scheduling-feedback { border-color:#c7d2fe; background:#eef2ff; color:#312e81; }
+@media(max-width:767px){ .rev-scheduling-views { display:flex; width:100%; } .rev-tab { flex:1 1 0; padding:0 8px; } }
+@media(prefers-reduced-motion:reduce){ .rev-scheduling .btn-primary,.rev-tab { transition:none; } }
+
+/* Follow-up emails (Email Automation) */
+body .rev-email-switch { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+body .rev-email-switch::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+body .rev-email-switch.is-on { background: #dcfce7; color: #166534; }
+body .rev-email-switch.is-off { background: #f1f5f9; color: #475569; }
+body .rev-email-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+body .rev-email-file { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid #e2e8f0; border-radius: 999px; background: #f8fafc; }
+body .rev-email-step { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 12px; }
+body .rev-email-sequences input, body .rev-email-sequences textarea { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; margin-top: 4px; font: inherit; }
+body .rev-email-sequences button:disabled { opacity: 0.5; cursor: not-allowed; }
+body .rev-email-step > button { align-self: flex-start; }
