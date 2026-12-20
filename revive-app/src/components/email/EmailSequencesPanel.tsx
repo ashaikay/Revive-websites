@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
 import '@/styles/rev-brand.css';
 
@@ -16,10 +16,32 @@ const MESSAGES: Record<string, string> = {
 const STATUS: Record<string, string> = { active: 'Active', completed: 'Finished', replied: 'Replied', unsubscribed: 'Unsubscribed', stopped: 'Stopped', failed: 'Not delivered' };
 const newId = () => crypto.randomUUID();
 const blankStep = (delayDays: number): SequenceStep => ({ delayDays, subject: '', body: '' });
+const MAX_STEPS = 10;
+const MAX_DAY = 90;
 const STARTER: SequenceStep[] = [
   { delayDays: 0, subject: 'Quick question, {{first_name}}', body: 'Hi {{first_name}},\n\nI help businesses like {{company}} save time. Would a short call this week be useful?\n\nThanks' },
   { delayDays: 3, subject: 'Re: Quick question', body: 'Hi {{first_name}}, just checking you saw my last email. Happy to send more details.' },
 ];
+// Ten emails over two months, aimed at getting noticed and starting a collaboration. Any reply stops it.
+const COLLABORATE: SequenceStep[] = [
+  { delayDays: 0, subject: 'Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nI came across {{company}} and liked what you\'re doing. I had a quick idea that could help you win more customers.\n\nWould you be open to a short chat this week?\n\nThanks' },
+  { delayDays: 3, subject: 'Re: Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nJust bumping this up in case it got buried. Happy to share the idea by email first. Just reply "send it".' },
+  { delayDays: 7, subject: 'How we helped a business like {{company}}', body: 'Hi {{first_name}},\n\nA business we work with was losing enquiries because nobody followed up fast enough. A few simple changes and they now answer every enquiry within minutes.\n\nI think something similar could work for {{company}}. Worth 15 minutes?' },
+  { delayDays: 11, subject: 'A 15-minute swap?', body: 'Hi {{first_name}},\n\nAn open offer: 15 minutes on a call and I\'ll share three quick wins for {{company}}, free. If it\'s useful, great. If not, no hard feelings.\n\nShall I send a couple of times?' },
+  { delayDays: 16, subject: 'One thing most small teams miss', body: 'Hi {{first_name}},\n\nThe most common thing we see: enquiries come in, but nobody follows up after the first reply. Two or three polite nudges often double the number who book.\n\nHappy to help {{company}} set that up.' },
+  { delayDays: 21, subject: 'Could we work together, {{first_name}}?', body: 'Hi {{first_name}},\n\nI\'m always looking for businesses to partner with: referrals, joint offers or sharing each other\'s audience. If {{company}} serves similar customers, there could be a good fit both ways.\n\nOpen to a quick chat?' },
+  { delayDays: 28, subject: 'Free resource for {{company}}', body: 'Hi {{first_name}},\n\nI put together a short checklist on turning more website visitors into enquiries. Reply "yes" and I\'ll send it over.' },
+  { delayDays: 35, subject: 'Still worth a chat?', body: 'Hi {{first_name}},\n\nI don\'t want to fill your inbox. Is winning more customers a focus for {{company}} right now, or should I check back later in the year?' },
+  { delayDays: 45, subject: 'Something new that might help {{company}}', body: 'Hi {{first_name}},\n\nWe\'ve just added something new that saves small teams hours each week. If you\'d like a quick look, just reply and I\'ll send a short demo.' },
+  { delayDays: 60, subject: 'Closing the loop', body: 'Hi {{first_name}},\n\nI\'ll stop here so I\'m not a nuisance. If the timing\'s ever right for {{company}}, just reply to this email and I\'ll pick it up.\n\nAll the best' },
+];
+const TEMPLATES = [
+  { label: 'Short follow-up', name: 'Follow-up', steps: STARTER },
+  { label: 'Get noticed & collaborate (10 emails)', name: 'Get noticed & collaborate', steps: COLLABORATE },
+];
+// The date an email would go if a lead were started today, so the timing is easy to picture.
+const sendDate = (days: number, from = new Date()) => new Date(from.getTime() + days * 86400000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const FIELDS = [{ label: 'First name', token: '{{first_name}}' }, { label: 'Company', token: '{{company}}' }];
 
 export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSequencesApi }> = ({ workspaceId, api = emailSequencesApi }) => {
   const [state, setState] = useState<EmailSequencesState | null>(null);
@@ -29,6 +51,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   const [settings, setSettings] = useState<SendingSettings>(DEFAULT_SETTINGS);
   const [editing, setEditing] = useState<{ id: string | null; name: string; active: boolean; version: number; steps: SequenceStep[] } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  // The subject or message box last typed in, so Insert puts the field where the cursor is.
+  const lastField = useRef<{ index: number; part: 'subject' | 'body'; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
 
   const reload = useCallback(async () => {
     try { const next = await api.load(workspaceId); setState(next); setSettings(next.settings); setLoadFailed(false); }
@@ -52,6 +76,21 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     setBusy(true); setNotice(null);
     try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
     catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
+  };
+  // Put a lead field at the cursor in the box last typed in for that email (the message if none yet).
+  const insertField = (index: number, token: string) => {
+    if (!editing) return;
+    const target = lastField.current && lastField.current.index === index ? lastField.current : null;
+    const part = target?.part ?? 'body';
+    const step = editing.steps[index];
+    const current = step[part];
+    const start = target ? target.el.selectionStart ?? current.length : current.length;
+    const end = target ? target.el.selectionEnd ?? start : start;
+    const next = current.slice(0, start) + token + current.slice(end);
+    if (next.length > (part === 'subject' ? 150 : 5000)) return;
+    const steps = [...editing.steps]; steps[index] = { ...step, [part]: next };
+    setEditing({ ...editing, steps });
+    if (target) requestAnimationFrame(() => { target.el.focus(); target.el.setSelectionRange(start + token.length, start + token.length); });
   };
   const saveSequence = async () => {
     if (!editing) return;
@@ -123,7 +162,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </li>
         ))}
       </ul>
-      {!editing && <button type="button" className="btn-secondary my-3" onClick={() => setEditing({ id: null, name: 'Follow-up', active: true, version: 0, steps: STARTER.map((s) => ({ ...s })) })}>+ New sequence</button>}
+      {!editing && <div className="flex flex-wrap gap-2 my-3">{TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
 
       {editing && (
         <form className="mt-3 flex flex-col gap-3" aria-label="Edit sequence" onSubmit={(e) => { e.preventDefault(); void saveSequence(); }}>
@@ -133,16 +172,18 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </div>
           {editing.steps.map((step, i) => (
             <fieldset key={i} className="rev-email-step">
-              <legend className="text-sm font-semibold">{i === 0 ? 'Email 1 · straight away' : `Email ${i + 1}`}</legend>
-              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays} max={30} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
-              <label className="flex flex-col text-sm">Subject<input type="text" maxLength={150} value={step.subject} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, subject: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
-              <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
-              {i > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}>Remove</button>}
+              <legend className="text-sm font-semibold">{i === 0 ? 'Email 1 · straight away' : `Email ${i + 1} · day ${step.delayDays}`}</legend>
+              <p className="text-neutral-600 text-xs">If you start a lead today, this goes on {sendDate(step.delayDays)}.</p>
+              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays} max={MAX_DAY} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
+              <label className="flex flex-col text-sm">Subject<input type="text" maxLength={150} value={step.subject} onFocus={(e) => { lastField.current = { index: i, part: 'subject', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, subject: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onFocus={(e) => { lastField.current = { index: i, part: 'body', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
+              <div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-neutral-600">Insert:</span>{FIELDS.map((f) => <button key={f.token} type="button" className="btn-secondary" onMouseDown={(e) => e.preventDefault()} onClick={() => insertField(i, f.token)}>{f.label}</button>)}
+                {i > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}>Remove</button>}</div>
             </fieldset>
           ))}
-          <p className="text-neutral-600 text-xs">Use {'{{first_name}}'} and {'{{company}}'}. Your address and an unsubscribe link are added to every email.</p>
+          <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Your address and an unsubscribe link are added to every email.</p>
           <div className="flex flex-wrap gap-2">
-            {editing.steps.length < 5 && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(Math.min(30, editing.steps[editing.steps.length - 1].delayDays + 3))] })}>+ Add email</button>}
+            {editing.steps.length < MAX_STEPS && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(Math.min(MAX_DAY, editing.steps[editing.steps.length - 1].delayDays + 3))] })}>+ Add email</button>}
             <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>
             <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
           </div>

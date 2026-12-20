@@ -22,8 +22,8 @@ test('settings: actor comes from the session, not the body', async () => {
 });
 test('bad settings and sequences never reach the database', async () => {
   for (const change of [{ dailyLimit: 0 }, { dailyLimit: 201 }, { sendUntilHour: 9 }, { senderName: ' x' }, { enabled: 'yes' }, { initiatingUserId: actor }, { businessAddress: 'a'.repeat(301) }]) { const f = fixture(); assert.equal((await handleManage(req({ ...settings, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
-  const tooMany = Array.from({ length: 6 }, (_, i) => ({ delayDays: i, subject: 's', body: 'b' }));
-  for (const change of [{ steps: [] }, { steps: tooMany }, { steps: [{ delayDays: 2, subject: 's', body: 'b' }] }, { steps: [{ delayDays: 0, subject: 's', body: ' ' }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b', extra: 1 }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 31, subject: 's', body: 'b' }] }, { name: '' }, { action: 'delete' }]) { const f = fixture(); assert.equal((await handleManage(req({ ...save, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
+  const tooMany = Array.from({ length: 11 }, (_, i) => ({ delayDays: i, subject: 's', body: 'b' }));
+  for (const change of [{ steps: [] }, { steps: tooMany }, { steps: [{ delayDays: 2, subject: 's', body: 'b' }] }, { steps: [{ delayDays: 0, subject: 's', body: ' ' }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b', extra: 1 }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 91, subject: 's', body: 'b' }] }, { name: '' }, { action: 'delete' }]) { const f = fixture(); assert.equal((await handleManage(req({ ...save, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
 });
 test('sequence save maps steps; stop needs only an enrolment id', async () => {
   const f = fixture(); assert.equal((await handleManage(req(save), f.deps)).status, 200);

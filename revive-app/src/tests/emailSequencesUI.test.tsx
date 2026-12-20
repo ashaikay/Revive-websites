@@ -21,13 +21,36 @@ describe('Follow-up emails panel', () => {
   });
   it('saves a new sequence with the first email straight away', async () => {
     const a = api(state()); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: '+ New sequence' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save sequence' }));
     await waitFor(() => expect(a.call).toHaveBeenCalledTimes(1));
     const body = a.call.mock.calls[0][1] as Record<string, unknown>;
     expect(body).toMatchObject({ workspaceId: ws, action: 'save', sequenceId: null, name: 'Follow-up', expectedVersion: 0 });
     expect((body.steps as { delayDays: number }[])[0].delayDays).toBe(0);
     expect(await screen.findByText('Sequence saved.')).toBeInTheDocument();
+  });
+  it('offers a ten-email collaborate template spread over two months', async () => {
+    const a = api(state());
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Get noticed & collaborate (10 emails)' }));
+    expect(screen.getByText('Email 10 · day 60')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Add email' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save sequence' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledTimes(1));
+    const body = a.call.mock.calls[0][1] as { name: string; steps: { delayDays: number }[] };
+    expect(body.name).toBe('Get noticed & collaborate');
+    expect(body.steps).toHaveLength(10);
+    expect(body.steps.map((s) => s.delayDays)).toEqual([0, 3, 7, 11, 16, 21, 28, 35, 45, 60]);
+  });
+  it('inserts a lead field where the cursor is', async () => {
+    const a = api(state());
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
+    const subject = screen.getAllByLabelText('Subject')[0] as HTMLInputElement;
+    fireEvent.change(subject, { target: { value: 'Hello ' } });
+    subject.focus(); subject.setSelectionRange(6, 6);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Company' })[0]);
+    expect((screen.getAllByLabelText('Subject')[0] as HTMLInputElement).value).toBe('Hello {{company}}');
   });
   it('switches on once the sender details are there, and shows a refusal plainly', async () => {
     const a = api(state({ settings: { ...DEFAULT_SETTINGS, senderName: 'Bright Care', businessAddress: '1 High St', version: 2 } }), { ok: false, code: 'not_allowed' });
