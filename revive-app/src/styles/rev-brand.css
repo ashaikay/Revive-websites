@@ -63,3 +63,8 @@ body .rev-email-step { display: flex; flex-direction: column; gap: 8px; padding:
 body .rev-email-sequences input, body .rev-email-sequences textarea { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; margin-top: 4px; font: inherit; }
 body .rev-email-sequences button:disabled { opacity: 0.5; cursor: not-allowed; }
 body .rev-email-step > button { align-self: flex-start; }
+body .rev-wa-bubble { max-width: 80%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; word-break: break-word; }
+body .rev-wa-bubble.is-in { align-self: flex-start; background: #f1f5f9; }
+body .rev-wa-bubble.is-out { align-self: flex-end; background: #dcfce7; }
+body .rev-wa-unread { min-width: 22px; padding: 0 6px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 12px; text-align: center; }
+body .rev-email-row.is-open { border-color: #6366f1; }
