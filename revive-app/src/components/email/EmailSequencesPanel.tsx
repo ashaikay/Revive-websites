@@ -72,6 +72,12 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     action: 'settings', requestId: newId(), enabled, dailyLimit: settings.dailyLimit, sendFromHour: settings.sendFromHour, sendUntilHour: settings.sendUntilHour,
     senderName: settings.senderName?.trim() || null, businessAddress: settings.businessAddress?.trim() || null, expectedVersion: state?.settings.version ?? 0,
   }, enabled ? 'Sending is on.' : 'Saved. Sending is off.');
+  // Sender form Save: the settings, then the signature if it changed.
+  const saveSenderForm = async () => {
+    const ok = await saveSettings(state?.settings.enabled ?? false);
+    const next = settings.signature?.trim() || null;
+    if (ok && next !== (state?.settings.signature ?? null)) await run({ action: 'signature', signature: next }, 'Saved.');
+  };
   const allowSending = async (connectionId: string) => {
     setBusy(true); setNotice(null);
     try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
@@ -103,16 +109,23 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   if (!state) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Loading…</p></section>;
 
   const saved = state.settings;
+  // "3 of 10 sent · email 4 on Wed 23 Dec", so it's clear where a lead is and when to stop them.
+  const progress = (e: typeof state.enrolments[number]) => {
+    const total = state.sequences.find((q) => q.id === e.sequenceId)?.steps.length ?? 0;
+    const sent = Math.max(0, e.nextPosition - 1);
+    const next = e.status === 'active' && e.nextSendAt && e.nextPosition <= total ? ` · email ${e.nextPosition} on ${new Date(e.nextSendAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : '';
+    return total ? ` · ${sent} of ${total} sent${next}` : next;
+  };
   const active = state.enrolments.filter((e) => e.status === 'active');
   const canEnable = Boolean(settings.senderName?.trim() && settings.businessAddress?.trim());
-  const valid = editing && editing.name.trim() && editing.steps.every((s) => s.subject.trim() && s.body.trim());
+  const valid = editing && editing.name.trim() && editing.steps.every((s, i) => s.subject.trim() && s.body.trim() && (i === 0 || (s.delayDays > editing.steps[i - 1].delayDays && s.delayDays <= MAX_DAY)));
 
   return (
     <section className="rev-hub-surface p-4 my-4 rev-email-sequences" aria-labelledby="email-sequences-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="email-sequences-heading" className="text-xl font-semibold">Follow-up emails</h2>
-          <p className="text-neutral-600 text-sm">Send leads a short series of emails. Stops when they reply.</p>
+          <p className="text-neutral-600 text-sm">Send leads a series of emails, at least a day apart. Stops when they reply. Press Stop on a lead at any time.</p>
         </div>
         <span role="status" className={`rev-email-switch ${saved.enabled ? 'is-on' : 'is-off'}`}>{saved.enabled ? 'Sending on' : 'Sending off'}</span>
       </div>
@@ -142,12 +155,13 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
       </div>
 
       {showSettings && (
-        <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSettings(saved.enabled); }}>
+        <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSenderForm(); }}>
           <label className="flex flex-col text-sm">Sender name<input type="text" maxLength={80} value={settings.senderName ?? ''} onChange={(e) => setSettings({ ...settings, senderName: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Emails a day (max 200)<input type="number" min={1} max={200} value={settings.dailyLimit} onChange={(e) => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm sm:col-span-2">Business address (shown in every email)<input type="text" maxLength={300} value={settings.businessAddress ?? ''} onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
           <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
         </form>
       )}
@@ -174,7 +188,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
             <fieldset key={i} className="rev-email-step">
               <legend className="text-sm font-semibold">{i === 0 ? 'Email 1 · straight away' : `Email ${i + 1} · day ${step.delayDays}`}</legend>
               <p className="text-neutral-600 text-xs">If you start a lead today, this goes on {sendDate(step.delayDays)}.</p>
-              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays} max={MAX_DAY} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
+              {i > 0 && <label className="flex flex-col text-sm">Days after the first email<input type="number" min={editing.steps[i - 1].delayDays + 1} max={MAX_DAY} value={step.delayDays} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, delayDays: Number(e.target.value) }; setEditing({ ...editing, steps }); }} /></label>}
               <label className="flex flex-col text-sm">Subject<input type="text" maxLength={150} value={step.subject} onFocus={(e) => { lastField.current = { index: i, part: 'subject', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, subject: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
               <label className="flex flex-col text-sm">Message<textarea rows={4} maxLength={5000} value={step.body} onFocus={(e) => { lastField.current = { index: i, part: 'body', el: e.currentTarget }; }} onChange={(e) => { const steps = [...editing.steps]; steps[i] = { ...step, body: e.target.value }; setEditing({ ...editing, steps }); }} /></label>
               <div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-neutral-600">Insert:</span>{FIELDS.map((f) => <button key={f.token} type="button" className="btn-secondary" onMouseDown={(e) => e.preventDefault()} onClick={() => insertField(i, f.token)}>{f.label}</button>)}
@@ -183,7 +197,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           ))}
           <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Your address and an unsubscribe link are added to every email.</p>
           <div className="flex flex-wrap gap-2">
-            {editing.steps.length < MAX_STEPS && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(Math.min(MAX_DAY, editing.steps[editing.steps.length - 1].delayDays + 3))] })}>+ Add email</button>}
+            {editing.steps.length < MAX_STEPS && editing.steps[editing.steps.length - 1].delayDays + 3 <= MAX_DAY && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(editing.steps[editing.steps.length - 1].delayDays + 3)] })}>+ Add email</button>}
             <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>
             <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
           </div>
@@ -195,7 +209,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
         <ul className="mt-2 flex flex-col gap-2">
           {state.enrolments.map((e) => (
             <li key={e.id} className="rev-email-row">
-              <span>{e.email} <span className="text-neutral-600 text-sm">· {STATUS[e.status] ?? e.status}{e.status === 'active' && e.nextSendAt ? ` · next ${new Date(e.nextSendAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span></span>
+              <span>{e.email} <span className="text-neutral-600 text-sm">· {STATUS[e.status] ?? e.status}{progress(e)}</span></span>
               {e.status === 'active' && <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run({ action: 'stop', enrolmentId: e.id }, 'Stopped.')}>Stop</button>}
             </li>
           ))}

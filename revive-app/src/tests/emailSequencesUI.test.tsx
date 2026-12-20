@@ -70,6 +70,31 @@ describe('Follow-up emails panel', () => {
   });
 });
 
+describe('Follow-up emails: progress, spacing and signature', () => {
+  const seq = { id: ws, name: 'Collab', active: true, version: 1, steps: [0, 3, 7].map((d) => ({ delayDays: d, subject: 's', body: 'b' })) };
+  it('shows how far a lead has got and when the next email goes', async () => {
+    const a = api(state({ sequences: [seq], enrolments: [{ id: tok, sequenceId: ws, email: 'jo@acme.co.uk', status: 'active', nextPosition: 2, nextSendAt: '2027-01-05T09:00:00Z' }] }));
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByText(/1 of 3 sent · email 2 on Tue 5 Jan/)).toBeInTheDocument();
+  });
+  it('will not save two emails on the same day', async () => {
+    const a = api(state());
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
+    fireEvent.change(screen.getByLabelText('Days after the first email'), { target: { value: '0' } });
+    expect(screen.getByRole('button', { name: 'Save sequence' })).toBeDisabled();
+  });
+  it('saves a signature with the sender details', async () => {
+    const a = api(state({ settings: { ...DEFAULT_SETTINGS, senderName: 'Bright Care', businessAddress: '1 High St', version: 2 } }));
+    render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sender and limits' }));
+    fireEvent.change(screen.getByLabelText(/Your signature/), { target: { value: 'Jo\nhttps://bright.care' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledTimes(2));
+    expect(a.call.mock.calls[1][1]).toEqual({ workspaceId: ws, action: 'signature', signature: 'Jo\nhttps://bright.care' });
+  });
+});
+
 describe('Send from mailbox', () => {
   const box = { connectionId: tok, email: 'info@revivementors.com' };
   it('asks to connect Outlook when there is no mailbox', async () => {
