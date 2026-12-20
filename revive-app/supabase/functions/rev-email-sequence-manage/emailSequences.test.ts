@@ -107,12 +107,12 @@ test('unsubscribe: POST with a valid token only', async () => {
   assert.equal((await handleUnsubscribe(new Request(`https://x.test/?t=${tok}`, { method: 'POST' }), async () => false)).status, 400);
 });
 
-Deno.test('emails in a sequence must be at least a day apart', async () => {
+test('emails in a sequence must be at least a day apart', async () => {
   const f = fixture();
   assert.equal((await handleManage(req({ ...save, steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 0, subject: 's', body: 'b' }] }), f.deps)).status, 400);
   assert.deepEqual(f.calls, []);
 });
-Deno.test('signature: saved trimmed, cleared with null, refused when too long', async () => {
+test('signature: saved trimmed, cleared with null, refused when too long', async () => {
   const f = fixture();
   await handleManage(req({ workspaceId: ws, action: 'signature', signature: ' Jo Bloggs ' }), f.deps);
   assert.deepEqual(f.calls, [{ rpc: 'save_rev_email_signature', args: { target_workspace_id: ws, initiating_user_id: actor, target_signature: 'Jo Bloggs' } }]);
@@ -120,7 +120,7 @@ Deno.test('signature: saved trimmed, cleared with null, refused when too long', 
   assert.equal((g.calls[0] as { args: { target_signature: unknown } }).args.target_signature, null);
   const h = fixture(); assert.equal((await handleManage(req({ workspaceId: ws, action: 'signature', signature: 'x'.repeat(1001) }), h.deps)).status, 400);
 });
-Deno.test('signature goes above the footer and web links become clickable', () => {
+test('signature goes above the footer and web links become clickable', () => {
   const e = composeEmail({ ...claim, body: 'See https://example.com/page.', signature: 'Jo\nhttps://bright.care' }, links);
   assert.match(e.html, /<a href="https:\/\/example.com\/page">https:\/\/example.com\/page<\/a>\./);
   assert.match(e.html, /<p>Jo<br><a href="https:\/\/bright.care">https:\/\/bright.care<\/a><\/p><hr>/);
