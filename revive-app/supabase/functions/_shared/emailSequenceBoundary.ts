@@ -30,7 +30,7 @@ export async function handleSequenceRequest<I>(request: Request, deps: SequenceB
   if (!/^Bearer\s+\S+$/i.test(authorization)) return reply(401, { error: 'Authentication required.' });
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return reply(415, { error: 'JSON required.' });
   try {
-    const raw = await request.text(); if (raw.length > 40000) return reply(400, { error: 'Invalid request.' });
+    const raw = await request.text(); if (raw.length > 60000) return reply(400, { error: 'Invalid request.' });
     const body = JSON.parse(raw);
     if (!body || typeof body !== 'object' || Array.isArray(body) || !validId(body.workspaceId)) return reply(400, { error: 'Invalid request.' });
     const userId = await deps.getUserId(authorization); if (!validId(userId)) return reply(401, { error: 'Authentication required.' });

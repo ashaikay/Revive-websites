@@ -22,8 +22,8 @@ test('settings: actor comes from the session, not the body', async () => {
 });
 test('bad settings and sequences never reach the database', async () => {
   for (const change of [{ dailyLimit: 0 }, { dailyLimit: 201 }, { sendUntilHour: 9 }, { senderName: ' x' }, { enabled: 'yes' }, { initiatingUserId: actor }, { businessAddress: 'a'.repeat(301) }]) { const f = fixture(); assert.equal((await handleManage(req({ ...settings, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
-  const tooMany = Array.from({ length: 6 }, (_, i) => ({ delayDays: i, subject: 's', body: 'b' }));
-  for (const change of [{ steps: [] }, { steps: tooMany }, { steps: [{ delayDays: 2, subject: 's', body: 'b' }] }, { steps: [{ delayDays: 0, subject: 's', body: ' ' }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b', extra: 1 }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 31, subject: 's', body: 'b' }] }, { name: '' }, { action: 'delete' }]) { const f = fixture(); assert.equal((await handleManage(req({ ...save, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
+  const tooMany = Array.from({ length: 11 }, (_, i) => ({ delayDays: i, subject: 's', body: 'b' }));
+  for (const change of [{ steps: [] }, { steps: tooMany }, { steps: [{ delayDays: 2, subject: 's', body: 'b' }] }, { steps: [{ delayDays: 0, subject: 's', body: ' ' }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b', extra: 1 }] }, { steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 91, subject: 's', body: 'b' }] }, { name: '' }, { action: 'delete' }]) { const f = fixture(); assert.equal((await handleManage(req({ ...save, ...change }), f.deps)).status, 400, JSON.stringify(change)); assert.deepEqual(f.calls, []); }
 });
 test('sequence save maps steps; stop needs only an enrolment id', async () => {
   const f = fixture(); assert.equal((await handleManage(req(save), f.deps)).status, 200);
@@ -105,4 +105,25 @@ test('unsubscribe: POST with a valid token only', async () => {
   const ok = await handleUnsubscribe(new Request(`https://x.test/?t=${tok}`, { method: 'POST', body: 'List-Unsubscribe=One-Click' }), un);
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { status: 'unsubscribed' }); assert.deepEqual(seen, [tok]);
   assert.equal((await handleUnsubscribe(new Request(`https://x.test/?t=${tok}`, { method: 'POST' }), async () => false)).status, 400);
+});
+
+test('emails in a sequence must be at least a day apart', async () => {
+  const f = fixture();
+  assert.equal((await handleManage(req({ ...save, steps: [{ delayDays: 0, subject: 's', body: 'b' }, { delayDays: 0, subject: 's', body: 'b' }] }), f.deps)).status, 400);
+  assert.deepEqual(f.calls, []);
+});
+test('signature: saved trimmed, cleared with null, refused when too long', async () => {
+  const f = fixture();
+  await handleManage(req({ workspaceId: ws, action: 'signature', signature: ' Jo Bloggs ' }), f.deps);
+  assert.deepEqual(f.calls, [{ rpc: 'save_rev_email_signature', args: { target_workspace_id: ws, initiating_user_id: actor, target_signature: 'Jo Bloggs' } }]);
+  const g = fixture(); await handleManage(req({ workspaceId: ws, action: 'signature', signature: null }), g.deps);
+  assert.equal((g.calls[0] as { args: { target_signature: unknown } }).args.target_signature, null);
+  const h = fixture(); assert.equal((await handleManage(req({ workspaceId: ws, action: 'signature', signature: 'x'.repeat(1001) }), h.deps)).status, 400);
+});
+test('signature goes above the footer and web links become clickable', () => {
+  const e = composeEmail({ ...claim, body: 'See https://example.com/page.', signature: 'Jo\nhttps://bright.care' }, links);
+  assert.match(e.html, /<a href="https:\/\/example.com\/page">https:\/\/example.com\/page<\/a>\./);
+  assert.match(e.html, /<p>Jo<br><a href="https:\/\/bright.care">https:\/\/bright.care<\/a><\/p><hr>/);
+  assert.match(e.text, /Jo\nhttps:\/\/bright.care\n\n--/);
+  assert.doesNotMatch(composeEmail({ ...claim, body: 'javascript:alert(1)' }, links).html, /<a href="javascript/);
 });

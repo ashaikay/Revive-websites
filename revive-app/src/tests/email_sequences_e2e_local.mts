@@ -66,8 +66,15 @@ pass('E2E_SWITCHED_ON_VIA_FUNCTION', r.status === 200);
 pass('E2E_NO_PERMISSION_SENDS_NOTHING', (await runner('fake')).sent === 0 && inbox.length === 0 && sql(`select sender_status from public.email_sending_settings where workspace_id='${ws}';`) === 'needs_permission');
 pass('E2E_NO_PERMISSION_USES_NO_STEP', sql(`select count(*) from public.email_sequence_sends where workspace_id='${ws}';`) === '0');
 mailPermission = true;
-const first = await runner('fake');
-pass('E2E_TOKEN_ROTATED_IN_VAULT', refreshSeen.at(-1) === 'refresh-1' && (await rpc('load_rev_email_sender_credential', { target_workspace_id: ws }))[0].refresh_token === 'refresh-' + (refreshSeen.length + 1) && sql(`select sender_status from public.email_sending_settings where workspace_id='${ws}';`) === 'ok');
+const spread = await runner('fake');
+// 10 a day over a 24-hour window is 1 per 15-minute run, so the two due emails don't go back to back.
+pass('E2E_SENDS_SPREAD_ACROSS_THE_DAY', spread.sent === 1 && inbox.length === 1);
+const version = Number(sql(`select version from public.email_sending_settings where workspace_id='${ws}';`));
+r = await handleManage(http({ workspaceId: ws, action: 'settings', requestId: randomUUID(), enabled: true, dailyLimit: 200, sendFromHour: 0, sendUntilHour: 24, senderName: 'Acme Sales', businessAddress: '1 High St, Walsall', expectedVersion: version }), deps as never);
+pass('E2E_LIMIT_RAISED', r.status === 200);
+const more = await runner('fake');
+const first = { sent: spread.sent + more.sent };
+pass('E2E_TOKEN_ROTATED_IN_VAULT', refreshSeen[0] === 'refresh-1' && (await rpc('load_rev_email_sender_credential', { target_workspace_id: ws }))[0].refresh_token === 'refresh-' + (refreshSeen.length + 1) && sql(`select sender_status from public.email_sending_settings where workspace_id='${ws}';`) === 'ok');
 pass('E2E_TWO_EMAILS_IN_FAKE_MAILBOX', first.sent === 2 && inbox.length === 2);
 const toA = inbox.find((e) => e.to.startsWith('acme-'))!;
 pass('E2E_PERSONALISED', toA.subject === 'Hello Acme Ltd' && toA.text.startsWith('Hi Acme, quick question.'));

@@ -27,7 +27,9 @@ const save = (actor, extra = {}) => rpc('save_rev_email_sequence', { target_work
 pass('SEQ_NOT_CALLABLE_BY_BROWSER', (await rpc('save_rev_email_sequence', { target_workspace_id: ws, initiating_user_id: owner.id, target_request_id: randomUUID(), target_sequence_id: null, target_name: 'X', target_active: true, target_steps: steps, expected_version: 0 }, owner.token)).status >= 400);
 pass('SEQ_MEMBER_CANNOT_SAVE', (await save(member)).status >= 400);
 pass('SEQ_FIRST_STEP_MUST_BE_DAY_0', (await save(owner, { target_steps: [{ delay_days: 2, subject: 'a', body: 'b' }] })).status >= 400);
-pass('SEQ_MAX_5_STEPS', (await save(owner, { target_steps: Array.from({ length: 6 }, (_, i) => ({ delay_days: i, subject: 's', body: 'b' })) })).status >= 400);
+pass('SEQ_MAX_10_STEPS', (await save(owner, { target_steps: Array.from({ length: 11 }, (_, i) => ({ delay_days: i, subject: 's', body: 'b' })) })).status >= 400);
+pass('SEQ_EMAILS_AT_LEAST_A_DAY_APART', (await save(owner, { target_steps: [{ delay_days: 0, subject: 's', body: 'b' }, { delay_days: 0, subject: 's', body: 'b' }] })).status >= 400);
+pass('SEQ_DAY_90_LIMIT', (await save(owner, { target_steps: [{ delay_days: 0, subject: 's', body: 'b' }, { delay_days: 91, subject: 's', body: 'b' }] })).status >= 400);
 const rid = randomUUID();
 const saved = await Promise.all([save(owner, { target_request_id: rid }), save(owner, { target_request_id: rid })]);
 pass('SEQ_SAVE_REPLAY_ONCE', saved.every(r => r.status === 200 && r.data.sequence_id === saved[0].data.sequence_id) && sql(`select count(*) from public.email_sequences where workspace_id='${ws}';`) === '1');
