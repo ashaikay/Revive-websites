@@ -453,6 +453,9 @@ verify_jwt = true
 [functions.rev-email-sequence-manage]
 verify_jwt = true
 
+[functions.rev-email-attachment-upload]
+verify_jwt = true
+
 [functions.rev-email-sequence-enrol]
 verify_jwt = true
 

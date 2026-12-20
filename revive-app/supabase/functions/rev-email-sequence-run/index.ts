@@ -33,6 +33,7 @@ Deno.serve(async (request) => {
         return { send: (email) => sendGraphMail(token.accessToken, email) };
       },
       claim: (limit, workspaceId) => rpc('claim_rev_email_sequence_sends', { target_limit: limit, target_workspace_id: workspaceId }),
+      loadAttachment: async (path) => { const { data, error } = await service.storage.from('rev-email-attachments').download(path); if (error || !data) throw new Error('Attachment unavailable'); return new Uint8Array(await data.arrayBuffer()); },
       record: async (sendId, outcome, messageId) => { await rpc('record_rev_email_sequence_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); },
     });
     console.log(JSON.stringify({ event: 'email_sequence_run', ...result }));

@@ -72,4 +72,25 @@ sql(`update public.email_sequence_enrolments set status='active', ended_at=null,
 sql(`update public.email_sending_settings set enabled=false where workspace_id='${ws}';`);
 pass('SEQ_SWITCH_OFF_STOPS_SENDING', mine(await claim()).length === 0);
 pass('SEQ_AUDITED', Number(sql(`select count(*) from public.audit_log where workspace_id='${ws}' and action like 'email.%';`)) >= 3);
+// Attachments: recorded only through the service role, only by an owner/admin, checked when a sequence is saved, returned with the claim.
+const fileId = randomUUID(), filePath = `${ws}/${fileId}.pdf`;
+const attach = (actor, extra = {}, token) => rpc('save_rev_email_attachment', { target_workspace_id: ws, initiating_user_id: actor.id, target_attachment_id: fileId, target_original_name: 'Brochure.pdf', target_mime_type: 'application/pdf', target_size_bytes: 1200, target_sha256: 'a'.repeat(64), target_storage_path: filePath, ...extra }, token);
+pass('ATT_BUCKET_PRIVATE', sql(`select public::text||'|'||file_size_limit from storage.buckets where id='rev-email-attachments';`) === 'false|2621440');
+pass('ATT_NOT_CALLABLE_BY_BROWSER', (await attach(owner, {}, owner.token)).status >= 400);
+pass('ATT_MEMBER_REFUSED', (await attach(member)).status >= 400);
+pass('ATT_PATH_MUST_BE_OWN_WORKSPACE', (await attach(owner, { target_storage_path: `${randomUUID()}/${fileId}.pdf` })).status >= 400);
+pass('ATT_SAVED', (await attach(owner)).status === 200 && (await attach(owner)).status === 200);
+pass('ATT_OUTSIDER_READS_NOTHING', (await call(`/rest/v1/email_attachments?workspace_id=eq.${ws}&select=id`, undefined, outsider.token, 'GET')).data.length === 0);
+const withFiles = (ids) => save(owner, { target_name: 'With files', target_steps: [{ ...steps[0], attachment_ids: ids }, steps[1]] });
+pass('ATT_UNKNOWN_FILE_REFUSED', (await withFiles([randomUUID()])).status >= 400);
+pass('ATT_MAX_3_PER_EMAIL', (await withFiles([fileId, randomUUID(), randomUUID(), randomUUID()])).status >= 400);
+pass('ATT_NO_DUPLICATES', (await withFiles([fileId, fileId])).status >= 400);
+const fileSeq = (await withFiles([fileId])).data?.sequence_id;
+pass('ATT_SEQUENCE_SAVED', typeof fileSeq === 'string' && sql(`select attachment_ids::text from public.email_sequence_steps where sequence_id='${fileSeq}' order by position;`) === `{${fileId}}\n{}`);
+sql(`update public.email_sequence_enrolments set status='stopped', ended_at=now(), next_send_at=null where workspace_id='${ws}' and status='active'; update public.email_sending_settings set enabled=true, daily_limit=200 where workspace_id='${ws}';`);
+const fileLead = lead('Filed', 'files@filed.test', { company_number: 'EF123456' });
+pass('ATT_ENROLLED', (await rpc('enrol_rev_email_sequence', { target_workspace_id: ws, initiating_user_id: owner.id, target_request_id: randomUUID(), target_sequence_id: fileSeq, target_opportunity_ids: [fileLead] })).data?.enrolled === 1);
+const fileClaim = mine(await claim());
+pass('ATT_RETURNED_WITH_CLAIM', fileClaim.length === 1 && JSON.stringify(fileClaim[0].attachments) === JSON.stringify([{ name: 'Brochure.pdf', mime_type: 'application/pdf', size_bytes: 1200, storage_path: filePath }]));
+sql(`update public.email_sending_settings set enabled=false where workspace_id='${ws}';`);
 console.log('EMAIL_SEQUENCES_LOCAL_VALIDATION=PASS');

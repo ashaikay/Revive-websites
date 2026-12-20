@@ -3,8 +3,11 @@
 export interface ClaimedSend {
   send_id: string; workspace_id: string; enrolment_id: string; to: string; subject: string; body: string;
   contact_name: string | null; company: string | null; sender_name: string; business_address: string; unsubscribe_token: string; signature?: string | null;
+  attachments?: ClaimedAttachment[];
 }
-export interface ComposedEmail { to: string; subject: string; text: string; html: string; unsubscribeUrl: string; oneClickUrl: string; }
+export interface ClaimedAttachment { name: string; mime_type: string; size_bytes: number; storage_path: string; }
+export interface EmailAttachment { name: string; contentType: string; contentBytes: string; }
+export interface ComposedEmail { to: string; subject: string; text: string; html: string; unsubscribeUrl: string; oneClickUrl: string; attachments?: EmailAttachment[]; }
 export interface UnsubscribeLinks { page: string; oneClick: string; }
 
 const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

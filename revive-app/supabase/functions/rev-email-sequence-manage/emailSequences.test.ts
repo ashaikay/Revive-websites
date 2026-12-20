@@ -27,7 +27,7 @@ test('bad settings and sequences never reach the database', async () => {
 });
 test('sequence save maps steps; stop needs only an enrolment id', async () => {
   const f = fixture(); assert.equal((await handleManage(req(save), f.deps)).status, 200);
-  assert.deepEqual((f.calls[0] as { args: { target_steps: unknown } }).args.target_steps, [{ delay_days: 0, subject: 'Hi', body: 'Hello' }, { delay_days: 3, subject: 'Again', body: 'Hello again' }]);
+  assert.deepEqual((f.calls[0] as { args: { target_steps: unknown } }).args.target_steps, [{ delay_days: 0, subject: 'Hi', body: 'Hello', attachment_ids: [] }, { delay_days: 3, subject: 'Again', body: 'Hello again', attachment_ids: [] }]);
   const g = fixture(); assert.equal((await handleManage(req({ workspaceId: ws, action: 'stop', enrolmentId: opp }), g.deps)).status, 200);
   assert.deepEqual(g.calls, [{ rpc: 'stop_rev_email_enrolment', args: { target_workspace_id: ws, initiating_user_id: actor, target_enrolment_id: opp } }]);
 });
@@ -126,4 +126,29 @@ test('signature goes above the footer and web links become clickable', () => {
   assert.match(e.html, /<p>Jo<br><a href="https:\/\/bright.care">https:\/\/bright.care<\/a><\/p><hr>/);
   assert.match(e.text, /Jo\nhttps:\/\/bright.care\n\n--/);
   assert.doesNotMatch(composeEmail({ ...claim, body: 'javascript:alert(1)' }, links).html, /<a href="javascript/);
+});
+test('attachments: save accepts up to 3 unique file ids per email', async () => {
+  const fileA = '88888888-8888-4888-8888-888888888888', fileB = '99999999-9999-4999-8999-999999999999';
+  const f = fixture();
+  assert.equal((await handleManage(req({ ...save, steps: [{ delayDays: 0, subject: 'Hi', body: 'Hello', attachmentIds: [fileA, fileB] }] }), f.deps)).status, 200);
+  assert.deepEqual((f.calls[0] as { args: { target_steps: { attachment_ids: string[] }[] } }).args.target_steps[0].attachment_ids, [fileA, fileB]);
+  for (const attachmentIds of [[fileA, fileA], [fileA, fileB, seq, tok], ['nope'], 'x']) {
+    const g = fixture(); assert.equal((await handleManage(req({ ...save, steps: [{ delayDays: 0, subject: 'Hi', body: 'Hello', attachmentIds }] }), g.deps)).status, 400); assert.deepEqual(g.calls, []);
+  }
+});
+test('attachments: the runner fetches each file and Outlook gets them as file attachments', async () => {
+  const file = { name: 'Brochure.pdf', mime_type: 'application/pdf', size_bytes: 5, storage_path: `${ws}/${seq}.pdf` };
+  const sent: { attachments?: { name: string; contentBytes: string }[] }[] = [];
+  const r = await runSequences(runDeps({ claim: async () => [{ ...claim, attachments: [file] }], loadAttachment: async (p) => { assert.equal(p, file.storage_path); return new TextEncoder().encode('%PDF-'); },
+    openSender: async () => ({ send: async (e) => { sent.push(e); return { messageId: null }; } }) }));
+  assert.equal(r.sent, 1); assert.deepEqual(sent[0].attachments, [{ name: 'Brochure.pdf', contentType: 'application/pdf', contentBytes: btoa('%PDF-') }]);
+  // A missing or changed file, or one from another business, fails the email instead of sending it without the file.
+  for (const over of [{ loadAttachment: async () => { throw new Error('gone'); } }, { loadAttachment: async () => new Uint8Array(2) }, { claim: async () => [{ ...claim, attachments: [{ ...file, storage_path: `${actor}/${seq}.pdf` }] }], loadAttachment: async () => new Uint8Array(5) }]) {
+    const records: unknown[] = [];
+    const q = await runSequences(runDeps({ claim: async () => [{ ...claim, attachments: [file] }], ...over, record: async (id, outcome) => { records.push([id, outcome]); } }));
+    assert.equal(q.sent, 0); assert.deepEqual(records, [[rid, 'failed']]);
+  }
+  const calls: RequestInit[] = [];
+  await sendGraphMail('tok', { ...composeEmail(claim, links), attachments: [{ name: 'a.png', contentType: 'image/png', contentBytes: 'iVBO' }] }, (async (_u: string, init: RequestInit) => { calls.push(init); return new Response(null, { status: 202 }); }) as unknown as typeof fetch);
+  assert.deepEqual(JSON.parse(String(calls[0].body)).message.attachments, [{ '@odata.type': '#microsoft.graph.fileAttachment', name: 'a.png', contentType: 'image/png', contentBytes: 'iVBO' }]);
 });
