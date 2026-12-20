@@ -106,7 +106,7 @@ describe('Leads', () => {
     await openFind();
     fireEvent.click(await screen.findByRole('button', { name: '20' }));
     fireEvent.click(screen.getByRole('button', { name: 'FIND LEADS' }));
-    await screen.findByText('Found 8 new leads for you to review. 1 held back (already yours, opted out or closed).');
+    await screen.findByText('Found 8 new leads of the 20 you asked for. Of 12 checked, 3 did not meet your must-haves or minimum score, 1 already yours, opted out or closed. To see more, untick some must-haves, lower the minimum score or widen the area.');
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke.mock.calls[0][0]).toBe('rev-lead-finder-search');
     expect(mocks.invoke.mock.calls[0][1].body).toEqual({ workspaceId: ws, brief: savedBrief, count: 20 });
@@ -228,5 +228,17 @@ describe('Leads', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'hi@example.invalid' } });
     fireEvent.click(screen.getByRole('button', { name: 'ADD LEAD' }));
     await screen.findByText('They asked not to be contacted.');
+  });
+});
+
+describe('foundMessage', () => {
+  it('says why fewer leads came back than asked', async () => {
+    const { foundMessage } = await import('@/components/LeadFindPanel');
+    const msg = foundMessage({ wanted: 5, checked: 12, matched: 4, added: 1, held: 1 });
+    expect(msg).toContain('Found 1 new lead of the 5 you asked for.');
+    expect(msg).toContain('8 did not meet your must-haves or minimum score');
+    expect(msg).toContain('2 you have seen before');
+    expect(msg).toContain('untick some must-haves');
+    expect(foundMessage({ wanted: 5, checked: 12, matched: 9, added: 5, held: 0 })).toBe('Found 5 new leads. Review them below.');
   });
 });

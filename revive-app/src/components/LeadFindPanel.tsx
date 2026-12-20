@@ -58,6 +58,20 @@ export function briefSummary(b: LeadBrief): string {
 }
 
 /** Find: the lead brief, Find 5/10/20, scored results to keep or skip, and the activity log. */
+/** Plain words for a search result, saying why fewer came back than asked. */
+export function foundMessage(r: { wanted: number; checked: number; matched: number; added: number; held: number }): string {
+  const base = `Found ${r.added} new lead${r.added === 1 ? '' : 's'}${r.added < r.wanted ? ` of the ${r.wanted} you asked for` : ''}.`;
+  if (r.added >= r.wanted) return `${base} Review them below.`;
+  const why: string[] = [];
+  const missed = Math.max(0, r.checked - r.matched);
+  const seen = Math.max(0, r.matched - r.added - r.held);
+  if (missed) why.push(`${missed} did not meet your must-haves or minimum score`);
+  if (seen) why.push(`${seen} you have seen before`);
+  if (r.held) why.push(`${r.held} already yours, opted out or closed`);
+  const tip = missed ? ' To see more, untick some must-haves, lower the minimum score or widen the area.' : seen ? ' Try other keywords or a new area.' : '';
+  return `${base}${why.length ? ` Of ${r.checked} checked, ${why.join(', ')}.` : ''}${tip}`;
+}
+
 export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, onChanged, say }: {
   workspaceId: string; found: FoundLead[]; allowance: LeadAllowance | null; busy: string | null;
   setBusy(v: string | null): void; onChanged(): Promise<void>; say(m: string): void;
@@ -127,7 +141,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     if (r.live) setLive(x => ({ ...x, ...r.live }));
     setView('review');
     if (r.added === 0 && r.held === 0) return r.checked === 0 ? 'Nothing found. Try a wider area or other keywords.' : `Checked ${r.checked}. None new matched your brief. Try lowering the minimum score.`;
-    return `Found ${r.added} new lead${r.added === 1 ? '' : 's'} for you to review.${r.held ? ` ${r.held} held back (already yours, opted out or closed).` : ''}`;
+    return foundMessage(r);
   }, 'Search could not be finished. Try again.');
   const decide = (lead: FoundLead, d: 'keep' | 'skip' | 'restore', details?: KeepDetails) => void act(lead.id, async () => {
     await decideLead(workspaceId, lead.id, d, details);
