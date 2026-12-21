@@ -4,7 +4,7 @@ import {
   loadAutoFind, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS, findEmail,
   type ActivityRow, type AutoFind, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
-import { loadBusinessBrain } from '@/services/businessBrainService';
+import { loadBrain, type Brain } from '@/services/businessBrainService';
 
 const AUTO_COUNTS = [5, 10, 20] as const;
 const RADII = [5, 10, 25, 50, 100, 0] as const;
@@ -77,6 +77,17 @@ const readExtras = (ws: string): string[] => {
 /** Splits the total across countries, e.g. 10 over 3 = 4, 3, 3. */
 export const splitCount = (total: number, n: number) => Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0));
 
+/** Starts an empty brief from Your business: its type of business, keywords and first town. Never overwrites what is typed. */
+export function briefFromBrain(brief: LeadBrief, bb: Pick<Brain, 'leadSector' | 'leadKeywords' | 'serviceAreas'>): LeadBrief {
+  const next = { ...brief };
+  if (!next.sector && bb.leadSector && LEAD_SECTORS.some(s => s.id === bb.leadSector)) next.sector = bb.leadSector;
+  if (!next.keywords && bb.leadKeywords) next.keywords = bb.leadKeywords.slice(0, 60);
+  // A service area like "United Kingdom" is a country, not a town: don't use it as the town.
+  const area = bb.serviceAreas.find(a => !COUNTRIES.some(c => c.name.toLowerCase() === a.trim().toLowerCase()) && !/^(uk|nationwide|worldwide|online)$/i.test(a.trim()));
+  if (!next.area && area) next.area = area.slice(0, 60);
+  return next;
+}
+
 export function briefSummary(b: LeadBrief, extras: string[] = []): string {
   const what = b.sector === 'custom' ? b.keywords : [labelForSector(b.sector), b.keywords].filter(Boolean).join(': ');
   const musts = b.mustHave.map(m => MUST_HAVE_LABEL[m].toLowerCase());
@@ -123,15 +134,14 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
       const b = await loadBrief(workspaceId).catch(() => null);
       if (!alive) return;
       if (b) { setBrief(b); setEditing(false); }
-      // Business Brain: show what you sell and who to, and start a new brief in your first service area.
-      const bb = await loadBusinessBrain(workspaceId).catch(() => null);
+      // Your business (Business Brain): show what you sell and who to. A new brief starts with your
+      // chosen type of business and your first town, so Find is ready to go.
+      const bb = await loadBrain(workspaceId).then(x => x.brain).catch(() => null);
       if (!alive || !bb) return;
-      const sells = bb.services.filter(x => x.active).map(x => x.name).slice(0, 4).join(', ');
-      const customers = bb.profile?.targetCustomers ?? '';
+      const sells = bb.services.map(x => x.name).slice(0, 4).join(', ');
+      const customers = bb.targetCustomers;
       if (sells || customers) setBrain({ sells, customers });
-      // A service area like "United Kingdom" is a country, not a town: don't use it as the town.
-      const area = bb.profile?.serviceAreas?.find(a => !COUNTRIES.some(c => c.name.toLowerCase() === a.trim().toLowerCase()) && !/^(uk|nationwide|worldwide|online)$/i.test(a.trim()));
-      if (!b && area) setBrief(x => (x.area ? x : { ...x, area: area.slice(0, 60) }));
+      if (!b) setBrief(x => briefFromBrain(x, bb));
     })();
     void loadAutoFind(workspaceId).then(a => { if (alive && a) setAuto(a); }).catch(() => undefined);
     return () => { alive = false; };
@@ -225,7 +235,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
       <form className="rev-hub-surface flex flex-col gap-4" onSubmit={save} aria-label="Lead brief">
         <h2 className="text-lg font-semibold">Your lead brief</h2>
         {brain && <p className="text-sm text-neutral-700 bg-neutral-100 rounded p-2" aria-label="From your Business page">
-          {brain.sells && <><b>You sell:</b> {brain.sells}. </>}{brain.customers && <><b>Your customers:</b> {brain.customers}</>}</p>}
+          {brain.sells && <><b>You sell:</b> {brain.sells}. </>}{brain.customers && <><b>Your customers:</b> {brain.customers}. </>}<span className="text-neutral-500">Change these on the Business page.</span></p>}
         <fieldset className="flex flex-col gap-1 text-sm"><legend className="mb-1">Who do you sell to?</legend>
           <div className="flex gap-2 flex-wrap">{BUYERS.map(b => <label key={b.id} className={`px-3 py-1.5 rounded border cursor-pointer ${brief.buyer === b.id ? 'border-emerald-700 bg-emerald-50 font-semibold' : 'border-neutral-300'}`}>
             <input type="radio" name="buyer" className="sr-only" checked={brief.buyer === b.id} onChange={() => set('buyer', b.id)} />{b.label}</label>)}</div>
