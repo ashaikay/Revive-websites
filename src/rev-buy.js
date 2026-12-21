@@ -5,7 +5,7 @@
   var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/rev-purchase-checkout' : '';
   var APP = cfg.app || 'https://rev11.netlify.app';
   var PRODUCTS = [
-    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 129, tag: 'Save over 30%', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro'] },
+    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 300, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro'] },
     { id: 'team', name: 'Team: Scheduling + Annual Leave', text: 'Rotas, shifts, holidays and absence together.', setup: 129, monthly: 45, tag: 'Popular', includes: ['scheduling', 'annual_leave'] },
     { id: 'scheduling', name: 'Scheduling', text: 'Staff rotas, assignments, availability and planning.', setup: 99, monthly: 35 },
     { id: 'annual_leave', name: 'Annual Leave', text: 'Holiday requests, approvals, allowances and bank holidays.', setup: 49, monthly: 15 },
