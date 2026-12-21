@@ -21,22 +21,24 @@ const newId = () => crypto.randomUUID();
 const blankStep = (delayDays: number): SequenceStep => ({ delayDays, subject: '', body: '' });
 const MAX_STEPS = 10;
 const MAX_DAY = 90;
+// Written to read like a real person typed them: short, plain, no sales jargon. {{opener}} is the
+// personal first line saved on each lead (left out cleanly when a lead has none).
 const STARTER: SequenceStep[] = [
-  { delayDays: 0, subject: 'Quick question, {{first_name}}', body: 'Hi {{first_name}},\n\nI help businesses like {{company}} save time. Would a short call this week be useful?\n\nThanks' },
-  { delayDays: 3, subject: 'Re: Quick question', body: 'Hi {{first_name}}, just checking you saw my last email. Happy to send more details.' },
+  { delayDays: 0, subject: 'quick question', body: 'Hi {{first_name}},\n\n{{opener}}\n\nWould a quick call this week be useful? Happy to work around you.\n\nThanks' },
+  { delayDays: 3, subject: 'Re: quick question', body: 'Hi {{first_name}}, just making sure this didn\'t get lost. No worries if now isn\'t a good time.' },
 ];
 // Ten emails over two months, aimed at getting noticed and starting a collaboration. Any reply stops it.
 const COLLABORATE: SequenceStep[] = [
-  { delayDays: 0, subject: 'Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nI came across {{company}} and liked what you\'re doing. I had a quick idea that could help you win more customers.\n\nWould you be open to a short chat this week?\n\nThanks' },
-  { delayDays: 3, subject: 'Re: Quick idea for {{company}}', body: 'Hi {{first_name}},\n\nJust bumping this up in case it got buried. Happy to share the idea by email first. Just reply "send it".' },
-  { delayDays: 7, subject: 'How we helped a business like {{company}}', body: 'Hi {{first_name}},\n\nA business we work with was losing enquiries because nobody followed up fast enough. A few simple changes and they now answer every enquiry within minutes.\n\nI think something similar could work for {{company}}. Worth 15 minutes?' },
-  { delayDays: 11, subject: 'A 15-minute swap?', body: 'Hi {{first_name}},\n\nAn open offer: 15 minutes on a call and I\'ll share three quick wins for {{company}}, free. If it\'s useful, great. If not, no hard feelings.\n\nShall I send a couple of times?' },
-  { delayDays: 16, subject: 'One thing most small teams miss', body: 'Hi {{first_name}},\n\nThe most common thing we see: enquiries come in, but nobody follows up after the first reply. Two or three polite nudges often double the number who book.\n\nHappy to help {{company}} set that up.' },
-  { delayDays: 21, subject: 'Could we work together, {{first_name}}?', body: 'Hi {{first_name}},\n\nI\'m always looking for businesses to partner with: referrals, joint offers or sharing each other\'s audience. If {{company}} serves similar customers, there could be a good fit both ways.\n\nOpen to a quick chat?' },
-  { delayDays: 28, subject: 'Free resource for {{company}}', body: 'Hi {{first_name}},\n\nI put together a short checklist on turning more website visitors into enquiries. Reply "yes" and I\'ll send it over.' },
-  { delayDays: 35, subject: 'Still worth a chat?', body: 'Hi {{first_name}},\n\nI don\'t want to fill your inbox. Is winning more customers a focus for {{company}} right now, or should I check back later in the year?' },
-  { delayDays: 45, subject: 'Something new that might help {{company}}', body: 'Hi {{first_name}},\n\nWe\'ve just added something new that saves small teams hours each week. If you\'d like a quick look, just reply and I\'ll send a short demo.' },
-  { delayDays: 60, subject: 'Closing the loop', body: 'Hi {{first_name}},\n\nI\'ll stop here so I\'m not a nuisance. If the timing\'s ever right for {{company}}, just reply to this email and I\'ll pick it up.\n\nAll the best' },
+  { delayDays: 0, subject: 'idea for {{company}}', body: 'Hi {{first_name}},\n\n{{opener}}\n\nI had a small idea that could help {{company}} win a few more customers. Would you be up for a quick chat this week?\n\nThanks' },
+  { delayDays: 3, subject: 'Re: idea for {{company}}', body: 'Hi {{first_name}},\n\nJust bumping this up in case it got buried. Happy to send the idea over by email first if that\'s easier. Just reply "send it".' },
+  { delayDays: 7, subject: 'something that worked for a similar business', body: 'Hi {{first_name}},\n\nOne business we work with kept missing enquiries because nobody had time to follow up. We sorted that and now every enquiry gets a reply within minutes.\n\nI think something similar could work for {{company}}. Worth 15 minutes?' },
+  { delayDays: 11, subject: '15 minutes?', body: 'Hi {{first_name}},\n\nNo pitch, I promise. Give me 15 minutes and I\'ll share three quick wins for {{company}}. If they\'re useful, great. If not, no hard feelings.\n\nShall I send a couple of times?' },
+  { delayDays: 16, subject: 'the thing most small teams miss', body: 'Hi {{first_name}},\n\nThe most common thing I see: an enquiry comes in, someone replies once, and then it goes quiet. A couple of friendly follow-ups often doubles the number who book.\n\nHappy to help {{company}} set that up if it\'s useful.' },
+  { delayDays: 21, subject: 'working together?', body: 'Hi {{first_name}},\n\nI\'m always keen to team up with good local businesses, whether that\'s referrals, a joint offer or just sharing each other\'s customers. If {{company}} serves a similar crowd, there could be something in it for both of us.\n\nFancy a chat?' },
+  { delayDays: 28, subject: 'a short checklist for you', body: 'Hi {{first_name}},\n\nI put together a one-page checklist on turning more website visitors into enquiries. Reply "yes" and I\'ll send it over. No strings.' },
+  { delayDays: 35, subject: 'still worth a chat?', body: 'Hi {{first_name}},\n\nI don\'t want to clog up your inbox. Is getting more customers a priority for {{company}} right now, or shall I check back later in the year?' },
+  { delayDays: 45, subject: 'something new', body: 'Hi {{first_name}},\n\nWe\'ve just built something that\'s saving small teams a few hours a week. If you\'d like a quick look, reply and I\'ll send a two-minute video.' },
+  { delayDays: 60, subject: 'last one from me', body: 'Hi {{first_name}},\n\nI\'ll leave it here so I\'m not a nuisance. If the timing is ever right for {{company}}, just reply to this email and I\'ll pick it up.\n\nAll the best' },
 ];
 const TEMPLATES = [
   { label: 'Short follow-up', name: 'Follow-up', steps: STARTER },
@@ -44,7 +46,7 @@ const TEMPLATES = [
 ];
 // The date an email would go if a lead were started today, so the timing is easy to picture.
 const sendDate = (days: number, from = new Date()) => new Date(from.getTime() + days * 86400000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const FIELDS = [{ label: 'First name', token: '{{first_name}}' }, { label: 'Company', token: '{{company}}' }];
+const FIELDS = [{ label: 'First name', token: '{{first_name}}' }, { label: 'Company', token: '{{company}}' }, { label: 'Opening line', token: '{{opener}}' }];
 
 export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSequencesApi }> = ({ workspaceId, api = emailSequencesApi }) => {
   const [state, setState] = useState<EmailSequencesState | null>(null);

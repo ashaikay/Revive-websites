@@ -2,48 +2,15 @@ import React from 'react';
 import { WorkspaceService } from '@/services/workspaceService';
 import { BusinessMemory } from '@/types';
 import { dataProviderMode } from '@/data/provider';
-import { loadBusinessBrain } from '@/services/businessBrainService';
+import { BusinessBrainEditor } from '@/components/BusinessBrainEditor';
 
 interface BusinessModuleProps {
   workspaceId: string;
 }
 
 export const BusinessModule: React.FC<BusinessModuleProps> = ({ workspaceId }) => {
-  const [liveState, setLiveState] = React.useState<{ loading: boolean; error: boolean; profile?: Awaited<ReturnType<typeof loadBusinessBrain>>['profile']; services: Awaited<ReturnType<typeof loadBusinessBrain>>['services'] }>({ loading: dataProviderMode === 'supabase', error: false, services: [] });
-
-  React.useEffect(() => {
-    if (dataProviderMode !== 'supabase') return;
-    let mounted = true;
-    setLiveState({ loading: true, error: false, services: [] });
-    void loadBusinessBrain(workspaceId)
-      .then((brain) => mounted && setLiveState({ loading: false, error: false, profile: brain.profile, services: brain.services }))
-      .catch(() => mounted && setLiveState({ loading: false, error: true, services: [] }));
-    return () => { mounted = false; };
-  }, [workspaceId]);
-
-  if (dataProviderMode === 'supabase') {
-    if (liveState.loading) return <div className="max-w-7xl mx-auto px-4 py-12 text-neutral-600">Loading Business Brain...</div>;
-    if (liveState.error) return <div className="max-w-7xl mx-auto px-4 py-12 text-red-700">Business Brain could not be loaded for this workspace.</div>;
-    return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-neutral-900 mb-2">Business Brain</h1>
-          <p className="text-neutral-600">Read-only live workspace context.</p>
-        </div>
-        {liveState.profile ? (
-          <div className="card p-6 mb-8 bg-gradient-to-r from-primary-50 to-primary-100 border-primary-200">
-            <h2 className="text-2xl font-bold text-primary-900 mb-2">{liveState.profile.businessName}</h2>
-            <p className="text-primary-800 mb-4">{liveState.profile.description}</p>
-            <p className="text-sm text-primary-700"><strong>Brand Voice:</strong> {liveState.profile.brandVoice || 'Not set'}</p>
-          </div>
-        ) : <div className="card p-6 mb-8 text-neutral-600">No business profile has been created for this workspace.</div>}
-        <section className="card p-6">
-          <h2 className="text-xl font-bold text-neutral-900 mb-4">Services</h2>
-          {liveState.services.length === 0 ? <p className="text-neutral-600">No active services found.</p> : <ul className="space-y-2">{liveState.services.map((service) => <li key={service.id} className="text-neutral-700">{service.name}</li>)}</ul>}
-        </section>
-      </div>
-    );
-  }
+  // Live mode: the editable "Your business" page (Business Brain).
+  if (dataProviderMode === 'supabase') return <BusinessBrainEditor workspaceId={workspaceId} />;
 
   const workspaceData = WorkspaceService.getWorkspaceData(workspaceId);
   const businessMemory = workspaceData.businessMemory as BusinessMemory | undefined;

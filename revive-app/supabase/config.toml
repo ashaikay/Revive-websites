@@ -450,6 +450,12 @@ verify_jwt = true
 [functions.rev-scheduling-job-requirements-confirm]
 verify_jwt = true
 
+[functions.rev-lead-finder-search]
+verify_jwt = true
+
+[functions.rev-lead-find-email]
+verify_jwt = true
+
 [functions.rev-email-sequence-manage]
 verify_jwt = true
 
