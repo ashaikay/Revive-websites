@@ -311,3 +311,45 @@ export async function findEmail(workspaceId: string, website: string): Promise<s
   if (error) throw new LeadFinderRefused('Could not check that website. Try again.');
   return Array.isArray(data?.emails) ? data.emails.filter((x: unknown): x is string => typeof x === 'string') : [];
 }
+
+/** One lead's history, newest first: added, calls, edits, emails and replies, won or lost. Read-only. */
+export type TimelineKind = 'added' | 'call' | 'edited' | 'emails_started' | 'emails_ended' | 'email_sent' | 'won' | 'lost';
+export interface TimelineEvent { at: string; kind: TimelineKind; outcome?: Outcome; note?: string; by?: string; sequence?: string; status?: string; subject?: string; step?: number }
+const TIMELINE_KINDS: TimelineKind[] = ['added', 'call', 'edited', 'emails_started', 'emails_ended', 'email_sent', 'won', 'lost'];
+export async function loadTimeline(workspaceId: string, opportunityId: string): Promise<TimelineEvent[]> {
+  if (!supabaseClient || !uuid.test(workspaceId) || !uuid.test(opportunityId)) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('get_rev_lead_timeline', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId });
+  if (error || !Array.isArray(data)) throw new Error('Unavailable');
+  return data.filter((e): e is TimelineEvent => !!e && typeof e === 'object' && typeof e.at === 'string' && TIMELINE_KINDS.includes(e.kind));
+}
+const ENDED_LABEL: Record<string, string> = { replied: 'They replied. Emails stopped', unsubscribed: 'They unsubscribed', stopped: 'Emails stopped by you', completed: 'All emails sent', failed: 'Emails stopped: sending failed' };
+/** Plain words for one timeline event. */
+export function timelineText(e: TimelineEvent): string {
+  switch (e.kind) {
+    case 'added': return 'Lead added';
+    case 'call': return `Call: ${e.outcome ? OUTCOME_LABEL[e.outcome] ?? 'logged' : 'logged'}${e.note ? `. “${e.note}”` : ''}`;
+    case 'edited': return 'Details changed';
+    case 'emails_started': return `Put on emails: ${e.sequence ?? 'a sequence'}`;
+    case 'emails_ended': return ENDED_LABEL[e.status ?? ''] ?? 'Emails ended';
+    case 'email_sent': return `${e.step ? `Email ${e.step}` : 'Email'} sent${e.subject ? `: “${e.subject}”` : ''}`;
+    case 'won': return 'Won. Now a customer';
+    case 'lost': return 'Closed as not for us';
+  }
+}
+
+/** This month and last month (UK time), for the results strip. */
+export interface LeadResultCounts { searches: number; found: number; added: number; calls: number; interested: number; emailsSent: number; replies: number; won: number; lost: number }
+export interface LeadResults { current: LeadResultCounts; previous: LeadResultCounts }
+const RESULT_KEYS: (keyof LeadResultCounts)[] = ['searches', 'found', 'added', 'calls', 'interested', 'emailsSent', 'replies', 'won', 'lost'];
+const counts = (v: unknown): LeadResultCounts | null => {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  return RESULT_KEYS.every(k => Number.isSafeInteger(r[k]) && (r[k] as number) >= 0) ? r as unknown as LeadResultCounts : null;
+};
+export async function loadResults(workspaceId: string): Promise<LeadResults> {
+  if (!supabaseClient || !uuid.test(workspaceId)) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.rpc('get_rev_lead_results', { target_workspace_id: workspaceId });
+  const current = counts(data?.current), previous = counts(data?.previous);
+  if (error || !current || !previous) throw new Error('Unavailable');
+  return { current, previous };
+}

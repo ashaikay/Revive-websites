@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ws = '11111111-1111-4111-8111-111111111111';
@@ -305,5 +305,37 @@ describe('Edit a lead and find its email', () => {
     expect(mocks.rpc).toHaveBeenCalledWith('update_rev_lead', { target_workspace_id: ws, target_opportunity_id: opp, person_name: 'Jo Smith',
       business_name: 'Acme Builders Ltd', lead_email: 'info@acme.example.org', lead_phone: '0113 496 0000', lead_website: 'https://acme.example.org',
       lead_note: '', lead_opener: 'Loved the loft conversion on your site.' });
+  });
+});
+
+describe('Lead history and this month', () => {
+  const lead = { opportunityId: opp, title: 'Acme', stage: 'contacted', source: 'manual', createdAt: '2026-12-19T05:00:00Z', nextActionAt: null,
+    name: 'Jo Smith', company: 'Acme Ltd', email: 'jo@acme.example.org', phone: null, sourceUrl: null, kind: 'business', isCompany: true };
+  const zero = { searches: 0, found: 0, added: 0, calls: 0, interested: 0, emailsSent: 0, replies: 0, won: 0, lost: 0 };
+  beforeEach(() => {
+    mocks.rpc.mockImplementation(async (name: string, args?: { which?: string }) => name === 'list_rev_leads' ? { data: args?.which === 'won' ? [] : [lead], error: null }
+      : name === 'get_rev_lead_results' ? { data: { current: { ...zero, added: 7, calls: 4, interested: 1, emailsSent: 3, replies: 1 }, previous: { ...zero, added: 2 } }, error: null }
+      : name === 'get_rev_lead_timeline' ? { data: [
+        { at: '2026-12-20T10:00:00Z', kind: 'emails_ended', status: 'replied', sequence: 'Intro' },
+        { at: '2026-12-20T09:00:00Z', kind: 'email_sent', step: 1, subject: 'Quick question' },
+        { at: '2026-12-19T15:00:00Z', kind: 'call', outcome: 'interested', note: 'Wants a demo', by: 'owner@example.org' },
+        { at: '2026-12-19T05:00:00Z', kind: 'added' }, { at: 'x', kind: 'hacked' }], error: null }
+      : { data: { used: 0, limit: 100, left: 100 }, error: null });
+  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it('shows this month against last month, and one lead’s calls and emails in order', async () => {
+    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    const month = await screen.findByRole('region', { name: 'This month' });
+    expect(month).toHaveTextContent('New leads7last month 2');
+    expect(month).toHaveTextContent('Replies1');
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    await screen.findByText('Lead added', { exact: false });
+    const items = within(screen.getByRole('list', { name: 'Lead history' })).getAllByRole('listitem');
+    expect(items.map(i => i.textContent?.split(' · ')[1])).toEqual(['They replied. Emails stopped', 'Email 1 sent: “Quick question”',
+      'Call: Interested. “Wants a demo” (owner@example.org)', 'Lead added']);
+    expect(mocks.rpc).toHaveBeenCalledWith('get_rev_lead_timeline', { target_workspace_id: ws, target_opportunity_id: opp });
+    fireEvent.click(screen.getByRole('button', { name: 'Hide history' }));
+    expect(screen.queryByRole('list', { name: 'Lead history' })).toBeNull();
   });
 });

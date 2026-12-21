@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, updateLead, findEmail, SOURCE_LABEL, STAGE_LABEL,
-  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit,
+  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, updateLead, findEmail, loadTimeline, loadResults, timelineText, SOURCE_LABEL, STAGE_LABEL,
+  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit, type TimelineEvent, type LeadResults,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
@@ -20,6 +20,8 @@ const dayLabel = (iso: string) => {
   if (day === londonDate(1)) return 'tomorrow';
   return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' });
 };
+const whenLabel = (iso: string) => `${dayLabel(iso)} ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}`;
+const RESULT_TILES = [['added', 'New leads'], ['calls', 'Calls'], ['interested', 'Interested'], ['emailsSent', 'Emails sent'], ['replies', 'Replies'], ['won', 'Won']] as const;
 const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= endOfToday();
 const isLate = (iso: string | null) => iso !== null && new Date(iso).getTime() < new Date(`${londonDate()}T00:00:00Z`).getTime();
 const byNextStep = (a: Lead, b: Lead) => (a.nextActionAt ?? '9999').localeCompare(b.nextActionAt ?? '9999');
@@ -45,11 +47,14 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [onSequence, setOnSequence] = useState<Record<string, string>>({});
   const [emailing, setEmailing] = useState<{ id: string; seq: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; form: LeadEdit; found?: string[] } | null>(null);
+  const [history, setHistory] = useState<{ id: string; events: TimelineEvent[] | null; failed?: boolean } | null>(null);
+  const [results, setResults] = useState<LeadResults | null>(null);
 
   const refresh = async () => {
     try {
       const [l, c] = await Promise.all([loadLeads(workspaceId), loadLeads(workspaceId, 'won')]);
       setLeads([...l].sort(byNextStep)); setCustomers(c); setLoadFailed(false);
+      loadResults(workspaceId).then(setResults, () => setResults(null));
       if (emails) { const q = await loadSequenceChoices(workspaceId); setSequences(q.sequences); setOnSequence(q.onSequence); }
       if (canFind) { const [f, a] = await Promise.all([loadFoundLeads(workspaceId), loadAllowance(workspaceId)]); setFound(f); setAllowance(a); }
     } catch { setLoadFailed(true); }
@@ -112,6 +117,11 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
     setEditing(x => x && ({ ...x, found: emails, form: { ...x.form, email: x.form.email || emails[0] || '' } }));
     return emails.length ? `Found ${emails.join(', ')} on their website. Check it, then save.` : 'No email on their website. Try their Facebook page or call them.';
   }, 'Could not check that website. Try again.');
+  const showHistory = (id: string) => {
+    if (history?.id === id) { setHistory(null); return; }
+    setHistory({ id, events: null });
+    loadTimeline(workspaceId, id).then(events => setHistory(h => h?.id === id ? { id, events } : h), () => setHistory(h => h?.id === id ? { id, events: [], failed: true } : h));
+  };
   const canEmail = (l: Lead) => Boolean(l.email) && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
@@ -187,7 +197,15 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>CANCEL</button>
         </div>
       </form>}
-      {editing?.id !== lead.opportunityId && <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Edit lead</button>}
+      <div className="flex gap-4">
+        {editing?.id !== lead.opportunityId && <button type="button" className="text-sm underline text-neutral-700" onClick={() => startEdit(lead)}>Edit lead</button>}
+        <button type="button" className="text-sm underline text-neutral-700" aria-expanded={history?.id === lead.opportunityId} onClick={() => showHistory(lead.opportunityId)}>{history?.id === lead.opportunityId ? 'Hide history' : 'History'}</button>
+      </div>
+      {history?.id === lead.opportunityId && <ol className="text-sm border-l-2 border-indigo-100 pl-3 flex flex-col gap-1" aria-label="Lead history">
+        {history.events === null && <li className="text-neutral-600">Loading…</li>}
+        {history.failed && <li className="text-neutral-600">History could not be loaded. Try again.</li>}
+        {history.events?.map((e, i) => <li key={i}><span className="text-neutral-500">{whenLabel(e.at)}</span> · {timelineText(e)}{e.by ? <span className="text-neutral-500"> ({e.by})</span> : null}</li>)}
+      </ol>}
       {message && messageFor === lead.opportunityId && <p role="status" className="text-sm font-medium text-indigo-900">{message}</p>}
       {callBack?.id === lead.opportunityId
         ? <div className="flex flex-wrap gap-2 items-end">
@@ -216,6 +234,17 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         {emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>FOLLOW-UP EMAILS</button>}
         <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
       </nav>
+
+      {results && tab === 'leads' && <section aria-label="This month" className="rev-hub-surface">
+        <h2 className="text-sm font-semibold text-neutral-700 mb-2">This month</h2>
+        <dl className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
+          {RESULT_TILES.map(([k, label]) => <div key={k}>
+            <dt className="text-xs text-neutral-600">{label}</dt>
+            <dd className="text-2xl font-bold text-neutral-900">{results.current[k]}</dd>
+            <dd className="text-xs text-neutral-500">last month {results.previous[k]}</dd>
+          </div>)}
+        </dl>
+      </section>}
 
       {message && !leads.some(l => l.opportunityId === messageFor) && <p role="status" className="text-sm font-medium">{message}</p>}
       {loadFailed && <p role="alert" className="text-sm">Your leads could not be loaded. Refresh the page.</p>}
