@@ -1,6 +1,7 @@
 // REV self-serve purchase: website checkout + Stripe webhook. Pure logic; every side effect
 // (database, Stripe, Supabase Auth) is an injected dependency so it can be tested offline.
-// Rules: Stripe TEST MODE only; price comes from the database catalogue, never the browser;
+// Rules: TEST MODE unless the server is explicitly switched to live (REV_STRIPE_MODE=live), and a
+// test key/session/event is never accepted in live mode or the other way round; price comes from the database catalogue, never the browser;
 // webhooks are accepted only with a valid Stripe signature; each event counts once; a purchase
 // creates at most one workspace; refunds and cancellations pause access, never delete.
 
@@ -11,9 +12,12 @@ const enc = new TextEncoder();
 
 export class InputError extends Error {}
 
-export function assertTestKey(key) {
-  if (!/^(sk|rk)_test_[A-Za-z0-9]+$/.test(String(key ?? ''))) throw new Error('Stripe test mode only');
+export function assertTestKey(key) { assertKey(key, false); }
+export function assertKey(key, live = false) {
+  const re = live ? /^(sk|rk)_live_[A-Za-z0-9]+$/ : /^(sk|rk)_test_[A-Za-z0-9]+$/;
+  if (!re.test(String(key ?? ''))) throw new Error(live ? 'Stripe live key required' : 'Stripe test mode only');
 }
+const sessionPattern = (live) => (live ? /^cs_live_[A-Za-z0-9_]+$/ : /^cs_test_[A-Za-z0-9_]+$/);
 
 export function parsePurchaseInput(body) {
   const b = body ?? {};
@@ -71,8 +75,8 @@ export function checkoutForm(purchase, origin) {
   return f;
 }
 
-export function makeStripe(key, fetchImpl = fetch) {
-  assertTestKey(key);
+export function makeStripe(key, fetchImpl = fetch, live = false) {
+  assertKey(key, live);
   const call = async (method, path, form, idempotencyKey) => {
     const headers = { Authorization: `Bearer ${key}` };
     if (form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -88,24 +92,24 @@ export function makeStripe(key, fetchImpl = fetch) {
   };
 }
 
-function checkSession(s, purchase) {
-  if (!s || s.livemode !== false || s.amount_total !== purchase.firstPayment || s.currency !== 'gbp' ||
-      s.client_reference_id !== purchase.id || !/^cs_test_/.test(String(s.id))) throw new Error('unexpected_session');
+function checkSession(s, purchase, live = false) {
+  if (!s || s.livemode !== live || s.amount_total !== purchase.firstPayment || s.currency !== 'gbp' ||
+      s.client_reference_id !== purchase.id || !sessionPattern(live).test(String(s.id))) throw new Error('unexpected_session');
 }
 
 // POST {requestKey,email,contactName,businessName,products} -> {url}
-export async function startCheckout(body, { db, stripe, origin }) {
+export async function startCheckout(body, { db, stripe, origin, live = false }) {
   const input = parsePurchaseInput(body);
   const purchase = await db.start(input);
   if (purchase.status !== 'new' && purchase.status !== 'checkout') throw new InputError('purchase_closed');
   if (purchase.session) {
     const existing = await stripe.getSession(purchase.session);
-    checkSession(existing, purchase);
+    checkSession(existing, purchase, live);
     if (existing.status !== 'open' || !existing.url) throw new InputError('purchase_closed');
     return { url: existing.url };
   }
   const session = await stripe.createSession(checkoutForm(purchase, origin), `rev-purchase-${purchase.id}`);
-  checkSession(session, purchase);
+  checkSession(session, purchase, live);
   if (!String(session.url ?? '').startsWith('https://checkout.stripe.com/')) throw new Error('unexpected_session');
   await db.bind(purchase.id, session.id, session.amount_total);
   return { url: session.url };
@@ -127,7 +131,7 @@ export async function stripeSignature(raw, secret, timestamp) {
 }
 
 // Verifies the Stripe-Signature header over the untouched body. Returns the parsed event or throws.
-export async function verifyStripeEvent(raw, header, secret, nowSeconds = Math.floor(Date.now() / 1000), tolerance = 300) {
+export async function verifyStripeEvent(raw, header, secret, nowSeconds = Math.floor(Date.now() / 1000), tolerance = 300, live = false) {
   if (!String(secret ?? '').startsWith('whsec_')) throw new Error('missing_secret');
   const parts = String(header ?? '').split(',').map(p => p.split('='));
   const t = parts.find(([k]) => k === 't')?.[1];
@@ -137,7 +141,7 @@ export async function verifyStripeEvent(raw, header, secret, nowSeconds = Math.f
   const expected = await stripeSignature(raw, secret, t);
   if (!v1.some(v => safeEqual(v, expected))) throw new InputError('bad_signature');
   const event = JSON.parse(raw);
-  if (event?.livemode !== false) throw new InputError('wrong_mode');
+  if (event?.livemode !== live) throw new InputError('wrong_mode');
   if (!/^evt_[A-Za-z0-9_]+$/.test(String(event.id))) throw new InputError('bad_event');
   return event;
 }
@@ -209,7 +213,7 @@ export async function handleCheckoutHttp(request, deps) {
   try {
     if (request.method === 'GET') {
       const session = new URL(request.url).searchParams.get('session_id') ?? '';
-      if (!/^cs_test_[A-Za-z0-9_]+$/.test(session)) return json(400, { error: 'invalid_session' }, cors);
+      if (!sessionPattern(!!deps.live).test(session)) return json(400, { error: 'invalid_session' }, cors);
       const status = await deps.db.status(session);
       return json(status ? 200 : 404, status ?? { error: 'not_found' }, cors);
     }
@@ -231,7 +235,7 @@ export async function handleWebhookHttp(request, deps) {
   if (request.method !== 'POST') return json(405, { error: 'method' });
   const raw = await request.text();
   let event;
-  try { event = await verifyStripeEvent(raw, request.headers.get('stripe-signature'), deps.webhookSecret, deps.now?.()); }
+  try { event = await verifyStripeEvent(raw, request.headers.get('stripe-signature'), deps.webhookSecret, deps.now?.(), 300, !!deps.live); }
   catch (error) {
     // Reason code only (bad_signature, stale_signature, wrong_mode, missing_secret): never the body or secret.
     console.error('rev-stripe-webhook refused', error?.message);

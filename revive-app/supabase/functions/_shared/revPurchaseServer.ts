@@ -3,6 +3,7 @@
 // REV_PURCHASE_ENABLED=on, REV_PURCHASE_ORIGINS (comma list of website origins),
 // REV_PURCHASE_RETURN_ORIGIN (website origin for return pages), REV_APP_URL (rev11 address),
 // REV_PURCHASE_SEND_INVITES=on (otherwise accounts are made but no email is sent).
+// Going live: REV_STRIPE_MODE=live plus REV_STRIPE_LIVE_KEY (sk_live_/rk_live_) and REV_STRIPE_LIVE_WEBHOOK_SECRET.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { makePurchaseAuth, makePurchaseDb } from './revPurchaseDb.mjs';
 

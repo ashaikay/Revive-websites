@@ -164,3 +164,21 @@ test('HTTP: checkout is closed until switched on and only for approved website o
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).url, session().url);
 });
+
+test('live mode: needs a live key, live session and live event; never mixes with test', async () => {
+  const { assertKey } = await import('./revPurchase.mjs');
+  assert.throws(() => assertKey('sk_test_abc', true));
+  assertKey('sk_live_abc123', true);
+  assertKey('rk_live_abc123', true);
+  const e = { id: 'evt_1', livemode: true, type: 'x', data: { object: {} } };
+  const { raw, header } = await signed(e);
+  assert.equal((await verifyStripeEvent(raw, header, SECRET, 1_700_000_010, 300, true)).id, 'evt_1');
+  const t = await signed({ ...e, livemode: false });
+  await assert.rejects(verifyStripeEvent(t.raw, t.header, SECRET, 1_700_000_010, 300, true));
+  const liveSession = session({ id: 'cs_live_1', livemode: true, url: 'https://checkout.stripe.com/c/pay/cs_live_1' });
+  const db = { start: async () => purchase(), bind: async () => ({}) };
+  const r = await startCheckout(input, { db, stripe: { createSession: async () => liveSession }, origin: 'https://a.test', live: true });
+  assert.equal(r.url, liveSession.url);
+  await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => session() }, origin: 'https://a.test', live: true }));
+  await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => liveSession }, origin: 'https://a.test' }));
+});
