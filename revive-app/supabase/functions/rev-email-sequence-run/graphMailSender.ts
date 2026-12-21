@@ -10,10 +10,14 @@ export const validGraphMailConfig = (c: Partial<GraphMailConfig>): c is GraphMai
 
 export async function refreshMailToken(config: GraphMailConfig, refreshToken: string, fetchImpl: typeof fetch = fetch): Promise<{ accessToken: string; refreshToken: string; canReadReplies: boolean }> {
   if (!validGraphMailConfig(config) || !refreshToken || refreshToken.length > 32768) throw new Error('Mail configuration unavailable');
-  const response = await fetchImpl(`https://login.microsoftonline.com/${config.authority}/oauth2/v2.0/token`, {
+  const ask = (scope: string) => fetchImpl(`https://login.microsoftonline.com/${config.authority}/oauth2/v2.0/token`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, grant_type: 'refresh_token', refresh_token: refreshToken, scope: 'offline_access https://graph.microsoft.com/Mail.Send' }),
+    body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, grant_type: 'refresh_token', refresh_token: refreshToken, scope }),
   });
+  // Ask for reply checking too (Mail.ReadBasic). The token only lists the scopes asked for, so without this
+  // REV could never see that Reconnect worked. If the mailbox never allowed it, fall back to sending only.
+  let response = await ask('offline_access https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic');
+  if (response.status === 400) response = await ask('offline_access https://graph.microsoft.com/Mail.Send');
   const data = await response.json().catch(() => null) as Record<string, unknown> | null;
   // invalid_grant / consent_required = the mailbox hasn't allowed sending (or was disconnected).
   if (!response.ok) { if (response.status === 400 || response.status === 401) throw new MailPermissionMissing(); throw new Error('Token service unavailable'); }

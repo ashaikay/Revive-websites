@@ -165,6 +165,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
       {emails && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
+      {emails && !lead.email && lead.kind === 'business' && !onSequence[lead.opportunityId] && editing?.id !== lead.opportunityId &&
+        <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Add an email to send follow-up emails</button>}
       {editing?.id === lead.opportunityId && <form className="grid sm:grid-cols-2 gap-2" aria-label="Edit lead" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
         {(['name', 'company', 'email', 'phone', 'website'] as const).map(k => (
           <label key={k} className="text-sm flex flex-col">{EDIT_LABEL[k]}

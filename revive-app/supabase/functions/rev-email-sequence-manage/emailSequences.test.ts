@@ -189,3 +189,15 @@ test('personal emails: no "Hi Acme" for a business name, and the opening line sl
   assert.equal(personalise(tpl, { contact_name: 'Sarah Jones', company: 'Acme Ltd', opener: 'Loved the new kitchen photos on your site.' }),
     'Hi Sarah,\n\nLoved the new kitchen photos on your site.\n\nQuick question for Acme Ltd.');
 });
+
+test('token refresh asks for reply checking, and falls back to sending only if the mailbox never allowed it', async () => {
+  const config = { clientId: '11111111-1111-4111-8111-111111111111', clientSecret: 's', authority: 'common' };
+  const scopes: string[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    const scope = new URLSearchParams(String(init.body)).get('scope') ?? ''; scopes.push(scope);
+    return scope.includes('Mail.ReadBasic') ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
+      : new Response(JSON.stringify({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send' }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const ok = await refreshMailToken(config, 'r1', f);
+  assert.equal(ok.canReadReplies, false); assert.equal(scopes.length, 2); assert.match(scopes[0], /Mail\.ReadBasic/); assert.doesNotMatch(scopes[1], /ReadBasic/);
+});
