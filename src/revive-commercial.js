@@ -183,3 +183,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   calculate();
 });
+
+// The footer logo folds together the first time it scrolls into view.
+document.querySelectorAll(".rev-logo-lg").forEach(logo => {
+  if (!("IntersectionObserver" in window)) return;
+  new IntersectionObserver((entries, observer) => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    logo.classList.add("rev-logo-play");
+    observer.disconnect();
+  }, {threshold: .5}).observe(logo);
+});

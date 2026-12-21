@@ -485,3 +485,37 @@
 @media(prefers-reduced-motion:reduce){.rv-hero-tile{transition:none}.rv-hero-tile:hover{transform:none}}
 .nav-menu a{white-space:nowrap}
 @media(min-width:901px) and (max-width:1240px){.nav-menu{gap:18px}.nav-menu a{font-size:.875rem}}
+
+/* Logo: the R folds together ribbon by ribbon on load, then one gleam. Hover repeats the gleam.
+   The plain <img> is the finished state, so reduced motion and old browsers just see the logo. */
+.rev-logo{position:relative;display:block;width:68px;height:68px;overflow:hidden}
+.rev-logo-lg{width:216px;height:216px;max-width:100%}
+.rev-logo img{display:block}
+.footer-logo .rev-logo,.nav-logo .rev-logo{-webkit-text-fill-color:currentColor;background:none}
+.footer-logo .rev-logo-fx,.nav-logo .rev-logo-fx{position:absolute;inset:0;background:none;pointer-events:none}
+.rev-logo-fx>*{position:absolute;inset:0;opacity:0}
+.rev-logo-fx i{background:url("../public/rev-web.webp") 0 0/100% 100%}
+.rev-logo-lg .rev-logo-fx i{background-image:url("../public/rev-marketing.webp")}
+.rev-logo-fx i:nth-child(1){clip-path:polygon(23.3% 55.6%,39.3% 43.8%,37.3% 61.8%,21.6% 61.8%);--from:0,18%;--d:0.00s}
+.rev-logo-fx i:nth-child(2){clip-path:polygon(28.9% 29.1%,43.3% 29.1%,39.3% 44.2%,23.1% 55.8%);--from:0,16%;--d:0.13s}
+.rev-logo-fx i:nth-child(3){clip-path:polygon(37.1% 20.7%,71.3% 20.7%,66.9% 29.6%,28.7% 29.6%);--from:-18%,0;--d:0.26s}
+.rev-logo-fx i:nth-child(4){clip-path:polygon(71.1% 19.8%,77.4% 29.3%,73.7% 37.8%,60.8% 45.7%,54.9% 39.2%,66.7% 29.1%);--from:12%,-12%;--d:0.39s}
+.rev-logo-fx i:nth-child(5){clip-path:polygon(38.9% 44.0%,45.8% 38.7%,55.3% 38.9%,61.0% 45.3%,77.4% 61.8%,54.2% 61.8%);--from:-12%,-14%;--d:0.52s}
+.rev-logo-fx i:nth-child(6){clip-path:inset(65% 15% 19% 15%);mix-blend-mode:lighten;--from:0,6%;--d:.75s}
+.rev-logo-fx b{clip-path:polygon(29.1% 29.3%,37.1% 21.1%,70.9% 21.1%,77.0% 29.3%,73.3% 37.6%,60.8% 45.4%,77.0% 61.3%,54.4% 61.3%,39.1% 44.0%,45.8% 38.9%,55.1% 39.1%,66.8% 29.3%,43.1% 29.3%,37.2% 61.3%,22.0% 61.3%);background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.5) 50%,transparent 58%) 100% 0/300% 100% no-repeat}
+.rev-logo-fx u{inset:auto;left:70.8%;top:21%;width:26%;height:26%;margin:-13% 0 0 -13%;background:radial-gradient(circle,#fff 0 4%,rgba(103,232,249,.55) 12%,transparent 55%)}
+@media(prefers-reduced-motion:no-preference){
+.rev-logo-play img{animation:rev-logo-settle 1.5s linear backwards}
+.rev-logo-play .rev-logo-fx i{animation:rev-logo-fold .55s cubic-bezier(.2,.75,.25,1) var(--d) both,rev-logo-clear .01s linear 1.6s forwards}
+.rev-logo-play .rev-logo-fx b{animation:rev-logo-gleam .9s ease-in-out 1.55s}
+.rev-logo-play .rev-logo-fx u{animation:rev-logo-star .8s ease-out 2.05s}
+.nav-logo:hover .rev-logo-play .rev-logo-fx b,.nav-logo:focus-visible .rev-logo-play .rev-logo-fx b,.rev-logo-lg.rev-logo-play:hover .rev-logo-fx b{animation:rev-logo-gleam .9s ease-in-out 1.55s,rev-logo-gleam-again .9s ease-in-out}
+.nav-logo:hover .rev-logo-play .rev-logo-fx u,.nav-logo:focus-visible .rev-logo-play .rev-logo-fx u,.rev-logo-lg.rev-logo-play:hover .rev-logo-fx u{animation:rev-logo-star .8s ease-out 2.05s,rev-logo-star-again .8s ease-out .5s}
+}
+@keyframes rev-logo-fold{from{opacity:0;transform:translate(var(--from))}to{opacity:1;transform:none}}
+@keyframes rev-logo-clear{to{opacity:0}}
+@keyframes rev-logo-settle{0%,80%{opacity:0}100%{opacity:1}}
+@keyframes rev-logo-gleam{0%{opacity:1;background-position:100% 0}100%{opacity:1;background-position:0 0}}
+@keyframes rev-logo-star{0%{opacity:0;transform:scale(.3)}40%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.6)}}
+@keyframes rev-logo-gleam-again{0%{opacity:1;background-position:100% 0}100%{opacity:1;background-position:0 0}}
+@keyframes rev-logo-star-again{0%{opacity:0;transform:scale(.3)}40%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.6)}}
