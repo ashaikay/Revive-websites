@@ -91,7 +91,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setField("project_type", link.dataset.projectType);
       const details = form.querySelector('[name="project_details"]');
       if (details) {
-        const note = "REV interest: " + link.dataset.revInterest + " (coming soon; no price or commitment).";
+        const note = "REV interest: " + link.dataset.revInterest + " (" + (link.dataset.revStatus || "coming soon; no price or commitment") + ").";
         if (!details.value.includes(note)) details.value = [note, details.value.trim()].filter(Boolean).join("\n");
       }
       for (const [name,value] of Object.entries({page_count:"not_applicable",budget:"discuss",selected_package:"unsure",payment_option:"discuss",maintenance_plan:"none"})) {
@@ -107,7 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const details = form.querySelector('[name="project_details"]');
     const notes = details.value.replace(/\[REVIVE PACKAGE\][\s\S]*?\[END PACKAGE\]\s*/g,"").trim();
     details.value = ["[REVIVE PACKAGE]",interestNote,"[END PACKAGE]",notes].join("\n");
-    setField("project_type","multiple_services");
+    setField("project_type","lead_generation");
     setField("selected_package","unsure");
     setField("page_count","not_applicable");
     setField("budget","discuss");

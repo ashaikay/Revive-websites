@@ -469,3 +469,19 @@
 .rv-premium-grid .btn{margin-top:auto;text-align:center}
 #portfolio .section-header,#portfolio .rev-showcase-label{text-align:center;margin-inline:auto}
 #portfolio .video-container{width:100%;max-width:1000px;margin-inline:auto}
+
+
+/* Leads-first hero tiles and leads section */
+#hero .revive-hero-copy h1{font-size:clamp(2.7rem,4.5vw,4.3rem)}
+#hero .revive-hero-copy h1 .text-gradient{display:block;font-size:.82em;line-height:1.15;padding-bottom:.08em}
+.rv-hero-tiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;text-align:left}
+.rv-hero-tile{display:flex;align-items:center;gap:14px;padding:16px 18px;border:1px solid rgba(129,140,248,.23);border-radius:18px;background:linear-gradient(145deg,#15213b,#0b1224);color:#f8fafc;transition:transform .25s ease,border-color .25s ease}
+.rv-hero-tile:hover,.rv-hero-tile:focus-visible{transform:translateY(-3px);border-color:#67e8f9}
+.rv-hero-tile .revive-tech-icon{flex:none;width:48px;height:48px;padding:11px;border-radius:13px}
+.rv-hero-tile strong,.rv-hero-tile small{display:block}
+.rv-hero-tile small{margin-top:3px;color:#b9c6df;font-size:.88rem}
+.rv-leads-cta{justify-content:center;margin-top:30px}
+@media(max-width:900px){#hero .revive-hero-copy h1{font-size:clamp(1.8rem,9.6vw,3.8rem)}.revive-technology-scene{order:3}.rv-hero-tiles{gap:10px;width:100%;max-width:600px;margin:auto;grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.rv-hero-tile{transition:none}.rv-hero-tile:hover{transform:none}}
+.nav-menu a{white-space:nowrap}
+@media(min-width:901px) and (max-width:1240px){.nav-menu{gap:18px}.nav-menu a{font-size:.875rem}}
