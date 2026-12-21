@@ -14,6 +14,8 @@ export interface Person { email: string; contact_name: string | null; company: s
 export interface AudiencePreview { will_send: number; skipped: { suppressed: number; not_company: number; in_sequence: number }; sample: Person[]; }
 export interface CampaignSettings {
   ready: boolean; // sending on, mailbox allowed to send, sender name and address set
+  // What's still missing before campaigns can send (each shown as a step to tick off).
+  steps: { mailbox: boolean; allowed: boolean; details: boolean; on: boolean };
   senderEmail: string | null; senderName: string | null; businessAddress: string | null; signature: string | null;
   campaignDailyLimit: number; sendFromHour: number; sendUntilHour: number;
 }
@@ -49,6 +51,7 @@ export const emailCampaignsApi: EmailCampaignsApi = {
       })),
       settings: {
         ready: Boolean(s?.enabled && s.sender_status === 'ok' && s.sender_name && s.business_address),
+        steps: { mailbox: Boolean(s?.sender_email), allowed: s?.sender_status === 'ok', details: Boolean(s?.sender_name && s?.business_address), on: Boolean(s?.enabled) },
         senderEmail: s?.sender_email ?? null, senderName: s?.sender_name ?? null, businessAddress: s?.business_address ?? null, signature: s?.signature ?? null,
         campaignDailyLimit: s?.campaign_daily_limit ?? 300, sendFromHour: s?.send_from_hour ?? 9, sendUntilHour: s?.send_until_hour ?? 17,
       },

@@ -27,7 +27,7 @@ describe('Follow-up emails panel', () => {
     const body = a.call.mock.calls[0][1] as Record<string, unknown>;
     expect(body).toMatchObject({ workspaceId: ws, action: 'save', sequenceId: null, name: 'Follow-up', expectedVersion: 0 });
     expect((body.steps as { delayDays: number }[])[0].delayDays).toBe(0);
-    expect(await screen.findByText('Sequence saved.')).toBeInTheDocument();
+    expect((await screen.findAllByText('Sequence saved.')).length).toBeGreaterThan(0);
   });
   it('offers a ten-email collaborate template spread over two months', async () => {
     const a = api(state());
@@ -72,7 +72,7 @@ describe('Follow-up emails panel', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
     const big = new File([new Uint8Array(2621441)], 'Big.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText('Attach a file to email 1'), { target: { files: [big] } });
-    expect(await screen.findByText('Files can be up to 2.5 MB in total per email.')).toBeInTheDocument();
+    expect((await screen.findAllByText('Files can be up to 2.5 MB in total per email.')).length).toBeGreaterThan(0);
     expect(a.upload).not.toHaveBeenCalled();
   });
   it('asks for Reconnect when replies cannot be seen yet, and says when they can', async () => {

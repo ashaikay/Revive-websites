@@ -7,7 +7,7 @@ import { EmailCampaignsPanel } from '@/components/email/EmailCampaignsPanel';
 import { personalise, sendingDays, type Campaign, type CampaignsState, type EmailCampaignsApi } from '@/services/emailCampaignsClient';
 
 const ws = '11111111-1111-4111-8111-111111111111', cid = '55555555-5555-4555-8555-555555555555';
-const settings = { ready: true, senderEmail: 'info@revivementors.com', senderName: 'Revive Mentors', businessAddress: '1 High St, Leeds', signature: 'Mike', campaignDailyLimit: 300, sendFromHour: 9, sendUntilHour: 17 };
+const settings = { ready: true, senderEmail: 'info@revivementors.com', senderName: 'Revive Mentors', businessAddress: '1 High St, Leeds', signature: 'Mike', campaignDailyLimit: 300, sendFromHour: 9, sendUntilHour: 17, steps: { mailbox: true, allowed: true, details: true, on: true } };
 const state = (over: Partial<CampaignsState> = {}): CampaignsState => ({ campaigns: [], settings, files: [], ...over });
 const preview = { will_send: 128, skipped: { suppressed: 2, not_company: 1, in_sequence: 0 }, sample: [{ email: 'jo@acme.co.uk', contact_name: 'Jo Bloggs', company: 'Acme Ltd', opener: null }, { email: 'sam@bright.co.uk', contact_name: 'Bright Care Ltd', company: 'Bright Care Ltd', opener: null }] };
 const api = (s: CampaignsState) => {
@@ -56,17 +56,20 @@ describe('Email campaigns panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next: who gets it' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Next: check & send' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Send me a test' }));
-    expect(await screen.findByText(/Test on its way to info@revivementors.com/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Test on its way to info@revivementors.com/)).length).toBeGreaterThan(0);
   });
   it('cannot send until sending is ready', async () => {
-    const a = api(state({ settings: { ...settings, ready: false } })); render(<EmailCampaignsPanel workspaceId={ws} api={a} />);
-    expect(await screen.findByText(/Before you send/)).toBeInTheDocument();
+    const a = api(state({ settings: { ...settings, ready: false, senderEmail: null, steps: { mailbox: false, allowed: false, details: true, on: true } } })); render(<EmailCampaignsPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByText(/To send, finish these/)).toBeInTheDocument();
+    expect(screen.getByText(/Connect your Outlook/)).toHaveTextContent('Connect your Outlook (REV page)');
     fireEvent.click(screen.getByRole('button', { name: '+ New campaign' }));
     fireEvent.change(screen.getByLabelText(/Campaign name/), { target: { value: 'X' } });
     fireEvent.click(screen.getByRole('button', { name: 'News' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next: who gets it' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Next: check & send' }));
     expect(await screen.findByRole('button', { name: 'Send to 128 people' })).toBeDisabled();
+    expect(screen.getByText(/To send, finish these/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send me a test' })).toBeDisabled();
   });
   it('shows progress and numbers; Stop asks first', async () => {
     const a = api(state({ campaigns: [sending] })); render(<EmailCampaignsPanel workspaceId={ws} api={a} />);

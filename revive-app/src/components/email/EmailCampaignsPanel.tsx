@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, type Attachment } from '@/services/emailSequencesClient';
 import { emailCampaignsApi, personalise, sendingDays, type Audience, type AudiencePreview, type Campaign, type CampaignsState, type EmailCampaignsApi } from '@/services/emailCampaignsClient';
+import { ActionToast } from '@/components/email/ActionToast';
 import '@/styles/rev-brand.css';
 
 // Email campaigns: write one email, pick who gets it, check it, send. Each person gets their own copy,
@@ -80,7 +81,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
     setDraft(next);
     return next;
   };
-  const go = async (to: Step) => { if (!draft) return; if (await save(draft)) { setStep(to); setConfirming(null); } };
+  const go = async (to: Step) => { if (!draft) return; if (await save(draft)) { setStep(to); setConfirming(null); setNotice({ tone: 'ok', text: 'Draft saved.' }); } };
   const open = (c?: Campaign) => {
     setNotice(null); setStep('write'); setPreview(null); setLater(''); setConfirming(null);
     setDraft(c ? { id: c.id, version: c.version, name: c.name, subject: c.subject, body: c.body, audience: c.audience, files: c.attachmentIds.map((id) => state?.files.find((f) => f.id === id)).filter((f): f is Attachment => Boolean(f)) }
@@ -141,8 +142,8 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
         </div>
         {!draft && <button type="button" className="btn-primary" onClick={() => open()}>+ New campaign</button>}
       </div>
-      {!s.ready && <p className="rev-campaign-hint mt-3">Before you send: turn sending on and allow Outlook in <strong>Follow-up emails</strong>. You can write campaigns now.</p>}
-      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
+      {!s.ready && !draft && <ReadySteps steps={s.steps} />}
+      {!(draft && step === 'send') && <ActionToast notice={notice} announce />}
 
       {draft && (
         <div className="rev-campaign-editor mt-4">
@@ -165,7 +166,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 {draft.files.length < 3 && <label className="btn-secondary cursor-pointer">Attach file<input type="file" className="sr-only" accept={ATTACHMENT_ACCEPT} disabled={busy} aria-label="Attach a file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void attach(f); }} /></label>}
               </div>
               <p className="text-neutral-500 text-xs">Your signature, address and an unsubscribe link are added for you.</p>
-              <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !writeOk} onClick={() => void go('who')}>Next: who gets it</button><button type="button" className="btn-secondary" onClick={() => { setDraft(null); void reload(); }}>Close</button></div>
+              <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !writeOk} title={writeOk ? 'Saves your draft and moves on' : 'Add a name, subject and message first'} onClick={() => void go('who')}>Next: who gets it</button><button type="button" className="btn-secondary" onClick={() => { setDraft(null); void reload(); }}>Close</button></div>
             </div>
           )}
 
@@ -210,7 +211,8 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 </div>
                 {preview && preview.sample.length > 1 && <div className="flex items-center gap-2 text-sm mt-2"><button type="button" className="rev-chip" aria-label="Previous person" onClick={() => setSample((sample + preview.sample.length - 1) % preview.sample.length)}>‹</button><span className="text-neutral-600">As {person.contact_name || person.email} sees it</span><button type="button" className="rev-chip" aria-label="Next person" onClick={() => setSample((sample + 1) % preview.sample.length)}>›</button></div>}
               </div>
-              <div className="flex flex-wrap gap-2 items-center"><button type="button" className="btn-secondary" disabled={busy || !s.senderEmail} onClick={() => void sendTest()}>Send me a test</button>{s.senderEmail && <span className="text-neutral-500 text-xs">Goes to {s.senderEmail}</span>}</div>
+              <div><div className="flex flex-wrap gap-2 items-center"><button type="button" className="btn-secondary" disabled={busy || !s.steps.mailbox || !s.steps.allowed} onClick={() => void sendTest()}>Send me a test</button></div>
+                <p className="rev-action-hint">{s.steps.mailbox ? `Sends one copy to ${s.senderEmail} only, within 15 minutes.` : 'Needs your Outlook connected first (steps below).'}</p></div>
               <fieldset className="flex flex-col gap-2 text-sm">
                 <legend className="font-semibold">When</legend>
                 <label className="flex items-center gap-2"><input type="radio" name="when" checked={!later} onChange={() => setLater('')} />Now</label>
@@ -221,7 +223,9 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
               {confirming?.kind === 'send'
                 ? <div className="rev-campaign-confirm" role="alertdialog" aria-label="Confirm send"><p>Send to <strong>{preview?.will_send ?? 0} people</strong> from {s.senderEmail}{later ? `, starting ${when(new Date(later).toISOString())}` : ''}?</p>
                   <div className="flex gap-2 mt-2"><button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>Yes, send</button><button type="button" className="btn-secondary" onClick={() => setConfirming(null)}>Not yet</button></div></div>
-                : <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !s.ready || !preview?.will_send} title={s.ready ? undefined : 'Turn sending on in Follow-up emails first'} onClick={() => setConfirming({ kind: 'send' })}>{later ? 'Schedule' : 'Send'} to {preview?.will_send ?? 0} people</button><button type="button" className="btn-secondary" onClick={() => setStep('who')}>Back</button></div>}
+                : <div><div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !s.ready || !preview?.will_send} onClick={() => setConfirming({ kind: 'send' })}>{later ? 'Schedule' : 'Send'} to {preview?.will_send ?? 0} people</button><button type="button" className="btn-secondary" onClick={() => setStep('who')}>Back</button></div>
+                  {s.ready ? <p className="rev-action-hint">You'll be asked to confirm before anything is sent.</p> : <div className="mt-3"><ReadySteps steps={s.steps} /></div>}</div>}
+                {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700 rev-done'}`}>{notice.text}</p>}
             </div>
           )}
         </div>
@@ -273,5 +277,23 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
         </div>
       )}
     </section>
+  );
+};
+
+// Plain steps to get sending working, ticked off as they're done.
+const ReadySteps: React.FC<{ steps: { mailbox: boolean; allowed: boolean; details: boolean; on: boolean } }> = ({ steps }) => {
+  const toSettings = () => document.getElementById('email-sequences-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const items: [boolean, string][] = [
+    [steps.mailbox, 'Connect your Outlook (REV page), then choose it under Send from'],
+    [steps.allowed, 'Press Allow sending'],
+    [steps.details, 'Add your sender name and business address (Sender and limits)'],
+    [steps.on, 'Turn sending on'],
+  ];
+  return (
+    <div className="rev-campaign-ready mt-3" role="note">
+      <strong>To send, finish these in Follow-up emails:</strong>
+      <ul>{items.map(([done, text]) => <li key={text}><span aria-hidden="true">{done ? '✅' : '⬜'}</span><span className={done ? 'line-through opacity-60' : ''}>{text}</span><span className="sr-only">{done ? ' (done)' : ' (to do)'}</span></li>)}</ul>
+      <button type="button" className="rev-link mt-2" onClick={toSettings}>Take me there</button>
+    </div>
   );
 };
