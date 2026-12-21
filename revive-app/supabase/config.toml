@@ -464,3 +464,9 @@ verify_jwt = false
 
 [functions.rev-email-unsubscribe]
 verify_jwt = false
+
+[functions.rev-whatsapp-send]
+verify_jwt = true
+
+[functions.rev-whatsapp-webhook]
+verify_jwt = false
