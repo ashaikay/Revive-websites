@@ -5,14 +5,15 @@
   var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/rev-purchase-checkout' : '';
   var APP = cfg.app || 'https://rev11.netlify.app';
   var PRODUCTS = [
-    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 129, tag: 'Save over 30%', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation'] },
+    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 129, tag: 'Save over 30%', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro'] },
     { id: 'team', name: 'Team: Scheduling + Annual Leave', text: 'Rotas, shifts, holidays and absence together.', setup: 129, monthly: 45, tag: 'Popular', includes: ['scheduling', 'annual_leave'] },
     { id: 'scheduling', name: 'Scheduling', text: 'Staff rotas, assignments, availability and planning.', setup: 99, monthly: 35 },
     { id: 'annual_leave', name: 'Annual Leave', text: 'Holiday requests, approvals, allowances and bank holidays.', setup: 49, monthly: 15 },
     { id: 'crm', name: 'CRM', text: 'Customers, enquiries, deals and next steps in one place.', setup: 99, monthly: 25 },
     { id: 'bookings', name: 'Bookings & Reminders', text: 'Appointments, calendar availability and reminders.', setup: 99, monthly: 25 },
     { id: 'email_automation', name: 'Email Automation', text: 'Drafted replies and follow-ups you approve before sending.', setup: 149, monthly: 39 },
-    { id: 'lead_generation', name: 'Lead Generation', text: 'Find and organise new business prospects. Up to 100 checked leads a month.', setup: 199, monthly: 59 }
+    { id: 'lead_generation', name: 'Lead Gen Starter', text: 'Up to 100 checked business leads a month in one country.', setup: 199, monthly: 149, group: 'lead_gen' },
+    { id: 'lead_pro', name: 'Lead Gen Pro', text: '300 leads a month, up to 5 countries, weekly auto-find and follow-up emails.', setup: 299, monthly: 249, group: 'lead_gen', tag: 'Most leads' }
   ];
   var gbp = function (n) { return '£' + n.toLocaleString('en-GB'); };
   var uuid = function () {
@@ -96,7 +97,7 @@
         var p = find(PRODUCTS, changed.value);
         q('input[name=mod]').forEach(function (b) {
           var o = find(PRODUCTS, b.value);
-          if (b !== changed && ((p.includes || []).indexOf(b.value) >= 0 || (o.includes || []).indexOf(p.id) >= 0)) b.checked = false;
+          if (b !== changed && ((p.includes || []).indexOf(b.value) >= 0 || (o.includes || []).indexOf(p.id) >= 0 || (p.group && o.group === p.group))) b.checked = false;
         });
       }
       if (changed && changed.checked && changed.name === 'addon') {
