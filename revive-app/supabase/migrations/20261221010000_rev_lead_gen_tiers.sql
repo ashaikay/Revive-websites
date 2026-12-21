@@ -20,3 +20,6 @@ update rev_billing_private.catalogue
  where product = 'suite';
 
 commit;
+
+-- Mike (21 Dec): Complete Suite rises to £300 a month (setup unchanged at £499).
+update rev_billing_private.catalogue set monthly_pence = 30000 where product = 'suite';
