@@ -84,7 +84,7 @@ const config = { clientId: ws, clientSecret: 'secret', authority: 'common' };
 const tokenReply = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 test('mail token: needs Mail.Send; a refused refresh means permission is missing', async () => {
   const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send', refresh_token: 'r2' }) as typeof fetch);
-  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2', canReadReplies: false });
+  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2', canReadReplies: false, canReadMail: false });
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'Calendars.ReadWrite' }) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ error: 'invalid_grant' }, 400) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken({ ...config, clientId: 'x' }, 'r1', tokenReply({}) as typeof fetch), /configuration/);
@@ -195,9 +195,9 @@ test('token refresh asks for reply checking, and falls back to sending only if t
   const scopes: string[] = [];
   const f = (async (_u: string, init: RequestInit) => {
     const scope = new URLSearchParams(String(init.body)).get('scope') ?? ''; scopes.push(scope);
-    return scope.includes('Mail.ReadBasic') ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
+    return /Mail\.Read/.test(scope) ? new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })
       : new Response(JSON.stringify({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send' }), { status: 200 });
   }) as unknown as typeof fetch;
   const ok = await refreshMailToken(config, 'r1', f);
-  assert.equal(ok.canReadReplies, false); assert.equal(scopes.length, 2); assert.match(scopes[0], /Mail\.ReadBasic/); assert.doesNotMatch(scopes[1], /ReadBasic/);
+  assert.equal(ok.canReadReplies, false); assert.equal(scopes.length, 3); assert.match(scopes[0], /Mail\.Read\b/); assert.match(scopes[1], /Mail\.ReadBasic/); assert.doesNotMatch(scopes[2], /Read/);
 });

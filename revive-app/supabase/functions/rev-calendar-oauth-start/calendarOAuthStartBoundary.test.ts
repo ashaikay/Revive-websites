@@ -95,7 +95,7 @@ test('storage failure never reveals private details or returns an authorization 
 test('send consent (Email Automation) asks for calendar read-write plus Mail.Send through the write-consent transaction',async()=>{
  const f=fixture();const response=await handleCalendarOAuthStart(request({workspaceId,connectionId,accessMode:'send'}),f.deps);
  assert.equal(response.status,200);const url=new URL((await response.json()).authorizationUrl);
- assert.equal(url.searchParams.get('scope'),'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic');
+ assert.equal(url.searchParams.get('scope'),'offline_access https://graph.microsoft.com/Calendars.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.Read');
  assert.equal(f.stored[0].requested_access_mode,'write');assert.ok(f.calls.includes('store-write-consent'));
  const g=fixture();assert.equal((await handleCalendarOAuthStart(request({workspaceId,connectionId,accessMode:'mail'}),g.deps)).status,400);assert.deepEqual(g.stored,[]);
 });

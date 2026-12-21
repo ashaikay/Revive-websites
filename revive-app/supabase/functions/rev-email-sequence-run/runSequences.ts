@@ -4,7 +4,10 @@ export interface MailSender {
   send(email: ComposedEmail): Promise<{ messageId: string | null }>;
   // Present only when the mailbox allowed REV to see who replied (Mail.ReadBasic).
   readReplies?(since: string): Promise<{ replies: { email: string; receivedAt: string }[]; checkedAt: string }>;
+  // Present only when the mailbox allowed REV to read messages (Mail.Read), for the Leads Inbox.
+  readInbox?(since: string): Promise<{ messages: InboxMessageIn[]; checkedAt: string }>;
 }
+export interface InboxMessageIn { id: string; email: string; name: string | null; subject: string | null; body: string; receivedAt: string; }
 export interface RunDependencies {
   provider: string | undefined;           // unset/'off' = nothing is claimed or sent
   unsubscribePage: string | undefined;
@@ -16,6 +19,8 @@ export interface RunDependencies {
   loadAttachment?(storagePath: string): Promise<Uint8Array>; // private file from the rev-email-attachments bucket
   watchReplies?(workspaceId: string): Promise<unknown>; // { since, emails } of leads still in a sequence
   recordReplies?(workspaceId: string, replies: { email: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
+  inboxSince?(workspaceId: string): Promise<unknown>; // ISO time to read the inbox from
+  recordInbox?(workspaceId: string, messages: { id: string; email: string; name: string | null; subject: string | null; body: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isClaim = (v: unknown, workspaceId: string): v is ClaimedSend => {
@@ -63,6 +68,19 @@ async function checkReplies(workspaceId: string, sender: MailSender, deps: RunDe
   } catch { return false; }
 }
 
+// Leads Inbox: hand the new inbox messages to the database, which keeps only those from known leads and customers.
+// A problem here never stops the emails going out; the next run tries again from the same point.
+async function checkInbox(workspaceId: string, sender: MailSender, deps: RunDependencies): Promise<void> {
+  if (!deps.inboxSince || !deps.recordInbox) return;
+  try {
+    if (!sender.readInbox) { await deps.recordInbox(workspaceId, [], null, 'needs_permission'); return; }
+    const since = await deps.inboxSince(workspaceId);
+    if (typeof since !== 'string' || !Number.isFinite(Date.parse(since))) return;
+    const found = await sender.readInbox(since);
+    await deps.recordInbox(workspaceId, found.messages.slice(0, 500).map((m) => ({ id: m.id, email: m.email, name: m.name, subject: m.subject, body: m.body, received_at: m.receivedAt })), found.checkedAt, 'on');
+  } catch { /* try again next run */ }
+}
+
 export async function runSequences(deps: RunDependencies, limit = 50) {
   const result = { status: 'ran' as 'ran' | 'provider_off', sent: 0, failed: 0, skipped: 0 };
   if (!deps.provider || deps.provider === 'off') return { ...result, status: 'provider_off' as const };
@@ -75,6 +93,7 @@ export async function runSequences(deps: RunDependencies, limit = 50) {
     let sender: MailSender | null = null;
     try { sender = await deps.openSender(workspaceId); } catch { sender = null; }
     if (!sender) { result.skipped++; continue; }
+    await checkInbox(workspaceId, sender, deps);
     if (!await checkReplies(workspaceId, sender, deps)) { result.skipped++; continue; }
     let claimed: unknown;
     try { claimed = await deps.claim(limit, workspaceId); } catch { result.skipped++; continue; }

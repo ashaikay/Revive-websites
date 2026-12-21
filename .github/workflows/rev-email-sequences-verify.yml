@@ -16,13 +16,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npx vitest run src/tests/emailSequencesUI.test.tsx --maxWorkers=1
-      - run: node --experimental-strip-types --test supabase/functions/rev-email-sequence-manage/*.test.ts supabase/functions/rev-email-attachment-upload/*.test.ts supabase/functions/rev-calendar-oauth-start/*.test.ts
+      - run: npx vitest run src/tests/emailSequencesUI.test.tsx src/tests/leadInboxUI.test.tsx --maxWorkers=1
+      - run: node --experimental-strip-types --test supabase/functions/rev-email-sequence-manage/*.test.ts supabase/functions/rev-email-attachment-upload/*.test.ts supabase/functions/rev-calendar-oauth-start/*.test.ts supabase/functions/rev-lead-inbox/*.test.ts
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - run: |
-          for function in rev-email-sequence-manage rev-email-sequence-enrol rev-email-sequence-run rev-email-unsubscribe rev-email-attachment-upload; do
+          for function in rev-email-sequence-manage rev-email-sequence-enrol rev-email-sequence-run rev-email-unsubscribe rev-email-attachment-upload rev-lead-inbox; do
             deno check "supabase/functions/$function/index.ts"
           done
       - run: npm run build
@@ -53,5 +53,6 @@ jobs:
           test -n "${REV_LOCAL_SUPABASE_ANON_KEY:-}"
           node src/tests/email_sequences_local_validation.mjs
           node --experimental-strip-types src/tests/email_sequences_e2e_local.mts
+          node src/tests/lead_inbox_local_validation.mjs
       - if: always()
         run: npx --yes supabase@2.117.0 stop --no-backup
