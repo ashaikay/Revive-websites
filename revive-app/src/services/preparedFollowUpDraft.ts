@@ -37,6 +37,18 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || 'there';
 }
 
+/** Greeting and sign-off follow the tone and signature saved on Your business. No tone keeps the original wording. */
+export function draftInYourTone(profile: PreparedFollowUpDraftContext['profile'], recipientName: string, body: string, businessName: string): string {
+  const signOff = profile?.emailSignature?.trim() || businessName;
+  switch (profile?.tone) {
+    case 'professional': return `Dear ${recipientName === 'there' ? 'Sir or Madam' : recipientName},\n\n${body}\n\nKind regards,\n${signOff}`;
+    case 'warm': return `Hi ${recipientName},\n\nI hope you are keeping well. ${body}\n\nWarm wishes,\n${signOff}`;
+    case 'friendly': return `Hi ${recipientName},\n\n${body}\n\nThanks,\n${signOff}`;
+    case 'direct': return `Hi ${recipientName},\n\n${body}\n\n${signOff}`;
+    default: return `Hi ${recipientName},\n\n${body}\n\nBest,\n${signOff}`;
+  }
+}
+
 export function buildPreparedFollowUpDraft(candidate: RecoveryCandidate, context: PreparedFollowUpDraftContext): PreparedFollowUpDraft {
   if (candidate.supportStatus !== 'supported' || !SUPPORTED_PREPARED_FOLLOW_UP_TYPES.includes(candidate.signalType)) {
     throw new Error('This recovery type is not supported by current REV data.');
@@ -72,7 +84,7 @@ export function buildPreparedFollowUpDraft(candidate: RecoveryCandidate, context
   return {
     contactId: candidate.contactId ?? context.opportunity?.contactId,
     subject,
-    draftMessage: `Hi ${recipientName},\n\n${contextLine} ${serviceLine} Please let us know what would be useful from us.\n\nBest,\n${businessName}`,
+    draftMessage: draftInYourTone(context.profile, recipientName, `${contextLine} ${serviceLine} Please let us know what would be useful from us.`, businessName),
     rationale: `${candidate.reason} Evidence: ${candidate.evidence.map((item) => item.summary).join(' ')}`,
     recoveryReason: candidate.reason,
     objective: context.goal?.objective

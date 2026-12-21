@@ -152,6 +152,9 @@ export interface BusinessProfileRecord {
   openingHours: Record<string, string>;
   differentiators: string[];
   brandVoice: string;
+  /** Your business: how REV should sound, and the sign-off for drafts. */
+  tone?: 'friendly' | 'professional' | 'warm' | 'direct';
+  emailSignature?: string;
   createdAt: string;
   updatedAt: string;
 }
