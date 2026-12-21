@@ -464,3 +464,6 @@ verify_jwt = false
 
 [functions.rev-email-unsubscribe]
 verify_jwt = false
+
+[functions.rev-lead-inbox]
+verify_jwt = true

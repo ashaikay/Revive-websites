@@ -16,6 +16,7 @@ import {
 } from '@/services/opportunityService';
 import { dataProviderMode } from '@/data/provider';
 import { EmailSequencesPanel } from '@/components/email/EmailSequencesPanel';
+import { LeadInboxPanel } from '@/components/inbox/LeadInboxPanel';
 import { ContactRecord, OpportunityRecord } from '@/domain/models';
 import { DiscoveryCandidate, DiscoveryRequest } from '@/domain/discovery';
 
@@ -423,6 +424,7 @@ const LiveGrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => (
       <h1 className="text-3xl font-bold text-neutral-900 mb-1">GROWTH</h1>
       <p className="text-neutral-600">Commercial intelligence is not yet connected to live workspace data.</p>
     </section>
+    <LeadInboxPanel workspaceId={workspaceId} />
     <EmailSequencesPanel workspaceId={workspaceId} />
     <LiveEmptySection title="MONEY REQUIRING ATTENTION" message="Not connected in live mode." />
     <LiveEmptySection title="MONEY REV FOUND" message="Not connected in live mode." />

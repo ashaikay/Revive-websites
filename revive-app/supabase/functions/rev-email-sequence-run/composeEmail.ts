@@ -1,8 +1,8 @@
 // Builds the exact email for one claimed step. Every email ends with the sender, the business
-// address and an unsubscribe link (UK PECR / GDPR). Placeholders: {{first_name}}, {{name}}, {{company}}.
+// address and an unsubscribe link (UK PECR / GDPR). Placeholders: {{first_name}}, {{name}}, {{company}}, {{opener}}.
 export interface ClaimedSend {
   send_id: string; workspace_id: string; enrolment_id: string; to: string; subject: string; body: string;
-  contact_name: string | null; company: string | null; sender_name: string; business_address: string; unsubscribe_token: string; signature?: string | null;
+  contact_name: string | null; company: string | null; opener?: string | null; sender_name: string; business_address: string; unsubscribe_token: string; signature?: string | null;
   attachments?: ClaimedAttachment[];
 }
 export interface ClaimedAttachment { name: string; mime_type: string; size_bytes: number; storage_path: string; }
@@ -17,13 +17,25 @@ export function toHtml(text: string): string {
   return escapeHtml(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (url) => `<a href="${url}">${url}</a>`).replace(/\n/g, '<br>');
 }
 
-export function personalise(template: string, send: Pick<ClaimedSend, 'contact_name' | 'company'>): string {
+// A contact name that is really the business ("Acme Builders Ltd") gets "there", not "Hi Acme".
+const BUSINESS_WORDS = /(^|\s)(ltd|limited|llp|plc|inc|llc|gmbh|co|company|group|services|solutions|&)(\s|\.|$)/i;
+export function firstName(name: string, company: string): string {
+  const n = name.trim();
+  if (!n || (company && n.toLowerCase() === company.trim().toLowerCase()) || BUSINESS_WORDS.test(n)) return 'there';
+  return n.split(/\s+/)[0];
+}
+
+export function personalise(template: string, send: Pick<ClaimedSend, 'contact_name' | 'company'> & { opener?: string | null }): string {
   const name = (send.contact_name ?? '').trim();
-  const first = name.split(/\s+/)[0] || 'there';
+  const company = (send.company ?? '').trim();
+  const first = firstName(name, company);
+  const opener = (send.opener ?? '').replace(/[\r\n]+/g, ' ').trim();
   return template
+    // No opening line for this lead: drop the placeholder and the blank line after it.
+    .replace(/\{\{\s*opener\s*\}\}[ \t]*(\r?\n[ \t]*\r?\n)?/gi, (_m, gap) => (opener ? opener + (gap ?? '') : ''))
     .replace(/\{\{\s*first_name\s*\}\}/gi, first)
-    .replace(/\{\{\s*name\s*\}\}/gi, name || 'there')
-    .replace(/\{\{\s*company\s*\}\}/gi, (send.company ?? '').trim() || 'your business');
+    .replace(/\{\{\s*name\s*\}\}/gi, first === 'there' ? 'there' : name)
+    .replace(/\{\{\s*company\s*\}\}/gi, company || 'your business');
 }
 
 const safeBase = (value: string) => { const u = new URL(value); if (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname)) throw new Error('Unsubscribe address must be https'); return u; };
