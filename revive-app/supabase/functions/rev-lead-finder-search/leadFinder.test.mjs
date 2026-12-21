@@ -158,6 +158,28 @@ test('Google: finds the town, then pages by the number wanted; calls are counted
   assert.equal(applyBrief(out.leads, cleanBrief(BRIEF), NOW).length, 2, 'permanently closed places are dropped');
 });
 
+test('Legionella sites: each page asks for a different kind of site with water systems, in the town', async () => {
+  const log = [];
+  const brief = cleanBrief({ ...BRIEF, sector: 'legionella_sites', keywords: '', area: 'Walsall', radiusKm: 10 });
+  assert.equal(googleCallsFor(5, 10, 'legionella_sites'), 4);
+  const out = await searchGooglePlaces(brief, 5, 'g', googleFetcher([{ places: [place('CCCC1')], nextPageToken: 'x' }, { places: [place('CCCC2')] }, { places: [place('CCCC3')] }], log));
+  assert.equal(out.calls, 4);
+  const asked = log.slice(1).map(b => b.textQuery);
+  assert.equal(new Set(asked).size, 3, 'three different kinds of site');
+  for (const q of asked) { assert.match(q, / in Walsall$/); assert.ok(LEAD_SECTORS.legionella_sites.queries.some(k => q === `${k} in Walsall`)); }
+  assert.ok(log.slice(1).every(b => !b.pageToken && !b.includedType));
+  assert.equal(out.leads.length, 3);
+});
+
+test('new trades: bakeries, universities and airports only return that type', async () => {
+  for (const [sector, type] of [['bakeries', 'bakery'], ['universities', 'university'], ['airports', 'airport']]) {
+    const log = [];
+    await searchGooglePlaces(cleanBrief({ ...BRIEF, sector }), 5, 'g', googleFetcher([{ places: [place('DDDD1')] }], log));
+    assert.equal(log[1].includedType, type);
+  }
+  assert.equal(googleQuery(cleanBrief({ ...BRIEF, sector: 'manufacturing', keywords: 'food' })), 'food manufacturer factory in Leeds');
+});
+
 test('Google failure mid-search is logged with the calls really used', async () => {
   let n = 0;
   const d = deps({ providers: ['google_places'], keys: { google: 'g' }, fetcher: async () => {
