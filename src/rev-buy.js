@@ -5,13 +5,15 @@
   var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/rev-purchase-checkout' : '';
   var APP = cfg.app || 'https://rev11.netlify.app';
   var PRODUCTS = [
-    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 300, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro'] },
+    { id: 'suite', name: 'REV Complete Suite', text: 'Everything below in one workspace. Best value.', setup: 499, monthly: 300, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro', 'lead_taster', 'lead_trial'] },
     { id: 'team', name: 'Team: Scheduling + Annual Leave', text: 'Rotas, shifts, holidays and absence together.', setup: 129, monthly: 45, tag: 'Popular', includes: ['scheduling', 'annual_leave'] },
     { id: 'scheduling', name: 'Scheduling', text: 'Staff rotas, assignments, availability and planning.', setup: 99, monthly: 35 },
     { id: 'annual_leave', name: 'Annual Leave', text: 'Holiday requests, approvals, allowances and bank holidays.', setup: 49, monthly: 15 },
     { id: 'crm', name: 'CRM', text: 'Customers, enquiries, deals and next steps in one place.', setup: 99, monthly: 25 },
     { id: 'bookings', name: 'Bookings & Reminders', text: 'Appointments, calendar availability and reminders.', setup: 99, monthly: 25 },
     { id: 'email_automation', name: 'Email Automation', text: 'Drafted replies and follow-ups you approve before sending.', setup: 149, monthly: 39 },
+    { id: 'lead_trial', name: 'Lead Gen: 9 days free', text: 'Try Lead Gen Starter with 20 leads. We take your card today but charge nothing. After 9 days it becomes £149/month automatically unless you cancel. We email you before.', setup: 0, monthly: 149, group: 'lead_gen', tag: 'Free trial', trial: 9 },
+    { id: 'lead_taster', name: 'Lead Gen Taster', text: '30 checked leads a month in one town. No setup fee, cancel any time.', setup: 0, monthly: 29, group: 'lead_gen' },
     { id: 'lead_generation', name: 'Lead Gen Starter', text: 'Up to 100 checked business leads a month in one country.', setup: 199, monthly: 149, group: 'lead_gen' },
     { id: 'lead_pro', name: 'Lead Gen Pro', text: '300 leads a month, up to 5 countries, weekly auto-find and follow-up emails.', setup: 299, monthly: 249, group: 'lead_gen', tag: 'Most leads' }
   ];
@@ -56,7 +58,8 @@
       if (p.tag) card.querySelector('.rb-tag').textContent = p.tag;
       card.querySelector('h3').textContent = p.name;
       card.querySelector('p').textContent = p.text;
-      card.querySelector('.rb-price').innerHTML = gbp(p.setup) + ' setup <small>+ ' + gbp(p.monthly) + '/month</small>';
+      card.querySelector('.rb-price').innerHTML = p.trial ? '£0 today <small>then ' + gbp(p.monthly) + '/month from day ' + p.trial + '</small>'
+        : p.setup ? gbp(p.setup) + ' setup <small>+ ' + gbp(p.monthly) + '/month</small>' : gbp(p.monthly) + '/month <small>no setup fee</small>';
       var box = card.querySelector('input'); box.value = p.id; box.setAttribute('aria-label', p.name);
       list.appendChild(card);
     });
@@ -86,12 +89,26 @@
       var care = web ? find(CARE, (form.querySelector('input[name=care]:checked') || {}).value) : CARE[0];
       var webItems = [web].concat(addons, [social]).filter(Boolean);
       var webTotal = webItems.reduce(function (s, x) { return s + x.price; }, 0);
+      var trial = mods.filter(function (p) { return p.trial; })[0] || null;
       var setup = mods.reduce(function (s, p) { return s + p.setup; }, 0), monthly = mods.reduce(function (s, p) { return s + p.monthly; }, 0);
       return { mods: mods, web: web, addons: addons, social: social, care: care, webItems: webItems, webTotal: webTotal,
-        deposit: webTotal / 2, setup: setup, monthly: monthly, today: setup + webTotal / 2,
+        deposit: webTotal / 2, setup: setup, monthly: monthly, trial: trial,
+        // Matches the server: monthly starts after the trial, or 30 days after a setup fee/deposit; else it is paid today.
+        today: setup + webTotal / 2 + (!trial && setup + webTotal / 2 === 0 ? monthly : 0),
+        firstMonthly: trial ? trial.trial : (setup + webTotal / 2 > 0 ? 30 : 0),
         products: mods.map(function (p) { return p.id; }).concat(webItems.map(function (x) { return x.id; })) };
     }
     function tidy(changed) {
+      // The free trial is bought on its own: choosing it clears everything else, and the other way round.
+      if (changed && changed.checked) {
+        var trialBox = form.querySelector('input[name=mod][value="lead_trial"]');
+        if (changed === trialBox) q('input').forEach(function (b) {
+          if (b === changed) return;
+          if (b.type === 'checkbox') b.checked = false;
+          else if (b.type === 'radio') b.checked = b.value === '' || b.value === 'none';
+        });
+        else if (trialBox && trialBox.checked && changed.value) trialBox.checked = false;
+      }
       // Bundles replace what they include; the brand pack replaces single design items; care needs a website.
       if (changed && changed.checked && changed.name === 'mod') {
         var p = find(PRODUCTS, changed.value);
@@ -114,6 +131,7 @@
     }
     // Upsell: at most two helpful offers before payment.
     function offers(s) {
+      if (s.trial) return []; // keep the free trial simple
       var out = [], ids = s.mods.map(function (p) { return p.id; });
       var suite = find(PRODUCTS, 'suite'), team = find(PRODUCTS, 'team');
       if (ids.indexOf('scheduling') >= 0 && ids.indexOf('annual_leave') >= 0)
@@ -136,7 +154,7 @@
       back.hidden = step === 1;
       var empty = !s.products.length;
       if (step < 3) { next.textContent = step === 1 ? (s.mods.length ? 'Next: add a website?' : 'Skip: website only') : (empty ? 'Choose something to continue' : 'Next: review'); next.disabled = step === 2 && empty; }
-      else { next.textContent = busy ? 'Opening secure checkout…' : 'Pay ' + gbp2(s.today) + ' today'; next.disabled = empty || busy; }
+      else { next.textContent = busy ? 'Opening secure checkout…' : s.trial ? 'Start free trial (card needed)' : 'Pay ' + gbp2(s.today) + ' today'; next.disabled = empty || busy; }
       if (step === 3) {
         var box = document.getElementById('rb-offers'); box.innerHTML = '';
         offers(s).forEach(function (o) {
@@ -144,10 +162,15 @@
           d.querySelector('h3').textContent = o.title; d.querySelector('p').textContent = o.text; d.querySelector('button').onclick = o.add; box.appendChild(d);
         });
         var rows = [];
-        s.mods.forEach(function (p) { rows.push([p.name + ' (setup)', gbp(p.setup)]); });
+        s.mods.forEach(function (p) { if (p.setup) rows.push([p.name + ' (setup)', gbp(p.setup)]); });
+        if (s.today && s.firstMonthly === 0 && s.monthly) rows.push(['First month', gbp(s.monthly)]);
         s.webItems.forEach(function (x) { rows.push([x.name + ' (50% deposit)', gbp2(x.price / 2)]); });
         rows.push(['Today', gbp2(s.today), 'tot']);
-        if (s.monthly) { var first = new Date(Date.now() + 30 * 864e5); rows.push(['REV monthly, first payment ' + first.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), gbp(s.monthly) + '/month']); }
+        if (s.monthly) {
+          var first = new Date(Date.now() + (s.firstMonthly || 30) * 864e5);
+          rows.push([(s.firstMonthly ? 'REV monthly, first payment ' : 'Then each month from ') + first.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), gbp(s.monthly) + '/month']);
+        }
+        if (s.trial) rows.push(['Free trial: card saved today, charged automatically after 9 days unless you cancel. We email you before.', '']);
         if (s.webTotal) rows.push(['Website balance on completion', gbp2(s.webTotal / 2)]);
         if (s.care.price) rows.push([s.care.name + ' from launch', gbp(s.care.price) + '/month']);
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
