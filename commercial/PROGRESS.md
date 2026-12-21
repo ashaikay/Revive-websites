@@ -99,3 +99,11 @@ Repeat submissions return the same reference. Live site and quotes alert are unc
 Database side: feature/rev-web-enquiry-intake-20261219 (migrations, tests, alert sender).
 Business Automation is £1,299 plus add-ons in the checkout catalogue (Mike, 19 Dec).
 Still to verify: alert delivery to Outlook from the live project, real-phone submission.
+
+## 21 December 2026: leads-first website copy
+Mike approved the new hero: "Leads found for you. Everything else, handled." The whole site now leads with
+finding leads, with websites and automation still clearly offered. New #leads section, three hero tiles,
+three lead FAQs and a "Leads for My Business" quote form option (value lead_generation, free text in the database).
+Prices and the package builder maths are unchanged. Lead generation is described as early access, price by quote.
+The preview build was failing on main since the REV intake was added to src/script.js; preview.mjs now strips
+that code, so deploy previews still save and send nothing.
