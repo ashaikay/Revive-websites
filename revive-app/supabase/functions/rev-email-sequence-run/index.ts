@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { runSequences } from './runSequences.ts';
-import { MailPermissionMissing, readInboxSenders, refreshMailToken, sendGraphMail, validGraphMailConfig } from './graphMailSender.ts';
+import { MailPermissionMissing, readInboxMessages, readInboxSenders, refreshMailToken, sendGraphMail, validGraphMailConfig } from './graphMailSender.ts';
 
 // Called on a schedule by the database (pg_cron + pg_net) with a shared secret. verify_jwt is off.
 // SENDING GATE: REV_EMAIL_SEQUENCES_PROVIDER must be 'microsoft_graph'; unset = nothing is claimed or sent.
@@ -30,12 +30,15 @@ Deno.serve(async (request) => {
         catch (error) { if (error instanceof MailPermissionMissing) await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'needs_permission' }); return null; }
         if (token.refreshToken !== cred.refresh_token) await rpc('rotate_rev_email_sender_credential', { target_workspace_id: workspaceId, target_connection_id: cred.connection_id, target_credential_reference: cred.credential_reference, expected_revision: cred.revision, refresh_token: token.refreshToken });
         await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'ok' });
-        return { send: (email) => sendGraphMail(token.accessToken, email), ...(token.canReadReplies ? { readReplies: (since: string) => readInboxSenders(token.accessToken, since) } : {}) };
+        return { send: (email) => sendGraphMail(token.accessToken, email), ...(token.canReadReplies ? { readReplies: (since: string) => readInboxSenders(token.accessToken, since) } : {}),
+          ...(token.canReadMail ? { readInbox: (since: string) => readInboxMessages(token.accessToken, since) } : {}) };
       },
       claim: (limit, workspaceId) => rpc('claim_rev_email_sequence_sends', { target_limit: limit, target_workspace_id: workspaceId }),
       loadAttachment: async (path) => { const { data, error } = await service.storage.from('rev-email-attachments').download(path); if (error || !data) throw new Error('Attachment unavailable'); return new Uint8Array(await data.arrayBuffer()); },
       watchReplies: (workspaceId) => rpc('list_rev_email_reply_watch', { target_workspace_id: workspaceId }),
       recordReplies: async (workspaceId, replies, checkedAt, status) => { await rpc('record_rev_email_replies', { target_workspace_id: workspaceId, target_replies: replies, target_checked_at: checkedAt, target_status: status }); },
+      inboxSince: (workspaceId) => rpc('get_rev_lead_inbox_since', { target_workspace_id: workspaceId }),
+      recordInbox: async (workspaceId, messages, checkedAt, status) => { await rpc('record_rev_lead_inbox', { target_workspace_id: workspaceId, target_messages: messages, target_checked_at: checkedAt, target_status: status }); },
       record: async (sendId, outcome, messageId) => { await rpc('record_rev_email_sequence_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); },
     });
     console.log(JSON.stringify({ event: 'email_sequence_run', ...result }));

@@ -84,7 +84,7 @@ const config = { clientId: ws, clientSecret: 'secret', authority: 'common' };
 const tokenReply = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 test('mail token: needs Mail.Send; a refused refresh means permission is missing', async () => {
   const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send', refresh_token: 'r2' }) as typeof fetch);
-  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2', canReadReplies: false });
+  assert.deepEqual(ok, { accessToken: 'a', refreshToken: 'r2', canReadReplies: false, canReadMail: false });
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'Calendars.ReadWrite' }) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken(config, 'r1', tokenReply({ error: 'invalid_grant' }, 400) as typeof fetch), MailPermissionMissing);
   await assert.rejects(refreshMailToken({ ...config, clientId: 'x' }, 'r1', tokenReply({}) as typeof fetch), /configuration/);
