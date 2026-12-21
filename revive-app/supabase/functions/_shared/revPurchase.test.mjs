@@ -182,3 +182,20 @@ test('live mode: needs a live key, live session and live event; never mixes with
   await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => session() }, origin: 'https://a.test', live: true }));
   await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => liveSession }, origin: 'https://a.test' }));
 });
+
+test('trial length comes from the server: 9-day trial, Taster charged today, 30 days after a setup fee', () => {
+  assert.equal(checkoutForm(purchase({ trialDays: 9, setup: 0, firstPayment: 0, lines: [{ label: 'Trial', setup: 0, monthly: 14900 }] }), 'https://a.test')
+    .get('subscription_data[trial_period_days]'), '9');
+  assert.equal(checkoutForm(purchase({ trialDays: 0, setup: 0, firstPayment: 2900, lines: [{ label: 'Taster', setup: 0, monthly: 2900 }] }), 'https://a.test')
+    .has('subscription_data[trial_period_days]'), false);
+  assert.equal(checkoutForm(purchase({ trialDays: 30 }), 'https://a.test').get('subscription_data[trial_period_days]'), '30');
+});
+
+test('trial converted to paid raises the lead allowance once; other subscription updates ignored', async () => {
+  const calls = [];
+  const deps = { db: { trialConverted: async (e) => { calls.push(e); return { action: 'trial_converted' }; } } };
+  const ev = (status, prev) => ({ id: 'evt_t', type: 'customer.subscription.updated', data: { object: { id: 'sub_1', status }, previous_attributes: prev } });
+  assert.equal((await handleStripeEvent(ev('active', { status: 'trialing' }), deps)).action, 'trial_converted');
+  assert.equal((await handleStripeEvent(ev('active', { items: {} }), deps)).action, 'ignored');
+  assert.equal(calls.length, 1);
+});

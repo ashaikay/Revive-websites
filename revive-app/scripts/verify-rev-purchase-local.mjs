@@ -224,6 +224,31 @@ await check('browser roles cannot call purchase functions or read billing tables
   assert.ok(!data?.length);
 });
 
+await check('Taster £29 charged today (no trial); 9-day trial £0 today with card, once per email, on its own; lead allowance set', async () => {
+  sql(`create schema if not exists rev_leads_private; create table if not exists rev_leads_private.workspace_limits (
+    workspace_id uuid primary key, monthly_leads integer not null default 100, updated_at timestamptz not null default now())`);
+  await buy(['lead_taster']); const taster = lastSession();
+  assert.equal(taster.amount_total, 2900);
+  await send('checkout.session.completed', taster, { payment_status: 'paid' });
+  const tp = purchaseOf(taster);
+  assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${tp.workspace_id}'`), '30');
+  const email = `trial-${randomUUID().slice(0, 8)}@example.test`;
+  assert.equal((await buy(['lead_trial', 'crm'], email)).status, 400);
+  assert.equal((await buy(['lead_trial'], email)).status, 200); const trial = lastSession();
+  assert.equal(trial.amount_total, 0);
+  await send('checkout.session.completed', trial, { payment_status: 'no_payment_required' });
+  const p = purchaseOf(trial);
+  assert.equal(p.status, 'provisioned');
+  assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${p.workspace_id}'`), '20');
+  assert.equal((await buy(['lead_trial'], email)).status, 400); // second trial refused
+  const conv = { id: 'evt_' + randomUUID().replace(/-/g, ''), livemode: false, type: 'customer.subscription.updated',
+    data: { object: { id: p.stripe_subscription, status: 'active' }, previous_attributes: { status: 'trialing' } } };
+  const raw = JSON.stringify(conv); const t = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 2; i++) await handleWebhookHttp(new Request('https://fn.test', { method: 'POST', body: raw,
+    headers: { 'stripe-signature': `t=${t},v1=${await stripeSignature(raw, SECRET, t)}` } }), hookDeps);
+  assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${p.workspace_id}'`), '100');
+});
+
 for (const r of results) console.log(r.join(' | '));
 const failed = results.filter(r => r[0] === 'FAIL').length;
 console.log(`${results.length - failed}/${results.length} passed`);

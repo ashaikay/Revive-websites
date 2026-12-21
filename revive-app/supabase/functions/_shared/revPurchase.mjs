@@ -48,8 +48,10 @@ export function checkoutForm(purchase, origin) {
   f.set('metadata[purchase]', purchase.id);
   if (subscription) {
     f.set('subscription_data[metadata][purchase]', purchase.id);
-    // Setup fees and deposits are paid today; the first monthly payment is taken 30 days later.
-    f.set('subscription_data[trial_period_days]', '30');
+    // Days before the first monthly payment, set by the server: 30 after a setup fee or deposit,
+    // the trial length for a free trial (card taken now, charged automatically), 0 for the Taster.
+    const days = purchase.trialDays ?? 30;
+    if (days > 0) f.set('subscription_data[trial_period_days]', String(days));
   }
   else f.set('payment_intent_data[metadata][purchase]', purchase.id);
   let i = 0;
@@ -186,6 +188,13 @@ export async function handleStripeEvent(event, deps) {
   if (event.type === 'charge.refunded') {
     if (!(o.amount > 0 && o.amount_refunded === o.amount)) return { action: 'none', reason: 'partial_refund' };
     return deps.db.pause({ eventId: event.id, type: event.type, customer: id(o.customer), subscription: null });
+  }
+  if (event.type === 'customer.subscription.updated') {
+    // A free trial turned into a paid plan: give the full lead allowance.
+    if (o.status === 'active' && event.data?.previous_attributes?.status === 'trialing' && deps.db.trialConverted) {
+      return deps.db.trialConverted({ eventId: event.id, subscription: o.id ?? null });
+    }
+    return { action: 'ignored' };
   }
   if (event.type === 'customer.subscription.deleted') {
     return deps.db.pause({ eventId: event.id, type: event.type, customer: id(o.customer), subscription: o.id ?? null });

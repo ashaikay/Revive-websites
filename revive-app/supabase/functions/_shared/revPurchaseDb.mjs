@@ -20,6 +20,7 @@ export function makePurchaseDb(client) {
       .catch((err) => { if (err.code === 'P0002') return null; throw err; }),
     ownerLookup: (purchase) => rpc('rev_purchase_owner_lookup', { p_purchase: purchase }),
     provision: (purchase, owner) => rpc('rev_purchase_provision', { p_purchase: purchase, p_owner: owner }),
+    trialConverted: (e) => rpc('rev_purchase_trial_converted', { p_event_id: e.eventId, p_subscription: e.subscription }),
     pause: (e) => rpc('rev_purchase_pause', { p_event_id: e.eventId, p_type: e.type, p_customer: e.customer, p_subscription: e.subscription }),
   };
 }
