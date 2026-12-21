@@ -296,7 +296,7 @@ describe('Edit a lead and find its email', () => {
     expect(screen.getByLabelText('Person to speak to')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'FIND EMAIL ON WEBSITE' }));
     await screen.findByText(/Found info@acme.example.org, jo@acme.example.org on their website/);
-    expect(mocks.invoke).toHaveBeenCalledWith('rev-lead-finder-search', { body: { workspaceId: ws, action: 'find_email', website: 'https://acme.example.org' } });
+    expect(mocks.invoke).toHaveBeenCalledWith('rev-lead-find-email', { body: { workspaceId: ws, website: 'https://acme.example.org' } });
     expect(screen.getByLabelText('Email')).toHaveValue('info@acme.example.org');
     fireEvent.change(screen.getByLabelText('Person to speak to'), { target: { value: 'Jo Smith' } });
     fireEvent.change(screen.getByLabelText('Personal opening line for emails'), { target: { value: 'Loved the loft conversion on your site.' } });

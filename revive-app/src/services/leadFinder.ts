@@ -307,7 +307,7 @@ export async function updateLead(workspaceId: string, opportunityId: string, e: 
 /** Public emails on a business's own website (homepage and contact pages). Nothing is stored. */
 export async function findEmail(workspaceId: string, website: string): Promise<string[]> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body: { workspaceId, action: 'find_email', website } });
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-find-email', { body: { workspaceId, website } });
   if (error) throw new LeadFinderRefused('Could not check that website. Try again.');
   return Array.isArray(data?.emails) ? data.emails.filter((x: unknown): x is string => typeof x === 'string') : [];
 }
