@@ -9,6 +9,7 @@ export const sequenceRefusals: Record<string, string> = {
   'Owner or admin required': 'not_allowed', 'Growth access required': 'not_allowed', 'Settings changed': 'stale',
   'Sequence changed': 'stale', 'Sequence unavailable': 'sequence_unavailable', 'Enrolment unavailable': 'stale',
   'Sender name and business address required': 'address_required', 'Valid sequence required': 'invalid', 'Valid settings required': 'invalid', 'Mailbox unavailable': 'mailbox_unavailable',
+  'Campaign changed': 'stale', 'Valid campaign required': 'invalid', 'Nobody to send to': 'nobody', 'Too many people': 'too_many', 'Too many tests': 'too_many_tests',
 };
 export class SequenceRefusal extends Error { readonly code: string; constructor(code: string) { super(code); this.code = code; } }
 export const refusalFromDatabase = (message: string | undefined) => { const code = message ? sequenceRefusals[message] : undefined; return code ? new SequenceRefusal(code) : new Error('Unavailable'); };

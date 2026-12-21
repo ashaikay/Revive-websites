@@ -16,6 +16,10 @@ export interface RunDependencies {
   openSender(workspaceId: string): Promise<MailSender | null>; // null = mailbox can't send yet; nothing is claimed
   claim(limit: number, workspaceId: string): Promise<unknown>;
   record(sendId: string, outcome: 'sent' | 'failed', messageId: string | null): Promise<void>;
+  // Email campaigns: one email to many people, each sent on its own. The database spreads them out and caps the day.
+  claimCampaign?(limit: number, workspaceId: string): Promise<unknown>;
+  recordCampaign?(sendId: string, outcome: 'sent' | 'failed', messageId: string | null): Promise<void>;
+  pause?(ms: number): Promise<void>; // gap between campaign emails (Microsoft allows 30 a minute; we stay well under)
   loadAttachment?(storagePath: string): Promise<Uint8Array>; // private file from the rev-email-attachments bucket
   watchReplies?(workspaceId: string): Promise<unknown>; // { since, emails } of leads still in a sequence
   recordReplies?(workspaceId: string, replies: { email: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
@@ -97,19 +101,35 @@ export async function runSequences(deps: RunDependencies, limit = 50) {
     if (!await checkReplies(workspaceId, sender, deps)) { result.skipped++; continue; }
     let claimed: unknown;
     try { claimed = await deps.claim(limit, workspaceId); } catch { result.skipped++; continue; }
-    if (!Array.isArray(claimed)) continue;
-    for (const item of claimed) {
-      if (!isClaim(item, workspaceId)) continue;
-      try {
-        const attachments = await loadFiles(item, deps);
-        const sent = await sender.send({ ...composeEmail(item, links), attachments });
-        await deps.record(item.send_id, 'sent', sent.messageId);
-        result.sent++;
-      } catch {
-        await deps.record(item.send_id, 'failed', null).catch(() => undefined);
-        result.failed++;
-      }
+    await sendAll(claimed, workspaceId, sender, deps, links, deps.record, result);
+    // Campaign emails after the follow-ups (which go first and count toward the same daily cap).
+    if (deps.claimCampaign && deps.recordCampaign) {
+      let batch: unknown = [];
+      try { batch = await deps.claimCampaign(CAMPAIGN_BATCH, workspaceId); } catch { batch = []; }
+      await sendAll(batch, workspaceId, sender, deps, links, deps.recordCampaign, result, deps.pause ?? wait);
     }
   }
   return result;
+}
+
+export const CAMPAIGN_BATCH = 20, CAMPAIGN_GAP_MS = 2500;
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+async function sendAll(claimed: unknown, workspaceId: string, sender: MailSender, deps: RunDependencies, links: { page: string; oneClick: string },
+  record: (sendId: string, outcome: 'sent' | 'failed', messageId: string | null) => Promise<void>, result: { sent: number; failed: number }, pause?: (ms: number) => Promise<void>) {
+  if (!Array.isArray(claimed)) return;
+  let first = true;
+  for (const item of claimed) {
+    if (!isClaim(item, workspaceId)) continue;
+    if (pause && !first) await pause(CAMPAIGN_GAP_MS);
+    first = false;
+    try {
+      const attachments = await loadFiles(item, deps);
+      const sent = await sender.send({ ...composeEmail(item, links), attachments });
+      await record(item.send_id, 'sent', sent.messageId);
+      result.sent++;
+    } catch {
+      await record(item.send_id, 'failed', null).catch(() => undefined);
+      result.failed++;
+    }
+  }
 }
