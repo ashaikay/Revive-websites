@@ -29,7 +29,7 @@ export function emailsFromHtml(html, host) {
   const text = html.replace(/&#64;|&#x40;|\s*\[at\]\s*|\s*\(at\)\s*/gi, '@').replace(/&#46;|\s*\[dot\]\s*/gi, '.');
   const found = new Set();
   for (const m of text.matchAll(/data-cfemail="([0-9a-f]+)"/gi)) found.add(decodeCloudflare(m[1]));
-  for (const m of text.matchAll(/mailto:([^"'?\s>]+)/gi)) found.add(decodeURIComponent(m[1]));
+  for (const m of text.matchAll(/mailto:([^"'?\s>]+)/gi)) { try { found.add(decodeURIComponent(m[1])); } catch { found.add(m[1]); } }
   for (const m of text.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)) found.add(m[0]);
   const site = host.replace(/^www\./, '');
   const clean = [...found].map(e => e.trim().toLowerCase().replace(/[.,;:]+$/, ''))
