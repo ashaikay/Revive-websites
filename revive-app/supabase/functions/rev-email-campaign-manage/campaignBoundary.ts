@@ -2,16 +2,26 @@ import { handleSequenceRequest, validId, validText, type SequenceBoundaryDepende
 
 // Email campaigns: one email to many leads/customers, each sent on its own. Owner/admin only (checked in the database).
 // The actor always comes from the verified session, never from the request body.
-export type CampaignInput = { rpc: 'save_rev_email_campaign' | 'preview_rev_email_campaign_audience' | 'start_rev_email_campaign' | 'set_rev_email_campaign_status' | 'queue_rev_email_campaign_test' | 'save_rev_email_campaign_limit'; args: Record<string, unknown> };
+export type CampaignInput = { rpc: 'save_rev_email_campaign' | 'preview_rev_email_campaign_audience' | 'list_rev_email_campaign_people' | 'start_rev_email_campaign' | 'set_rev_email_campaign_status' | 'queue_rev_email_campaign_test' | 'save_rev_email_campaign_limit'; args: Record<string, unknown> };
 const keys = (b: Record<string, unknown>) => Object.keys(b).sort().join(',');
 const int = (v: unknown, lo: number, hi: number) => Number.isSafeInteger(v) && (v as number) >= lo && (v as number) <= hi;
 const STAGES = new Set(['new', 'qualified', 'contacted', 'conversation', 'appointment', 'quote', 'follow_up', 'won', 'lost', 'dormant']);
 
-// Who gets it: leads and/or customers, optionally only leads at some stages, and (by default) not people already in a follow-up sequence.
-export function parseAudience(v: unknown): { groups: string[]; stages: string[]; skip_in_sequence: boolean } | null {
+const LISTS = new Set(['all', 'top', 'new', 'in_sequence', 'picked']), KINDS = new Set(['any', 'business', 'person']);
+// Who gets it: leads and/or customers, a ready-made list (top, new, in follow-up, or picked by hand), businesses or individuals,
+// optionally only leads at some stages, and (by default) not people already in a follow-up sequence.
+export function parseAudience(v: unknown): { groups: string[]; stages: string[]; skip_in_sequence: boolean; list?: string; kind?: string; contact_ids?: string[] } | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const a = v as Record<string, unknown>;
-  if (keys(a) !== 'groups,skipInSequence,stages') return null;
+  const k = keys(a);
+  if (k === 'contactIds,groups,kind,list,skipInSequence,stages') {
+    if (typeof a.list !== 'string' || !LISTS.has(a.list) || typeof a.kind !== 'string' || !KINDS.has(a.kind)) return null;
+    if (!Array.isArray(a.contactIds) || a.contactIds.length > 2000 || !a.contactIds.every(validId) || new Set(a.contactIds).size !== a.contactIds.length) return null;
+    if ((a.list === 'picked') !== (a.contactIds.length > 0)) return null;
+    const base = parseAudience({ groups: a.groups, stages: a.stages, skipInSequence: a.skipInSequence });
+    return base && { ...base, list: a.list, kind: a.kind, contact_ids: a.contactIds as string[] };
+  }
+  if (k !== 'groups,skipInSequence,stages') return null;
   if (!Array.isArray(a.groups) || a.groups.length < 1 || a.groups.length > 2 || !a.groups.every((g) => g === 'leads' || g === 'customers') || new Set(a.groups).size !== a.groups.length) return null;
   if (!Array.isArray(a.stages) || a.stages.length > 10 || !a.stages.every((s) => typeof s === 'string' && STAGES.has(s)) || new Set(a.stages).size !== a.stages.length) return null;
   if (typeof a.skipInSequence !== 'boolean') return null;
@@ -33,6 +43,11 @@ export const handleCampaign = (request: Request, deps: SequenceBoundaryDependenc
     if (keys(b) !== 'action,audience,workspaceId') return null;
     const audience = parseAudience(b.audience); if (!audience) return null;
     return { rpc: 'preview_rev_email_campaign_audience', args: { target_workspace_id: ws, initiating_user_id: userId, target_audience: audience } };
+  }
+  if (b.action === 'people') {
+    if (keys(b) !== 'action,audience,workspaceId') return null;
+    const audience = parseAudience(b.audience); if (!audience) return null;
+    return { rpc: 'list_rev_email_campaign_people', args: { target_workspace_id: ws, initiating_user_id: userId, target_audience: audience } };
   }
   if (b.action === 'start') {
     if (keys(b) !== 'action,campaignId,expectedVersion,requestId,sendAfter,workspaceId') return null;

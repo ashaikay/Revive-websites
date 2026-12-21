@@ -3,7 +3,10 @@ import { emailSequencesApi, type Attachment, type UploadResult } from '@/service
 
 // Email campaigns: one email, sent on its own to each lead or customer (only their address in "To").
 export type CampaignStatus = 'draft' | 'sending' | 'paused' | 'done' | 'cancelled';
-export interface Audience { groups: ('leads' | 'customers')[]; stages: string[]; skipInSequence: boolean; }
+export type AudienceList = 'all' | 'top' | 'new' | 'in_sequence' | 'picked';
+export interface Audience { groups: ('leads' | 'customers')[]; stages: string[]; skipInSequence: boolean; list: AudienceList; kind: 'any' | 'business' | 'person'; contactIds: string[]; }
+// Someone on the chosen list. reason null = will get it; otherwise why they're left out.
+export interface ListPerson { contact_id: string; email: string; contact_name: string | null; company: string | null; reason: 'suppressed' | 'not_company' | 'in_sequence' | null; customer: boolean; score: number | null; business: boolean; }
 export interface Campaign {
   id: string; name: string; subject: string; body: string; attachmentIds: string[]; audience: Audience; status: CampaignStatus; version: number;
   sendAfter: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string;
@@ -44,7 +47,7 @@ export const emailCampaignsApi: EmailCampaignsApi = {
     return {
       campaigns: ((list.data ?? []) as Record<string, unknown>[]).map((c) => ({
         id: String(c.id), name: String(c.name), subject: String(c.subject), body: String(c.body), attachmentIds: (c.attachmentIds as string[]) ?? [],
-        audience: { groups: ((c.audience as Record<string, unknown>)?.groups as Audience['groups']) ?? ['leads'], stages: ((c.audience as Record<string, unknown>)?.stages as string[]) ?? [], skipInSequence: (c.audience as Record<string, unknown>)?.skip_in_sequence !== false },
+        audience: audienceFrom(c.audience as Record<string, unknown> | null),
         status: c.status as CampaignStatus, version: n(c.version), sendAfter: (c.sendAfter as string) ?? null, startedAt: (c.startedAt as string) ?? null, finishedAt: (c.finishedAt as string) ?? null, createdAt: String(c.createdAt),
         total: n(c.total), waiting: n(c.waiting), sent: n(c.sent), failed: n(c.failed), blocked: n(c.blocked), replied: n(c.replied), unsubscribed: n(c.unsubscribed), testsWaiting: n(c.testsWaiting),
         skipped: (c.skipped as Campaign['skipped']) ?? {},
@@ -67,6 +70,11 @@ export const emailCampaignsApi: EmailCampaignsApi = {
   },
   upload: (workspaceId, file) => emailSequencesApi.upload(workspaceId, file),
 };
+
+const audienceFrom = (a: Record<string, unknown> | null): Audience => ({
+  groups: (a?.groups as Audience['groups']) ?? ['leads'], stages: (a?.stages as string[]) ?? [], skipInSequence: a?.skip_in_sequence !== false,
+  list: (a?.list as AudienceList) ?? 'all', kind: (a?.kind as Audience['kind']) ?? 'any', contactIds: (a?.contact_ids as string[]) ?? [],
+});
 
 // The same wording rules the sender uses (rev-email-sequence-run/composeEmail.ts), so the preview is exact.
 const BUSINESS_WORDS = /(^|\s)(ltd|limited|llp|plc|inc|llc|gmbh|co|company|group|services|solutions|&)(\s|\.|$)/i;

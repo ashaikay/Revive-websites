@@ -14,6 +14,10 @@ const api = (s: CampaignsState) => {
   const call = vi.fn(async (body: Record<string, unknown>) => {
     if (body.action === 'save') return { ok: true as const, data: { campaign_id: cid, version: 1 } };
     if (body.action === 'preview') return { ok: true as const, data: preview };
+    if (body.action === 'people') return { ok: true as const, data: { people: [
+      { contact_id: 'c1', email: 'jo@acme.co.uk', contact_name: 'Jo Bloggs', company: 'Acme Ltd', reason: null, customer: false, score: 82, business: true },
+      { contact_id: 'c2', email: 'sam@bright.co.uk', contact_name: 'Sam', company: 'Bright Care Ltd', reason: null, customer: false, score: 75, business: true },
+      { contact_id: 'c3', email: 'pat@gmail.com', contact_name: 'Pat', company: null, reason: 'not_company', customer: false, score: 90, business: false }] } };
     if (body.action === 'start') return { ok: true as const, data: { recipients: 128 } };
     if (body.action === 'test') return { ok: true as const, data: { to: 'info@revivementors.com' } };
     return { ok: true as const, data: {} };
@@ -21,7 +25,7 @@ const api = (s: CampaignsState) => {
   return { load: vi.fn(async () => s), call, upload: vi.fn() } as unknown as EmailCampaignsApi & { call: typeof call };
 };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-const sending: Campaign = { id: cid, name: 'January offer', subject: 'Hi', body: 'Hello', attachmentIds: [], audience: { groups: ['leads'], stages: [], skipInSequence: true }, status: 'sending', version: 2,
+const sending: Campaign = { id: cid, name: 'January offer', subject: 'Hi', body: 'Hello', attachmentIds: [], audience: { groups: ['leads'], stages: [], skipInSequence: true, list: 'all', kind: 'any', contactIds: [] }, status: 'sending', version: 2,
   sendAfter: '2026-01-01T09:00:00Z', startedAt: '2026-01-01T09:00:00Z', finishedAt: null, createdAt: '2026-01-01T09:00:00Z', total: 100, waiting: 60, sent: 38, failed: 2, blocked: 0, replied: 4, unsubscribed: 1, testsWaiting: 0, skipped: {} };
 
 describe('Email campaigns panel', () => {
@@ -31,11 +35,11 @@ describe('Email campaigns panel', () => {
     fireEvent.change(screen.getByLabelText(/Campaign name/), { target: { value: 'January offer' } });
     fireEvent.click(screen.getByRole('button', { name: 'Offer' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next: who gets it' }));
-    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'save', campaignId: null, name: 'January offer', expectedVersion: 0, audience: { groups: ['leads'], stages: [], skipInSequence: true } })));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'save', campaignId: null, name: 'January offer', expectedVersion: 0, audience: { groups: ['leads'], stages: [], skipInSequence: true, list: 'all', kind: 'any', contactIds: [] } })));
     expect(await screen.findByText(/people will get it/)).toHaveTextContent('128');
     expect(screen.getByText(/Left out/)).toHaveTextContent('2 unsubscribed or blocked · 1 not a company (UK rules)');
-    fireEvent.click(screen.getByLabelText(/Customers/));
-    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview', audience: { groups: ['leads', 'customers'], stages: [], skipInSequence: true } })));
+    fireEvent.click(screen.getByRole('button', { name: /Everyone/ }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview', audience: { groups: ['leads', 'customers'], stages: [], skipInSequence: true, list: 'all', kind: 'any', contactIds: [] } })));
     fireEvent.click(screen.getByRole('button', { name: 'Next: check & send' }));
     const mail = await screen.findByLabelText('Email preview');
     expect(mail).toHaveTextContent('Something for Acme Ltd'); expect(mail).toHaveTextContent('Hi Jo,'); expect(mail).toHaveTextContent('jo@acme.co.uk (only them)'); expect(mail).toHaveTextContent('Unsubscribe');
@@ -86,5 +90,27 @@ describe('campaign helpers', () => {
     expect(personalise('Hi {{first_name}}, {{company}}', { contact_name: 'Acme Ltd', company: 'Acme Ltd', opener: null })).toBe('Hi there, Acme Ltd');
     expect(personalise('{{opener}}\n\nHi', { contact_name: 'Jo', company: null, opener: null })).toBe('Hi');
     expect(sendingDays(300, 300, 9, 17)).toBe(1); expect(sendingDays(900, 300, 9, 17)).toBe(3); expect(sendingDays(50, 30, 9, 17)).toBe(2);
+  });
+  it('one tap picks a ready-made list, and people can be unticked', async () => {
+    const a = api(state()); render(<EmailCampaignsPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ New campaign' }));
+    fireEvent.change(screen.getByLabelText(/Campaign name/), { target: { value: 'Top' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Offer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next: who gets it' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Top leads/ }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview', audience: expect.objectContaining({ groups: ['leads'], list: 'top' }) })));
+    fireEvent.click(screen.getByRole('button', { name: 'Individuals' }));
+    expect(screen.getByText(/individuals can only get marketing emails if they're your customers/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Businesses' }));
+    fireEvent.click(screen.getByRole('button', { name: /See who/ }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'people', audience: expect.objectContaining({ list: 'top', kind: 'business' }) })));
+    expect(await screen.findByLabelText('Send to Pat')).toBeDisabled();
+    expect(screen.getByText(/Individual lead \(UK rules\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Send to Jo Bloggs'));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'preview', audience: expect.objectContaining({ list: 'picked', contactIds: ['c2'] }) })));
+    expect(screen.getByLabelText('Send to Jo Bloggs')).not.toBeChecked(); expect(screen.getByLabelText('Send to Sam')).toBeChecked();
+    expect(screen.getByText(/Your own pick:/).parentElement).toHaveTextContent('1 ticked');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo my changes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Top leads/ })).toHaveAttribute('aria-pressed', 'true'));
   });
 });

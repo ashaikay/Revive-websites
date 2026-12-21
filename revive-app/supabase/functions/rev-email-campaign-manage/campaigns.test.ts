@@ -87,3 +87,13 @@ test('campaign test email carries [Test] and still has the unsubscribe footer', 
   const e = composeEmail({ ...row('info@revivementors.com', 'Jo Bloggs', 'Acme Ltd'), subject: '[Test] Quick idea for {{company}}', unsubscribe_token: tok }, links);
   assert.equal(e.subject, '[Test] Quick idea for Acme Ltd'); assert.match(e.html, /Unsubscribe<\/a>/);
 });
+test('ready-made lists: new audience shape is checked and mapped; people action lists them', async () => {
+  const listed = { ...audience, list: 'top', kind: 'business', contactIds: [] };
+  let f = fixture(); assert.equal((await handleCampaign(req({ workspaceId: ws, action: 'people', audience: listed }), f.deps)).status, 200);
+  assert.deepEqual(f.calls, [{ rpc: 'list_rev_email_campaign_people', args: { target_workspace_id: ws, initiating_user_id: actor, target_audience: { groups: ['leads', 'customers'], stages: ['new'], skip_in_sequence: true, list: 'top', kind: 'business', contact_ids: [] } } }]);
+  f = fixture(); assert.equal((await handleCampaign(req({ ...save, audience: { ...audience, list: 'picked', kind: 'any', contactIds: [file] } }), f.deps)).status, 200);
+  assert.deepEqual(((f.calls[0] as { args: Record<string, unknown> }).args.target_audience as Record<string, unknown>).contact_ids, [file]);
+  for (const bad of [{ ...listed, list: 'vip' }, { ...listed, kind: 'robot' }, { ...listed, list: 'picked' }, { ...listed, contactIds: [file] }, { ...listed, list: 'picked', contactIds: ['x'] }, { ...listed, extra: 1 }]) {
+    f = fixture(); assert.equal((await handleCampaign(req({ workspaceId: ws, action: 'people', audience: bad }), f.deps)).status, 400, JSON.stringify(bad)); assert.deepEqual(f.calls, []);
+  }
+});
