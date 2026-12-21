@@ -130,6 +130,29 @@ describe('Leads', () => {
     await screen.findByText(/anywhere in United States/);
   });
 
+  it('find: several countries are each searched as a whole country, leads shared between them', async () => {
+    localStorage.clear();
+    mocks.invoke.mockResolvedValue({ data: { source: 'google_places', wanted: 4, checked: 6, matched: 4, added: 4, held: 0 }, error: null });
+    await openFind();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Add another country'), { target: { value: 'IE' } });
+    fireEvent.change(screen.getByLabelText('Add another country'), { target: { value: 'AE' } });
+    expect(screen.queryByLabelText('Town or city')).toBeNull();
+    expect(screen.queryByLabelText('Search area')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE BRIEF' }));
+    await screen.findByText(/anywhere in United States, Ireland, United Arab Emirates/);
+    fireEvent.click(screen.getByRole('button', { name: 'FIND 10 LEADS' }));
+    await screen.findByText(/Found 12 new leads/);
+    expect(mocks.invoke).toHaveBeenCalledTimes(3);
+    expect(mocks.invoke.mock.calls.map(c => [c[1].body.brief.country, c[1].body.count, c[1].body.brief.radiusKm])).toEqual([['US', 4, 0], ['IE', 3, 0], ['AE', 3, 0]]);
+    expect(screen.queryByRole('button', { name: /WIDEN/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Ireland' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove United Arab Emirates' }));
+    expect(screen.getByLabelText('Search area')).toBeInTheDocument();
+    localStorage.clear();
+  });
+
   it('find: a locked or switched-off search shows the plain reason', async () => {
     mocks.invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ code: 'country_off', error: 'Search in this country is not switched on yet. The UK works now.' }), { status: 409 }) } });
     await openFind();
