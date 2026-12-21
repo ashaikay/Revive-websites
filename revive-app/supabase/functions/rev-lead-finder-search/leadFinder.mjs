@@ -4,20 +4,20 @@
 // search. Never sends or contacts anyone.
 
 export const LEAD_SECTORS = {
-  roofing: { label: 'Roofers', sic: ['43910'], query: 'roofers' },
+  roofing: { label: 'Roofers', sic: ['43910'], query: 'roofers', googleType: 'roofing_contractor' },
   builders: { label: 'Builders', sic: ['41201', '41202', '43999'], query: 'builders' },
-  plumbing_heating: { label: 'Plumbers and heating', sic: ['43220'], query: 'plumbers' },
-  electricians: { label: 'Electricians', sic: ['43210'], query: 'electricians' },
-  garages: { label: 'Garages and car repairs', sic: ['45200'], query: 'car repair garage' },
-  dental: { label: 'Dentists', sic: ['86230'], query: 'dentist' },
+  plumbing_heating: { label: 'Plumbers and heating', sic: ['43220'], query: 'plumbers', googleType: 'plumber' },
+  electricians: { label: 'Electricians', sic: ['43210'], query: 'electricians', googleType: 'electrician' },
+  garages: { label: 'Garages and car repairs', sic: ['45200'], query: 'car repair garage', googleType: 'car_repair' },
+  dental: { label: 'Dentists', sic: ['86230'], query: 'dentist', googleType: 'dentist' },
   aesthetics_beauty: { label: 'Beauty and aesthetics', sic: ['96020', '96090'], query: 'beauty salon aesthetics clinic' },
   home_care: { label: 'Home care', sic: ['88100', '87300'], query: 'home care agency' },
   cleaning: { label: 'Cleaning', sic: ['81210', '81222', '81229'], query: 'cleaning company' },
   restaurants_cafes: { label: 'Restaurants and cafés', sic: ['56101', '56102', '56103'], query: 'restaurant' },
-  accountants: { label: 'Accountants', sic: ['69201', '69202', '69203'], query: 'accountants' },
-  estate_agents: { label: 'Estate agents', sic: ['68310'], query: 'estate agents' },
+  accountants: { label: 'Accountants', sic: ['69201', '69202', '69203'], query: 'accountants', googleType: 'accounting' },
+  estate_agents: { label: 'Estate agents', sic: ['68310'], query: 'estate agents', googleType: 'real_estate_agency' },
   gyms_fitness: { label: 'Gyms and fitness', sic: ['93130'], query: 'gym fitness studio' },
-  solicitors: { label: 'Solicitors and lawyers', sic: ['69102'], query: 'solicitors' },
+  solicitors: { label: 'Solicitors and lawyers', sic: ['69102'], query: 'solicitors', googleType: 'lawyer' },
   custom: { label: 'Other', sic: [], query: '' },
 };
 
@@ -190,9 +190,14 @@ export function distanceKm(a, b) {
 /** One call to find the town (none for the whole country), then one page of 20 per 5-10 leads wanted (at most 3 pages). */
 export const googleCallsFor = (count, radiusKm = 10) => (radiusKm > 0 ? 1 : 0) + (count <= 5 ? 1 : count <= 10 ? 2 : 3);
 
-/** What Google is asked: the trade plus the place, e.g. "fire risk assessment in Walsall". Naming the place keeps niche searches accurate. */
+/**
+ * What Google is asked: the trade plus the place, e.g. "fire risk assessment in Walsall". Naming the place keeps niche
+ * searches accurate. Extra words narrow the chosen trade ("commercial electricians"); they never replace it, or
+ * "sole traders" would bring back accountants.
+ */
 export function googleQuery(brief) {
-  const what = brief.keywords || LEAD_SECTORS[brief.sector].query;
+  const trade = LEAD_SECTORS[brief.sector].query;
+  const what = brief.sector === 'custom' ? brief.keywords : [brief.keywords, trade].filter(Boolean).join(' ');
   return `${what} in ${brief.radiusKm > 0 ? brief.area : COUNTRIES[brief.country]}`;
 }
 
@@ -214,6 +219,8 @@ export async function searchGooglePlaces(brief, count, apiKey, fetcher = fetch) 
   for (let page = 0; page < pages; page += 1) {
     const body = {
       textQuery: query, regionCode: brief.country, pageSize: 20,
+      // Where Google has a matching business type, only that type comes back (no accountants in an electricians search).
+      ...(LEAD_SECTORS[brief.sector].googleType ? { includedType: LEAD_SECTORS[brief.sector].googleType, strictTypeFiltering: true } : {}),
       ...(at ? { locationBias: { circle: { center: at, radius: Math.min(50000, brief.radiusKm * 1000) } } } : {}),
       ...(pageToken ? { pageToken } : {}),
     };

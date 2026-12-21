@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyBrief, cleanBrief, googleCallsFor, handleLeadFinderSearch, LEAD_SECTORS, pickSource, sampleLeads, scoreLead,
+  applyBrief, cleanBrief, googleCallsFor, googleQuery, handleLeadFinderSearch, LEAD_SECTORS, pickSource, sampleLeads, scoreLead,
   searchCompaniesHouse, searchGooglePlaces, tidyCompanies,
 } from './leadFinder.mjs';
 
@@ -133,6 +133,9 @@ test('Google: niche trades name the place; whole country searches without a town
   assert.equal(out.calls, 1);
   assert.equal(log[0].textQuery, 'fire risk assessment in United Kingdom');
   assert.equal(log[0].locationBias, undefined);
+  assert.equal(log[0].includedType, undefined, 'typed-in trades are not limited to a Google type');
+  assert.equal(googleQuery(cleanBrief({ ...BRIEF, sector: 'electricians', keywords: 'sole traders', area: 'Wrexham', radiusKm: 100 })),
+    'sole traders electricians in Wrexham', 'extra words narrow the trade, never replace it');
   assert.equal(out.leads[0].distanceKm, undefined);
   assert.equal(applyBrief(out.leads, brief, NOW).length, 1);
 });
@@ -146,6 +149,8 @@ test('Google: finds the town, then pages by the number wanted; calls are counted
   assert.equal(log[0].textQuery, 'Leeds, United Kingdom');
   assert.equal(log[1].textQuery, 'car repair garage in Leeds');
   assert.equal(log[1].locationBias.circle.radius, 10000);
+  assert.equal(log[1].includedType, 'car_repair');
+  assert.equal(log[1].strictTypeFiltering, true);
   assert.equal(log[2].pageToken, 'n1');
   assert.equal(out.leads[0].sourceRef, 'gp:AAAA1');
   assert.equal(out.leads[0].distanceKm, 1.1);
