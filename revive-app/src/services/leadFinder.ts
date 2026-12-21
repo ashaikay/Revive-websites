@@ -16,6 +16,13 @@ export const LEAD_SECTORS: { id: string; label: string }[] = [
   { id: 'estate_agents', label: 'Estate agents' },
   { id: 'gyms_fitness', label: 'Gyms and fitness' },
   { id: 'solicitors', label: 'Solicitors and lawyers' },
+  { id: 'manufacturing', label: 'Manufacturers and factories' },
+  { id: 'bakeries', label: 'Bakeries' },
+  { id: 'transport', label: 'Transport and haulage' },
+  { id: 'engineering', label: 'Engineering firms' },
+  { id: 'universities', label: 'Universities and colleges' },
+  { id: 'airports', label: 'Airports' },
+  { id: 'legionella_sites', label: 'Sites that need Legionella checks' },
   { id: 'custom', label: 'Something else (type it)' },
 ];
 

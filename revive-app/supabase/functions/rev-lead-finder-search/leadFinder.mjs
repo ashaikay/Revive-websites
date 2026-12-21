@@ -18,6 +18,15 @@ export const LEAD_SECTORS = {
   estate_agents: { label: 'Estate agents', sic: ['68310'], query: 'estate agents', googleType: 'real_estate_agency' },
   gyms_fitness: { label: 'Gyms and fitness', sic: ['93130'], query: 'gym fitness studio' },
   solicitors: { label: 'Solicitors and lawyers', sic: ['69102'], query: 'solicitors', googleType: 'lawyer' },
+  manufacturing: { label: 'Manufacturers and factories', sic: [], query: 'manufacturer factory' },
+  bakeries: { label: 'Bakeries', sic: ['10710'], query: 'bakery', googleType: 'bakery' },
+  transport: { label: 'Transport and haulage', sic: ['49410', '52290'], query: 'haulage transport logistics company' },
+  engineering: { label: 'Engineering firms', sic: ['71121', '71122', '71129'], query: 'engineering company' },
+  universities: { label: 'Universities and colleges', sic: ['85410', '85421', '85422'], query: 'university', googleType: 'university' },
+  airports: { label: 'Airports', sic: ['52230'], query: 'airport', googleType: 'airport' },
+  // Places with water systems that must have Legionella risk assessments: one search per kind, in turn.
+  legionella_sites: { label: 'Sites that need Legionella checks', sic: ['87100', '55100', '85310', '93110', '68320'],
+    query: 'care home', queries: ['care home', 'hotel', 'leisure centre swimming pool', 'school', 'property management company', 'nursing home', 'student accommodation'] },
   custom: { label: 'Other', sic: [], query: '' },
 };
 
@@ -188,15 +197,15 @@ export function distanceKm(a, b) {
 }
 
 /** One call to find the town (none for the whole country), then one page of 20 per 5-10 leads wanted (at most 3 pages). */
-export const googleCallsFor = (count, radiusKm = 10) => (radiusKm > 0 ? 1 : 0) + (count <= 5 ? 1 : count <= 10 ? 2 : 3);
+export const googleCallsFor = (count, radiusKm = 10, sector = '') => (radiusKm > 0 ? 1 : 0)
+  + (LEAD_SECTORS[sector]?.queries ? 3 : count <= 5 ? 1 : count <= 10 ? 2 : 3);
 
 /**
  * What Google is asked: the trade plus the place, e.g. "fire risk assessment in Walsall". Naming the place keeps niche
  * searches accurate. Extra words narrow the chosen trade ("commercial electricians"); they never replace it, or
  * "sole traders" would bring back accountants.
  */
-export function googleQuery(brief) {
-  const trade = LEAD_SECTORS[brief.sector].query;
+export function googleQuery(brief, trade = LEAD_SECTORS[brief.sector].query) {
   const what = brief.sector === 'custom' ? brief.keywords : [brief.keywords, trade].filter(Boolean).join(' ');
   return `${what} in ${brief.radiusKm > 0 ? brief.area : COUNTRIES[brief.country]}`;
 }
@@ -212,13 +221,16 @@ export async function searchGooglePlaces(brief, count, apiKey, fetcher = fetch) 
     at = centre.payload?.places?.[0]?.location;
     if (!at || typeof at.latitude !== 'number' || typeof at.longitude !== 'number') throw new LeadSearchError('area_not_found', calls);
   }
-  const query = googleQuery(brief);
-  const pages = googleCallsFor(count, brief.radiusKm) - calls;
+  const group = LEAD_SECTORS[brief.sector].queries;
+  // A group (e.g. Legionella sites) asks for a different kind of place on each page, starting at a new kind each day.
+  const start = Math.floor(Date.now() / 86400000);
+  const queryFor = page => (group ? googleQuery(brief, group[(start + page) % group.length]) : googleQuery(brief));
+  const pages = googleCallsFor(count, brief.radiusKm, brief.sector) - calls;
   const leads = [];
   let pageToken;
   for (let page = 0; page < pages; page += 1) {
     const body = {
-      textQuery: query, regionCode: brief.country, pageSize: 20,
+      textQuery: queryFor(page), regionCode: brief.country, pageSize: 20,
       // Where Google has a matching business type, only that type comes back (no accountants in an electricians search).
       ...(LEAD_SECTORS[brief.sector].googleType ? { includedType: LEAD_SECTORS[brief.sector].googleType, strictTypeFiltering: true } : {}),
       ...(at ? { locationBias: { circle: { center: at, radius: Math.min(50000, brief.radiusKm * 1000) } } } : {}),
@@ -228,10 +240,12 @@ export async function searchGooglePlaces(brief, count, apiKey, fetcher = fetch) 
     calls += 1;
     if (result.error) { if (leads.length) break; throw new LeadSearchError(result.error, calls); }
     leads.push(...tidyPlaces(result.payload?.places ?? [], brief, at));
-    pageToken = typeof result.payload?.nextPageToken === 'string' ? result.payload.nextPageToken : undefined;
-    if (!pageToken) break;
+    pageToken = group ? undefined : typeof result.payload?.nextPageToken === 'string' ? result.payload.nextPageToken : undefined;
+    if (!pageToken && !group) break;
   }
-  return { leads, calls };
+  // The same place can come back for two kinds of site: keep it once.
+  const seen = new Set();
+  return { leads: leads.filter(l => !seen.has(l.sourceRef) && seen.add(l.sourceRef)), calls };
 }
 
 export function tidyPlaces(places, brief, centre) {
@@ -392,7 +406,7 @@ export async function runSearch(workspaceId, userId, brief, count, deps) {
   try {
     const source = pickSource(brief.country, deps.providers ?? [], deps.keys ?? {});
     if (source === 'off' || source === 'country_off') return refuse(source);
-    const maxCalls = source === 'google_places' ? googleCallsFor(count, brief.radiusKm) : source === 'companies_house' ? 1 : 0;
+    const maxCalls = source === 'google_places' ? googleCallsFor(count, brief.radiusKm, brief.sector) : source === 'companies_house' ? 1 : 0;
     try {
       searchId = await deps.begin({ target_workspace_id: workspaceId, initiating_user_id: userId, target_source: source,
         target_brief: brief, wanted: count, max_calls: maxCalls });
