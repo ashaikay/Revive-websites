@@ -10,7 +10,7 @@ const MESSAGES: Record<string, string> = {
   address_required: 'Add your sender name and business address first.',
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
-  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it on the REV page.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Outlook settings at the top of this page.',
   unavailable: 'Not saved. Try again.',
   too_large: 'Files can be up to 2.5 MB in total per email.',
   wrong_type: 'Attach a PDF, image (PNG, JPG, GIF), Word, Excel, PowerPoint, TXT or CSV file.',
@@ -154,7 +154,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
       <div className="rev-email-sender mt-4">
         <span className="text-sm font-semibold">Send from</span>
         {state.mailboxes.length === 0
-          ? <p className="text-neutral-600 text-sm">Connect your Outlook on the REV page first.</p>
+          ? <p className="text-neutral-600 text-sm">Open Outlook settings at the top of this page to connect your mailbox.</p>
           : <div className="flex flex-wrap items-center gap-2 mt-1">
             <select aria-label="Send from" value={saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
               <option value="">Choose a mailbox</option>
