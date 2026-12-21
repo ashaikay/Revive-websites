@@ -15,6 +15,7 @@ import {
   summarizeOpportunityAttribution,
 } from '@/services/opportunityService';
 import { dataProviderMode } from '@/data/provider';
+import { LeadFinder } from '@/components/LeadFinder';
 import { EmailSequencesPanel } from '@/components/email/EmailSequencesPanel';
 import { EmailCampaignsPanel } from '@/components/email/EmailCampaignsPanel';
 import { LeadInboxPanel } from '@/components/inbox/LeadInboxPanel';
@@ -37,7 +38,7 @@ const ATTRIBUTION_LABEL: Record<string, string> = {
 };
 
 export const GrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => {
-  if (dataProviderMode === 'supabase') return <LiveGrowthArea workspaceId={workspaceId} />;
+  if (dataProviderMode === 'supabase') return <LeadFinder workspaceId={workspaceId} emails={<div className="flex flex-col gap-6"><LeadInboxPanel workspaceId={workspaceId} /><EmailCampaignsPanel workspaceId={workspaceId} /><EmailSequencesPanel workspaceId={workspaceId} /></div>} />;
   return <MockGrowthArea workspaceId={workspaceId} />;
 };
 
@@ -414,34 +415,3 @@ const MoneyStat: React.FC<{ label: string; value: number; tone: 'success' | 'neu
     </div>
   );
 };
-
-/**
- * Live (Supabase) mode GROWTH. Contacts/opportunities are not yet connected to live
- * workspace data per Phase 2D.2 scope, so every section shows an honest empty state.
- */
-const LiveGrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => (
-  <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
-    <section className="rev-motion-in">
-      <h1 className="text-3xl font-bold text-neutral-900 mb-1">GROWTH</h1>
-      <p className="text-neutral-600">Commercial intelligence is not yet connected to live workspace data.</p>
-    </section>
-    <LeadInboxPanel workspaceId={workspaceId} />
-    <EmailCampaignsPanel workspaceId={workspaceId} />
-    <EmailSequencesPanel workspaceId={workspaceId} />
-    <LiveEmptySection title="MONEY REQUIRING ATTENTION" message="Not connected in live mode." />
-    <LiveEmptySection title="MONEY REV FOUND" message="Not connected in live mode." />
-    <LiveEmptySection title="REVENUE INTELLIGENCE" message="Not connected in live mode." />
-    <LiveEmptySection title="OPPORTUNITY PIPELINE" message="Not connected in live mode." />
-    <LiveEmptySection title="REV GROWTH RECOMMENDATIONS" message="Not connected in live mode." />
-    <LiveEmptySection title="SOURCES & ATTRIBUTION" message="Not connected in live mode." />
-    <LiveEmptySection title="BID & GRANT OPPORTUNITIES" message="Not connected in live mode." />
-    <LiveEmptySection title="RECENT COMMERCIAL OUTCOMES" message="Not connected in live mode." />
-  </div>
-);
-
-const LiveEmptySection: React.FC<{ title: string; message: string }> = ({ title, message }) => (
-  <section className="rev-motion-in">
-    <h2 className="text-xl font-bold text-neutral-900 mb-4">{title}</h2>
-    <div className="card p-6 text-center text-neutral-600">{message}</div>
-  </section>
-);

@@ -46,6 +46,8 @@ function mapProfile(row: Record<string, unknown>): BusinessProfileRecord {
     openingHours: typeof row.opening_hours === 'object' && row.opening_hours ? row.opening_hours as Record<string, string> : {},
     differentiators: Array.isArray(row.differentiators) ? row.differentiators.map(String) : [],
     brandVoice: String(row.brand_voice ?? ''),
+    ...(['friendly', 'professional', 'warm', 'direct'].includes(String(row.tone)) ? { tone: row.tone as BusinessProfileRecord['tone'] } : {}),
+    ...(typeof row.email_signature === 'string' && row.email_signature.trim() ? { emailSignature: row.email_signature } : {}),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
