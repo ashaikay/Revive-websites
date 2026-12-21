@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, SOURCE_LABEL, STAGE_LABEL,
-  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice,
+  addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, updateLead, findEmail, SOURCE_LABEL, STAGE_LABEL,
+  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
@@ -10,6 +10,7 @@ type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add';
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
+const EDIT_LABEL = { name: 'Person to speak to', company: 'Business', email: 'Email', phone: 'Phone', website: 'Website' } as const;
 const EMPTY: NewLead = { kind: 'person', name: '', business: '', email: '', phone: '', note: '' };
 const STAGES: LeadStage[] = ['new', 'contacted', 'quote', 'won', 'lost'];
 
@@ -43,6 +44,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [sequences, setSequences] = useState<SequenceChoice[]>([]);
   const [onSequence, setOnSequence] = useState<Record<string, string>>({});
   const [emailing, setEmailing] = useState<{ id: string; seq: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; form: LeadEdit; found?: string[] } | null>(null);
 
   const refresh = async () => {
     try {
@@ -97,6 +99,19 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
     if (r.enrolled === 0) return `Not started${why ? `: ${why}` : ''}.`;
     return `${r.enrolled === 1 ? '1 lead is' : `${r.enrolled} leads are`} on ${name}. The first email goes in the next sending window.${r.skipped.length ? ` ${r.skipped.length} left out (${why}).` : ''}`;
   }, 'Could not start the emails. Try again.');
+  const startEdit = (l: Lead) => setEditing({ id: l.opportunityId, form: {
+    name: l.kind === 'business' && l.name === l.company ? '' : l.name, company: l.company ?? '', email: l.email ?? '', phone: l.phone ?? '',
+    website: l.website ?? '', note: l.note ?? '', opener: l.opener ?? '' } });
+  const saveEdit = () => editing && void run(editing.id, async () => {
+    await updateLead(workspaceId, editing.id, editing.form);
+    setEditing(null);
+    return 'Lead saved.';
+  }, 'That could not be saved. Refresh and try again.');
+  const lookForEmail = () => editing && void run(editing.id, async () => {
+    const emails = await findEmail(workspaceId, editing.form.website);
+    setEditing(x => x && ({ ...x, found: emails, form: { ...x.form, email: x.form.email || emails[0] || '' } }));
+    return emails.length ? `Found ${emails.join(', ')} on their website. Check it, then save.` : 'No email on their website. Try their Facebook page or call them.';
+  }, 'Could not check that website. Try again.');
   const canEmail = (l: Lead) => Boolean(l.email) && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
@@ -150,6 +165,27 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
       {emails && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
+      {editing?.id === lead.opportunityId && <form className="grid sm:grid-cols-2 gap-2" aria-label="Edit lead" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
+        {(['name', 'company', 'email', 'phone', 'website'] as const).map(k => (
+          <label key={k} className="text-sm flex flex-col">{EDIT_LABEL[k]}
+            <input type={k === 'email' ? 'email' : 'text'} maxLength={k === 'company' ? 160 : k === 'name' ? 120 : k === 'email' ? 254 : 300} value={editing.form[k]}
+              onChange={e => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} /></label>))}
+        <div className="flex items-end">{editing.form.website.trim()
+          ? <button type="button" className="btn-secondary text-sm" disabled={busy !== null} onClick={lookForEmail}>{busy === lead.opportunityId ? 'LOOKING…' : 'FIND EMAIL ON WEBSITE'}</button>
+          : <span className="text-xs text-neutral-600">Add their website to find an email.</span>}</div>
+        {editing.found && editing.found.length > 1 && <p className="text-xs sm:col-span-2">Also on their site: {editing.found.slice(1).map(x =>
+          <button key={x} type="button" className="underline mr-2" onClick={() => setEditing({ ...editing, form: { ...editing.form, email: x } })}>{x}</button>)}</p>}
+        <label className="text-sm flex flex-col sm:col-span-2">Personal opening line for emails
+          <input maxLength={300} placeholder="e.g. Loved the new kitchen photos on your Instagram." value={editing.form.opener}
+            onChange={e => setEditing({ ...editing, form: { ...editing.form, opener: e.target.value } })} /></label>
+        <label className="text-sm flex flex-col sm:col-span-2">Note<textarea maxLength={500} rows={2} value={editing.form.note}
+          onChange={e => setEditing({ ...editing, form: { ...editing.form, note: e.target.value } })} /></label>
+        <div className="flex gap-2 sm:col-span-2">
+          <button type="submit" className="btn-primary" disabled={busy !== null}>SAVE</button>
+          <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>CANCEL</button>
+        </div>
+      </form>}
+      {editing?.id !== lead.opportunityId && <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Edit lead</button>}
       {message && messageFor === lead.opportunityId && <p role="status" className="text-sm font-medium text-indigo-900">{message}</p>}
       {callBack?.id === lead.opportunityId
         ? <div className="flex flex-wrap gap-2 items-end">

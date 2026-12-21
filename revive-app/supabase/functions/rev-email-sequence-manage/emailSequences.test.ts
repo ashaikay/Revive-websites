@@ -181,3 +181,11 @@ test('replies: inbox read takes sender and time only, skips automatic replies, a
   assert.equal(ok.canReadReplies, true);
   await assert.rejects(readInboxSenders('tok', 'x', f));
 });
+
+test('personal emails: no "Hi Acme" for a business name, and the opening line slots in or drops out cleanly', () => {
+  const tpl = 'Hi {{first_name}},\n\n{{opener}}\n\nQuick question for {{company}}.';
+  assert.equal(personalise(tpl, { contact_name: 'Acme Builders Ltd', company: 'Acme Builders Ltd' }), 'Hi there,\n\nQuick question for Acme Builders Ltd.');
+  assert.equal(personalise(tpl, { contact_name: 'Swift Builders & Co', company: null }), 'Hi there,\n\nQuick question for your business.');
+  assert.equal(personalise(tpl, { contact_name: 'Sarah Jones', company: 'Acme Ltd', opener: 'Loved the new kitchen photos on your site.' }),
+    'Hi Sarah,\n\nLoved the new kitchen photos on your site.\n\nQuick question for Acme Ltd.');
+});

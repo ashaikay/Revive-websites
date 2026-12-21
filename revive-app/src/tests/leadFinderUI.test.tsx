@@ -279,3 +279,31 @@ describe('Leads to email sequences', () => {
     biz.isCompany = true;
   });
 });
+
+describe('Edit a lead and find its email', () => {
+  const biz = { opportunityId: opp, title: 'Acme', stage: 'new', source: 'lead_finder', createdAt: '2026-12-19T05:00:00Z', nextActionAt: null,
+    name: 'Acme Builders Ltd', company: 'Acme Builders Ltd', email: null, phone: '0113 496 0000', sourceUrl: null, kind: 'business', isCompany: true, website: 'https://acme.example.org' };
+  beforeEach(() => {
+    mocks.rpc.mockImplementation(async (name: string, args?: { which?: string }) => name === 'list_rev_leads' ? { data: args?.which === 'won' ? [] : [biz], error: null }
+      : name === 'update_rev_lead' ? { data: { status: 'saved' }, error: null } : { data: { used: 0, limit: 100, left: 100 }, error: null });
+    mocks.invoke.mockResolvedValue({ data: { emails: ['info@acme.example.org', 'jo@acme.example.org'] }, error: null });
+  });
+  afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+  it('finds the email on their website, adds an opening line and saves', async () => {
+    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lead' }));
+    expect(screen.getByLabelText('Person to speak to')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'FIND EMAIL ON WEBSITE' }));
+    await screen.findByText(/Found info@acme.example.org, jo@acme.example.org on their website/);
+    expect(mocks.invoke).toHaveBeenCalledWith('rev-lead-finder-search', { body: { workspaceId: ws, action: 'find_email', website: 'https://acme.example.org' } });
+    expect(screen.getByLabelText('Email')).toHaveValue('info@acme.example.org');
+    fireEvent.change(screen.getByLabelText('Person to speak to'), { target: { value: 'Jo Smith' } });
+    fireEvent.change(screen.getByLabelText('Personal opening line for emails'), { target: { value: 'Loved the loft conversion on your site.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
+    await screen.findByText('Lead saved.');
+    expect(mocks.rpc).toHaveBeenCalledWith('update_rev_lead', { target_workspace_id: ws, target_opportunity_id: opp, person_name: 'Jo Smith',
+      business_name: 'Acme Builders Ltd', lead_email: 'info@acme.example.org', lead_phone: '0113 496 0000', lead_website: 'https://acme.example.org',
+      lead_note: '', lead_opener: 'Loved the loft conversion on your site.' });
+  });
+});

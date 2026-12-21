@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   countryName, COUNTRIES, decideLead, DEFAULT_BRIEF, HOLD_LABEL, LEAD_SECTORS, LeadFinderRefused, loadActivity, loadBrief, loadLiveDetails,
-  loadAutoFind, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS,
+  loadAutoFind, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS, findEmail,
   type ActivityRow, type AutoFind, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
 import { loadBusinessBrain } from '@/services/businessBrainService';
@@ -29,8 +29,19 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 const EMPTY_KEEP: KeepDetails = { name: '', phone: '', email: '', note: '' };
 
 /** Google leads: you type the contact details in yourself, because Google's terms bar copying them. */
-function KeepForm({ busy, onKeep, onCancel }: { busy: boolean; onKeep(d: KeepDetails): void; onCancel(): void }) {
+function KeepForm({ busy, onKeep, onCancel, website, workspaceId }: { busy: boolean; onKeep(d: KeepDetails): void; onCancel(): void; website?: string; workspaceId: string }) {
   const [d, setD] = useState<KeepDetails>(EMPTY_KEEP);
+  const [look, setLook] = useState<'idle' | 'busy' | string>('idle');
+  // Reads the business's own website for a public email. The website itself is not kept.
+  const lookForEmail = async () => {
+    if (!website) return;
+    setLook('busy');
+    try {
+      const found = await findEmail(workspaceId, website);
+      if (found[0]) setD(x => ({ ...x, email: x.email || found[0] }));
+      setLook(found.length ? `Found on their website: ${found.join(', ')}` : 'No email on their website.');
+    } catch { setLook('Could not check their website. Try again.'); }
+  };
   const set = (k: keyof KeepDetails) => (e: React.ChangeEvent<HTMLInputElement>) => setD(x => ({ ...x, [k]: e.target.value }));
   return <form className="flex flex-col gap-2 mt-1 p-3 rounded bg-neutral-50 border" aria-label="Keep this lead"
     onSubmit={e => { e.preventDefault(); if (d.name.trim()) onKeep({ name: d.name.trim(), phone: d.phone.trim(), email: d.email.trim(), note: d.note.trim(), ...(d.isCompany ? { isCompany: true } : {}) }); }}>
@@ -38,7 +49,9 @@ function KeepForm({ busy, onKeep, onCancel }: { busy: boolean; onKeep(d: KeepDet
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="flex flex-col text-sm">Business name<input type="text" maxLength={160} value={d.name} onChange={set('name')} required /></label>
       <label className="flex flex-col text-sm">Phone (optional)<input type="tel" maxLength={24} value={d.phone} onChange={set('phone')} /></label>
-      <label className="flex flex-col text-sm">Email (optional)<input type="email" maxLength={254} value={d.email} onChange={set('email')} /></label>
+      <label className="flex flex-col text-sm">Email (optional)<input type="email" maxLength={254} value={d.email} onChange={set('email')} />
+        {website && <button type="button" className="text-xs underline self-start mt-1" disabled={look === 'busy'} onClick={() => void lookForEmail()}>{look === 'busy' ? 'Looking…' : 'Find email on their website'}</button>}
+        {look !== 'idle' && look !== 'busy' && <span className="text-xs text-neutral-600" role="status">{look}</span>}</label>
       <label className="flex flex-col text-sm">Note (optional)<input type="text" maxLength={500} value={d.note} placeholder="e.g. ask for the manager" onChange={set('note')} /></label>
     </div>
     <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={Boolean(d.isCompany)} onChange={e => setD(x => ({ ...x, isCompany: e.target.checked }))} />
@@ -264,7 +277,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
               </p>
               {v.hidden && <button type="button" className="text-sm underline self-start" disabled={busy !== null} onClick={() => showDetails(lead)}>{busy === `d:${lead.id}` ? 'Loading…' : 'Show details'}</button>}
               {keeping === lead.id
-                ? <KeepForm busy={busy === lead.id} onCancel={() => setKeeping(null)} onKeep={d => decide(lead, 'keep', d)} />
+                ? <KeepForm busy={busy === lead.id} workspaceId={workspaceId} website={v.website || undefined} onCancel={() => setKeeping(null)} onKeep={d => decide(lead, 'keep', d)} />
                 : <div className="flex gap-2 mt-1">
                   {lead.status === 'new' && <button type="button" className="btn-primary" disabled={busy !== null || noneLeft}
                     onClick={() => (lead.source === 'google_places' ? setKeeping(lead.id) : decide(lead, 'keep'))}>{busy === lead.id ? 'ADDING…' : 'KEEP'}</button>}

@@ -179,7 +179,7 @@ export interface Lead {
   opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
   website?: string | null; qualityScore?: number | null;
-  note?: string | null; wonAt?: string | null; isCompany?: boolean; companyNumber?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number;
+  note?: string | null; wonAt?: string | null; isCompany?: boolean; companyNumber?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number; opener?: string | null;
 }
 
 /** One-tap call outcomes. The database sets the next follow-up date from these. */
@@ -285,4 +285,29 @@ export async function enrolLeads(workspaceId: string, sequenceId: string, opport
   const enrolled = Number(data?.enrolled ?? 0);
   const skipped = Array.isArray(data?.skipped) ? data.skipped.map((x: { reason?: string }) => x.reason as SkipReason) : [];
   return { enrolled, skipped };
+}
+
+/** Change a kept lead. Website and email are typed by the business or read from the lead's own site. */
+export interface LeadEdit { name: string; company: string; email: string; phone: string; website: string; note: string; opener: string }
+export async function updateLead(workspaceId: string, opportunityId: string, e: LeadEdit): Promise<void> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { error } = await supabaseClient.rpc('update_rev_lead', {
+    target_workspace_id: workspaceId, target_opportunity_id: opportunityId, person_name: e.name, business_name: e.company,
+    lead_email: e.email, lead_phone: e.phone, lead_website: e.website, lead_note: e.note, lead_opener: e.opener,
+  });
+  if (error) {
+    const known: Record<string, string> = {
+      'Email already on another lead': 'That email is already on another lead.', 'Email or phone needed': 'Add an email or a phone number.',
+      'Name needed': 'Add a name or a business name.', 'Invalid lead': 'Check the email, phone and website.',
+    };
+    throw new LeadFinderRefused(known[error.message] ?? 'That could not be saved. Refresh and try again.');
+  }
+}
+
+/** Public emails on a business's own website (homepage and contact pages). Nothing is stored. */
+export async function findEmail(workspaceId: string, website: string): Promise<string[]> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-finder-search', { body: { workspaceId, action: 'find_email', website } });
+  if (error) throw new LeadFinderRefused('Could not check that website. Try again.');
+  return Array.isArray(data?.emails) ? data.emails.filter((x: unknown): x is string => typeof x === 'string') : [];
 }
