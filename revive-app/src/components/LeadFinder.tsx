@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   addLead, LeadFinderRefused, loadAllowance, loadFoundLeads, loadLeads, logOutcome, OUTCOME_LABEL, setLeadCompany, setLeadStage, loadSequenceChoices, enrolLeads, SKIP_LABEL, updateLead, findEmail, loadTimeline, loadResults, timelineText, SOURCE_LABEL, STAGE_LABEL,
-  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit, type TimelineEvent, type LeadResults,
+  type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit, type TimelineEvent, type LeadResults, type LiveDetails,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import '@/styles/rev-business-hub.css';
@@ -49,6 +49,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [editing, setEditing] = useState<{ id: string; form: LeadEdit; found?: string[] } | null>(null);
   const [history, setHistory] = useState<{ id: string; events: TimelineEvent[] | null; failed?: boolean } | null>(null);
   const [results, setResults] = useState<LeadResults | null>(null);
+  const [live, setLive] = useState<Record<string, LiveDetails>>({});
 
   const refresh = async () => {
     try {
@@ -288,7 +289,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
 
       {tab === 'emails' && emails}
 
-      {tab === 'find' && canFind && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} />}
+      {tab === 'find' && canFind && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} live={live} setLive={setLive} />}
 
       {tab === 'add' && (
         <form className="rev-hub-surface flex flex-col gap-3 max-w-lg" onSubmit={submitLead} aria-label="Add a lead">

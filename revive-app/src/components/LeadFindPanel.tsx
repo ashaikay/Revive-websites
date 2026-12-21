@@ -85,17 +85,17 @@ export function foundMessage(r: { wanted: number; checked: number; matched: numb
   return `${base}${why.length ? ` Of ${r.checked} checked, ${why.join(', ')}.` : ''}${tip}`;
 }
 
-export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, onChanged, say }: {
+export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, onChanged, say, live, setLive }: {
   workspaceId: string; found: FoundLead[]; allowance: LeadAllowance | null; busy: string | null;
   setBusy(v: string | null): void; onChanged(): Promise<void>; say(m: string): void;
+  // Google details by place ID: kept by the Leads page (in memory only, never saved), so switching tabs keeps them.
+  live: Record<string, LiveDetails>; setLive: React.Dispatch<React.SetStateAction<Record<string, LiveDetails>>>;
 }) {
   const [brief, setBrief] = useState<LeadBrief>(DEFAULT_BRIEF);
   const [editing, setEditing] = useState(true);
   const [count, setCount] = useState<5 | 10 | 20>(10);
   const [view, setView] = useState<'review' | 'skipped' | 'activity'>('review');
   const [activity, setActivity] = useState<ActivityRow[]>([]);
-  // Google details by place ID: in memory only, never saved.
-  const [live, setLive] = useState<Record<string, LiveDetails>>({});
   const [keeping, setKeeping] = useState<string | null>(null);
 
   const [auto, setAuto] = useState<AutoFind>({ enabled: false, weekday: 1, count: 10, lastRunOn: null, lastStatus: null, lastAdded: null });
@@ -167,10 +167,16 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     setLive(x => ({ ...x, [lead.sourceRef]: got[lead.id] }));
     return '';
   }, 'Details could not be loaded. Try again.');
+  const showAll = (leads: FoundLead[]) => void act('d:all', async () => {
+    const got = await loadLiveDetails(workspaceId, leads.slice(0, 10).map(l => l.id));
+    const byRef = Object.fromEntries(leads.filter(l => got[l.id]).map(l => [l.sourceRef, got[l.id]]));
+    setLive(x => ({ ...x, ...byRef }));
+    return Object.keys(byRef).length ? '' : 'Google has no details for these places now.';
+  }, 'Details could not be loaded. Try again.');
   const shown = (lead: FoundLead) => {
     const g = live[lead.sourceRef];
     if (lead.source !== 'google_places') return { name: lead.companyName ?? '', phone: lead.phone, website: lead.website, address: [lead.address, lead.postcode].filter(Boolean).join(' '), rating: lead.rating, reviews: lead.reviewCount, url: lead.sourceUrl, hidden: false };
-    return { name: g?.name ?? 'Business on Google Maps', phone: g?.phone || null, website: g?.website || null, address: g?.address ?? '',
+    return { name: g?.name ?? 'Name hidden until you press Show details', phone: g?.phone || null, website: g?.website || null, address: g?.address ?? '',
       rating: g?.rating ?? null, reviews: g?.reviewCount ?? null, url: g?.mapsUrl || lead.sourceUrl, hidden: !g };
   };
 
@@ -258,6 +264,10 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     ) : (
       <ul className="flex flex-col gap-3">
         {(view === 'review' ? toReview : skipped).length === 0 && <li className="rev-hub-surface text-center text-neutral-600">{view === 'review' ? (editing ? 'Save your brief, then find leads.' : 'Nothing to review. Press Find leads.') : 'Nothing skipped.'}</li>}
+        {(() => { const hidden = (view === 'review' ? toReview : skipped).filter(l => shown(l).hidden); return hidden.length > 1 &&
+          <li className="text-sm flex flex-wrap gap-2 items-center"><span className="text-neutral-600">Google doesn’t let REV store names, so they show only after a search.</span>
+            <button type="button" className="btn-secondary text-sm" disabled={busy !== null} onClick={() => showAll(hidden)}>
+              {busy === 'd:all' ? 'LOADING…' : `SHOW DETAILS FOR ${Math.min(hidden.length, 10)}`}</button></li>; })()}
         {(view === 'review' ? toReview : skipped).map(lead => { const v = shown(lead); return (
           <li key={lead.id} className="rev-hub-surface flex gap-3">
             <div className={`shrink-0 w-12 h-12 rounded-full flex items-center justify-center font-bold ${scoreTone(lead.qualityScore)}`} aria-label={`Quality score ${lead.qualityScore} out of 100`}>{lead.qualityScore}</div>

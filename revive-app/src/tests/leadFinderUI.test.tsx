@@ -158,13 +158,17 @@ describe('Leads', () => {
       source_url: 'https://www.google.com/maps/place/?q=place_id:ChIJ1' };
     mocks.rows = [g];
     await openFind();
-    await screen.findByText('Business on Google Maps');
+    await screen.findByText('Name hidden until you press Show details');
     expect(screen.queryByText('+44 113 496 0000')).not.toBeInTheDocument();
     mocks.invoke.mockResolvedValue({ data: { details: { [id1]: { name: 'Live Roofs', phone: '+1 512 555 0100', website: 'https://live.example', address: '9 Elm St', rating: 4.7, reviewCount: 12, mapsUrl: 'https://maps.google.com/?cid=1' } } }, error: null });
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     await screen.findByText('Live Roofs');
     expect(mocks.invoke.mock.calls.at(-1)?.[1].body).toEqual({ workspaceId: ws, action: 'details', resultIds: [id1] });
     expect(screen.getByText('+1 512 555 0100')).toBeInTheDocument();
+    // Switching tabs keeps the details for this visit (memory only), so names don't vanish.
+    fireEvent.click(screen.getByRole('tab', { name: 'YOUR LEADS' }));
+    fireEvent.click(screen.getByRole('tab', { name: /FIND/ }));
+    await screen.findByText('Live Roofs');
     fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
     const name = screen.getByLabelText('Business name') as HTMLInputElement;
     expect(name.value).toBe('');
@@ -175,6 +179,17 @@ describe('Leads', () => {
     await screen.findByText('Live Roofs added to your leads.');
     expect(mocks.rpc).toHaveBeenCalledWith('decide_rev_lead_finder_result', { target_workspace_id: ws, target_result_id: id1, decision: 'keep',
       lead_details: { name: 'Live Roofs', phone: '+1 512 555 0100', email: '', note: '' } });
+  });
+
+  it('google: one button shows details for every hidden result', async () => {
+    const g = (id: string, n: number) => ({ ...row(id, 'x', 'new', null, 'google_places'), company_name: null, phone: null, website: null, rating: null, review_count: null, address: null,
+      source_ref: `gp:${n}`, source_url: 'https://www.google.com/maps/place/?q=place_id:ChIJ' + n });
+    mocks.rows = [g(id1, 1), g(id2, 2)];
+    await openFind();
+    mocks.invoke.mockResolvedValue({ data: { details: { [id1]: { name: 'Roofs One', phone: '', website: '', address: '', mapsUrl: '' }, [id2]: { name: 'Roofs Two', phone: '', website: '', address: '', mapsUrl: '' } } }, error: null });
+    fireEvent.click(await screen.findByRole('button', { name: 'SHOW DETAILS FOR 2' }));
+    await screen.findByText('Roofs One'); await screen.findByText('Roofs Two');
+    expect(mocks.invoke.mock.calls.at(-1)?.[1].body).toEqual({ workspaceId: ws, action: 'details', resultIds: [id1, id2] });
   });
 
   it('call outcomes: one tap saves and sets the next call; call back asks for a day', async () => {
