@@ -92,10 +92,10 @@ describe('Leads', () => {
     expect(screen.getByText(/Private people can’t be searched for/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Both'));
     fireEvent.change(screen.getByLabelText('Businesses to find'), { target: { value: 'custom' } });
-    fireEvent.change(screen.getByLabelText('Keywords'), { target: { value: 'interior design' } });
+    fireEvent.change(screen.getByLabelText(/What business/), { target: { value: 'interior design' } });
     fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'AE' } });
     fireEvent.change(screen.getByLabelText('Town or city'), { target: { value: 'Dubai' } });
-    fireEvent.change(screen.getByLabelText('Within'), { target: { value: '25' } });
+    fireEvent.change(screen.getByLabelText('Search area'), { target: { value: '25' } });
     fireEvent.click(screen.getByLabelText('Website'));
     fireEvent.change(screen.getByLabelText('Only show quality score of at least'), { target: { value: '60' } });
     fireEvent.click(screen.getByRole('button', { name: 'SAVE BRIEF' }));
@@ -105,21 +105,35 @@ describe('Leads', () => {
     expect(screen.getByText(/interior design · Dubai, United Arab Emirates · within 25 km/)).toBeInTheDocument();
   });
 
-  it('find: Find 5 / 10 / 20 sends the saved brief once', async () => {
+  it('find: the slider picks how many (1 to 20) and sends the saved brief once', async () => {
     mocks.invoke.mockResolvedValue({ data: { source: 'sample', wanted: 20, checked: 12, matched: 9, added: 8, held: 1 }, error: null });
     await openFind();
-    fireEvent.click(await screen.findByRole('button', { name: '20' }));
-    fireEvent.click(screen.getByRole('button', { name: 'FIND LEADS' }));
+    fireEvent.change(await screen.findByLabelText('How many leads to find'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'FIND 20 LEADS' }));
     await screen.findByText('Found 8 new leads of the 20 you asked for. Of 12 checked, 3 did not meet your must-haves or minimum score, 1 already yours, opted out or closed. To see more, untick some must-haves, lower the minimum score or widen the area.');
     expect(mocks.invoke).toHaveBeenCalledTimes(1);
     expect(mocks.invoke.mock.calls[0][0]).toBe('rev-lead-finder-search');
     expect(mocks.invoke.mock.calls[0][1].body).toEqual({ workspaceId: ws, brief: savedBrief, count: 20 });
   });
 
+  it('find: fewer than asked offers a wider search; whole country needs no town', async () => {
+    mocks.invoke.mockResolvedValue({ data: { source: 'google_places', wanted: 10, checked: 3, matched: 3, added: 3, held: 0 }, error: null });
+    await openFind();
+    fireEvent.click(await screen.findByRole('button', { name: 'FIND 10 LEADS' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'WIDEN TO 25 KM AND SEARCH' }));
+    await waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(2));
+    expect(mocks.invoke.mock.calls[1][1].body.brief.radiusKm).toBe(25);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Search area'), { target: { value: '0' } });
+    expect(screen.queryByLabelText('Town or city')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE BRIEF' }));
+    await screen.findByText(/anywhere in United States/);
+  });
+
   it('find: a locked or switched-off search shows the plain reason', async () => {
     mocks.invoke.mockResolvedValue({ data: null, error: { context: new Response(JSON.stringify({ code: 'country_off', error: 'Search in this country is not switched on yet. The UK works now.' }), { status: 409 }) } });
     await openFind();
-    fireEvent.click(await screen.findByRole('button', { name: 'FIND LEADS' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^FIND \d+ LEADS?$/ }));
     await screen.findByText('Search in this country is not switched on yet. The UK works now.');
   });
 
@@ -133,7 +147,7 @@ describe('Leads', () => {
     fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
     await screen.findByText('You have used this month’s leads. More on the 1st, or ask us about a bigger plan.');
     await screen.findByText(/All 100 leads used/);
-    expect(screen.getByRole('button', { name: 'FIND LEADS' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^FIND \d+ LEADS?$/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'KEEP' })).toBeDisabled();
   });
 
@@ -314,7 +328,7 @@ describe('Edit a lead and find its email', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('rev-lead-find-email', { body: { workspaceId: ws, website: 'https://acme.example.org' } });
     expect(screen.getByLabelText('Email')).toHaveValue('info@acme.example.org');
     fireEvent.change(screen.getByLabelText('Person to speak to'), { target: { value: 'Jo Smith' } });
-    fireEvent.change(screen.getByLabelText('Personal opening line for emails'), { target: { value: 'Loved the loft conversion on your site.' } });
+    fireEvent.change(screen.getByLabelText(/Personal opening line for emails/), { target: { value: 'Loved the loft conversion on your site.' } });
     fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
     await screen.findByText('Lead saved.');
     expect(mocks.rpc).toHaveBeenCalledWith('update_rev_lead', { target_workspace_id: ws, target_opportunity_id: opp, person_name: 'Jo Smith',

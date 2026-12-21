@@ -124,13 +124,27 @@ const place = (id, extra = {}) => ({ id, displayName: { text: `Garage ${id}` }, 
   internationalPhoneNumber: '+44 113 496 0000', websiteUri: 'https://garage.example', rating: 4.5, userRatingCount: 40,
   businessStatus: 'OPERATIONAL', googleMapsUri: `https://maps.google.com/?cid=${id}`, types: ['car_repair'], ...extra });
 
+test('Google: niche trades name the place; whole country searches without a town and keeps far-away results', async () => {
+  const log = [];
+  const brief = cleanBrief({ ...BRIEF, sector: 'custom', keywords: 'fire risk assessment', area: '', radiusKm: 0 });
+  assert.ok(brief, 'whole country needs no town');
+  assert.equal(cleanBrief({ ...BRIEF, area: '', radiusKm: 10 }), null, 'a radius still needs a town');
+  const out = await searchGooglePlaces(brief, 5, 'g', googleFetcher([{ places: [place('BBBB1', { location: { latitude: 51.5, longitude: -0.1 } })] }], log));
+  assert.equal(out.calls, 1);
+  assert.equal(log[0].textQuery, 'fire risk assessment in United Kingdom');
+  assert.equal(log[0].locationBias, undefined);
+  assert.equal(out.leads[0].distanceKm, undefined);
+  assert.equal(applyBrief(out.leads, brief, NOW).length, 1);
+});
+
 test('Google: finds the town, then pages by the number wanted; calls are counted', async () => {
-  assert.deepEqual([5, 10, 20].map(googleCallsFor), [2, 3, 4]);
+  assert.deepEqual([1, 5, 10, 20].map(c => googleCallsFor(c)), [2, 2, 3, 4]);
+  assert.deepEqual([5, 20].map(c => googleCallsFor(c, 0)), [1, 3], 'whole country needs no town look-up');
   const log = [];
   const out = await searchGooglePlaces(cleanBrief(BRIEF), 10, 'g', googleFetcher([{ places: [place('AAAA1'), place('AAAA2', { businessStatus: 'CLOSED_PERMANENTLY' })], nextPageToken: 'n1' }, { places: [place('AAAA3')] }], log));
   assert.equal(out.calls, 3);
   assert.equal(log[0].textQuery, 'Leeds, United Kingdom');
-  assert.equal(log[1].textQuery, 'car repair garage');
+  assert.equal(log[1].textQuery, 'car repair garage in Leeds');
   assert.equal(log[1].locationBias.circle.radius, 10000);
   assert.equal(log[2].pageToken, 'n1');
   assert.equal(out.leads[0].sourceRef, 'gp:AAAA1');

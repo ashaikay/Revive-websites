@@ -16,7 +16,7 @@ export const LEAD_SECTORS: { id: string; label: string }[] = [
   { id: 'estate_agents', label: 'Estate agents' },
   { id: 'gyms_fitness', label: 'Gyms and fitness' },
   { id: 'solicitors', label: 'Solicitors and lawyers' },
-  { id: 'custom', label: 'Other (type it below)' },
+  { id: 'custom', label: 'Something else (type it)' },
 ];
 
 export const COUNTRIES: { code: string; name: string }[] = [
@@ -31,7 +31,7 @@ export const countryName = (code: string) => COUNTRIES.find(c => c.code === code
 export type Buyer = 'business' | 'people' | 'both';
 export type MustHave = 'phone' | 'website' | 'rating4';
 export interface LeadBrief {
-  buyer: Buyer; sector: string; keywords: string; country: string; area: string; radiusKm: 5 | 10 | 25 | 50;
+  buyer: Buyer; sector: string; keywords: string; country: string; area: string; radiusKm: 0 | 5 | 10 | 25 | 50 | 100; // 0 = whole country
   mustHave: MustHave[]; exclude: string; minScore: 0 | 40 | 60 | 80;
 }
 export const DEFAULT_BRIEF: LeadBrief = { buyer: 'business', sector: '', keywords: '', country: 'GB', area: '', radiusKm: 10, mustHave: ['phone'], exclude: '', minScore: 40 };
@@ -121,7 +121,7 @@ async function callFinder<T>(body: Record<string, unknown>, failure: string): Pr
   }
   return data as T;
 }
-export const searchLeads = (workspaceId: string, brief: LeadBrief, count: 5 | 10 | 20) =>
+export const searchLeads = (workspaceId: string, brief: LeadBrief, count: number) =>
   callFinder<SearchOutcome>({ workspaceId, brief, count }, 'Search could not be finished. Try again.');
 
 /** Fresh Google details for up to 10 leads (one paid call each). Shown, never saved. */

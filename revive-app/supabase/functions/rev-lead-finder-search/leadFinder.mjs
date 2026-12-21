@@ -30,8 +30,9 @@ export const COUNTRIES = {
 };
 
 const MUST_HAVES = ['phone', 'website', 'rating4'];
-const RADII = [5, 10, 25, 50];
-const COUNTS = [5, 10, 20];
+// 0 = the whole country (no town needed).
+const RADII = [0, 5, 10, 25, 50, 100];
+const validCount = c => Number.isInteger(c) && c >= 1 && c <= 20;
 const MIN_SCORES = [0, 40, 60, 80];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLACE_TEXT = /^[\p{L}\p{N}][\p{L}\p{N} '&\-.,]{1,59}$/u;
@@ -53,7 +54,7 @@ export function cleanBrief(raw) {
   const exclude = text(raw.exclude, 120);
   if (!sector || (sector === 'custom' && keywords.length < 2)) return null;
   if (keywords && !PLACE_TEXT.test(keywords)) return null;
-  if (!PLACE_TEXT.test(area)) return null;
+  if (raw.radiusKm === 0 ? area && !PLACE_TEXT.test(area) : !PLACE_TEXT.test(area)) return null;
   if (exclude && !/^[\p{L}\p{N} ,'&-]{1,120}$/u.test(exclude)) return null;
   if (!['business', 'people', 'both'].includes(raw.buyer)) return null;
   if (typeof raw.country !== 'string' || !Object.hasOwn(COUNTRIES, raw.country)) return null;
@@ -105,7 +106,7 @@ export function applyBrief(leads, brief, now = Date.now()) {
     if (brief.mustHave.includes('website') && !lead.website) return [];
     if (brief.mustHave.includes('rating4') && !(typeof lead.rating === 'number' && lead.rating >= 4)) return [];
     if (excluded.some(w => lead.companyName.toLowerCase().includes(w))) return [];
-    if (typeof lead.distanceKm === 'number' && lead.distanceKm > brief.radiusKm * 1.2) return [];
+    if (brief.radiusKm > 0 && typeof lead.distanceKm === 'number' && lead.distanceKm > brief.radiusKm * 1.2) return [];
     const scored = { ...lead, ...scoreLead(lead, brief, now) };
     return scored.qualityScore >= brief.minScore ? [scored] : [];
   });
@@ -114,7 +115,7 @@ export function applyBrief(leads, brief, now = Date.now()) {
 // ---------- Companies House (UK only, free key) ----------
 export async function searchCompaniesHouse(brief, apiKey, fetcher = fetch) {
   const codes = LEAD_SECTORS[brief.sector]?.sic ?? [];
-  const query = new URLSearchParams({ location: brief.area, company_status: 'active', size: '50' });
+  const query = new URLSearchParams({ ...(brief.radiusKm > 0 && brief.area ? { location: brief.area } : {}), company_status: 'active', size: '50' });
   if (codes.length) query.set('sic_codes', codes.join(','));
   if (brief.sector === 'custom' || brief.keywords) query.set('company_name_includes', brief.keywords || brief.sectorLabel);
   let response;
@@ -186,25 +187,34 @@ export function distanceKm(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-/** One call to find the town, then one page of 20 per 5-10 leads wanted (at most 3 pages). */
-export const googleCallsFor = count => 1 + (count <= 5 ? 1 : count <= 10 ? 2 : 3);
+/** One call to find the town (none for the whole country), then one page of 20 per 5-10 leads wanted (at most 3 pages). */
+export const googleCallsFor = (count, radiusKm = 10) => (radiusKm > 0 ? 1 : 0) + (count <= 5 ? 1 : count <= 10 ? 2 : 3);
+
+/** What Google is asked: the trade plus the place, e.g. "fire risk assessment in Walsall". Naming the place keeps niche searches accurate. */
+export function googleQuery(brief) {
+  const what = brief.keywords || LEAD_SECTORS[brief.sector].query;
+  return `${what} in ${brief.radiusKm > 0 ? brief.area : COUNTRIES[brief.country]}`;
+}
 
 export async function searchGooglePlaces(brief, count, apiKey, fetcher = fetch) {
   let calls = 0;
-  const centre = await placesCall({ textQuery: `${brief.area}, ${COUNTRIES[brief.country]}`, regionCode: brief.country, pageSize: 1 },
-    'places.location', apiKey, fetcher);
-  calls += 1;
-  if (centre.error) throw new LeadSearchError(centre.error, calls);
-  const at = centre.payload?.places?.[0]?.location;
-  if (!at || typeof at.latitude !== 'number' || typeof at.longitude !== 'number') throw new LeadSearchError('area_not_found', calls);
-  const query = brief.keywords || LEAD_SECTORS[brief.sector].query;
-  const pages = googleCallsFor(count) - 1;
+  let at = null;
+  if (brief.radiusKm > 0) {
+    const centre = await placesCall({ textQuery: `${brief.area}, ${COUNTRIES[brief.country]}`, regionCode: brief.country, pageSize: 1 },
+      'places.location', apiKey, fetcher);
+    calls += 1;
+    if (centre.error) throw new LeadSearchError(centre.error, calls);
+    at = centre.payload?.places?.[0]?.location;
+    if (!at || typeof at.latitude !== 'number' || typeof at.longitude !== 'number') throw new LeadSearchError('area_not_found', calls);
+  }
+  const query = googleQuery(brief);
+  const pages = googleCallsFor(count, brief.radiusKm) - calls;
   const leads = [];
   let pageToken;
   for (let page = 0; page < pages; page += 1) {
     const body = {
       textQuery: query, regionCode: brief.country, pageSize: 20,
-      locationBias: { circle: { center: at, radius: Math.min(50000, brief.radiusKm * 1000) } },
+      ...(at ? { locationBias: { circle: { center: at, radius: Math.min(50000, brief.radiusKm * 1000) } } } : {}),
       ...(pageToken ? { pageToken } : {}),
     };
     const result = await placesCall(body, `${PLACE_FIELDS},nextPageToken`, apiKey, fetcher);
@@ -278,7 +288,7 @@ export async function placeDetails(placeIds, apiKey, fetcher = fetch) {
 // ---------- Sample (made-up businesses for testing anywhere in the world) ----------
 export function sampleLeads(brief) {
   const word = (brief.keywords || LEAD_SECTORS[brief.sector].label).split(' ')[0].replace(/^\w/, c => c.toUpperCase());
-  const town = brief.area.split(',')[0].trim();
+  const town = brief.area.split(',')[0].trim() || COUNTRIES[brief.country];
   const seed = [...(brief.sector + town + brief.country + brief.keywords)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
   const names = [`${town} ${word} Co`, `Sample ${word} Services`, `Northgate ${word}`, `Example ${word} Group`, `Test ${word} & Sons`,
     `Bright ${word} Studio`, `${word} Experts ${town}`, `Prime ${word} Ltd`, `Corner ${word}`, `${town} ${word} Hub`, `Swift ${word}`, `Old Town ${word}`];
@@ -289,7 +299,7 @@ export function sampleLeads(brief) {
       address: `${i + 1} High Street, ${town}`, postcode: '', country: brief.country,
       phone: i % 3 === 2 ? '' : `+44 7700 900${String(100 + i).slice(-3)}`, website: i % 4 === 3 ? '' : `https://example.com/${ref.toLowerCase()}`,
       rating: i % 5 === 4 ? undefined : Math.round((3.2 + ((i * 7) % 18) / 10) * 10) / 10, reviewCount: (i * 37) % 210,
-      types: [word.toLowerCase()], distanceKm: Math.round((((i * 13) % 40) / 40) * brief.radiusKm * 10) / 10,
+      types: [word.toLowerCase()], distanceKm: brief.radiusKm > 0 ? Math.round((((i * 13) % 40) / 40) * brief.radiusKm * 10) / 10 : undefined,
       sicCodes: [], incorporatedOn: i % 2 ? `20${10 + i}-03-01` : '',
       sourceUrl: `https://example.com/sample/${ref.toLowerCase()}`,
     };
@@ -353,7 +363,7 @@ export async function handleLeadFinderSearch(request, deps) {
   if (body && typeof body === 'object' && body.action === 'details') return handleDetails(body, authorization, deps, reply, refuse);
   const brief = body && typeof body === 'object' && !Array.isArray(body) ? cleanBrief(body.brief) : null;
   if (!brief || Object.keys(body).sort().join(',') !== 'brief,count,workspaceId' || typeof body.workspaceId !== 'string'
-      || !UUID.test(body.workspaceId) || !COUNTS.includes(body.count)) {
+      || !UUID.test(body.workspaceId) || !validCount(body.count)) {
     return reply(400, { error: 'Check your brief: type of business, country and town are needed.' });
   }
   const workspaceId = body.workspaceId.toLowerCase();
@@ -375,7 +385,7 @@ export async function runSearch(workspaceId, userId, brief, count, deps) {
   try {
     const source = pickSource(brief.country, deps.providers ?? [], deps.keys ?? {});
     if (source === 'off' || source === 'country_off') return refuse(source);
-    const maxCalls = source === 'google_places' ? googleCallsFor(count) : source === 'companies_house' ? 1 : 0;
+    const maxCalls = source === 'google_places' ? googleCallsFor(count, brief.radiusKm) : source === 'companies_house' ? 1 : 0;
     try {
       searchId = await deps.begin({ target_workspace_id: workspaceId, initiating_user_id: userId, target_source: source,
         target_brief: brief, wanted: count, max_calls: maxCalls });
@@ -423,7 +433,7 @@ export async function handleAutofind(request, deps) {
   const results = [];
   for (const job of Array.isArray(due) ? due : []) {
     const brief = cleanBrief(job?.brief);
-    const ok = brief && typeof job.workspaceId === 'string' && UUID.test(job.workspaceId) && typeof job.userId === 'string' && UUID.test(job.userId) && COUNTS.includes(job.count);
+    const ok = brief && typeof job.workspaceId === 'string' && UUID.test(job.workspaceId) && typeof job.userId === 'string' && UUID.test(job.userId) && [5, 10, 20].includes(job.count);
     const out = ok ? await runSearch(job.workspaceId.toLowerCase(), job.userId, brief, job.count, deps) : { code: 'invalid_brief', added: 0 };
     try { await deps.finishAutofind({ target_workspace_id: job.workspaceId, run_status: out.code, added: out.added ?? 0 }); } catch { /* logged in searches */ }
     results.push({ code: out.code, added: out.added ?? 0 });

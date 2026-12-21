@@ -123,6 +123,11 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
     setHistory({ id, events: null });
     loadTimeline(workspaceId, id).then(events => setHistory(h => h?.id === id ? { id, events } : h), () => setHistory(h => h?.id === id ? { id, events: [], failed: true } : h));
   };
+  const field = (k: keyof typeof EDIT_LABEL) => editing && (
+    <label key={k} className="text-sm flex flex-col">{EDIT_LABEL[k]}
+      <input className="rounded-lg border border-neutral-300 bg-white px-3 py-2" type={k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}
+        maxLength={k === 'company' ? 160 : k === 'name' ? 120 : k === 'email' ? 254 : 300} value={editing.form[k]}
+        onChange={e => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} /></label>);
   const canEmail = (l: Lead) => Boolean(l.email) && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
@@ -178,22 +183,28 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
       {emails && !lead.email && lead.kind === 'business' && !onSequence[lead.opportunityId] && editing?.id !== lead.opportunityId &&
         <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Add an email to send follow-up emails</button>}
-      {editing?.id === lead.opportunityId && <form className="grid sm:grid-cols-2 gap-2" aria-label="Edit lead" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
-        {(['name', 'company', 'email', 'phone', 'website'] as const).map(k => (
-          <label key={k} className="text-sm flex flex-col">{EDIT_LABEL[k]}
-            <input type={k === 'email' ? 'email' : 'text'} maxLength={k === 'company' ? 160 : k === 'name' ? 120 : k === 'email' ? 254 : 300} value={editing.form[k]}
-              onChange={e => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} /></label>))}
-        <div className="flex items-end">{editing.form.website.trim()
-          ? <button type="button" className="btn-secondary text-sm" disabled={busy !== null} onClick={lookForEmail}>{busy === lead.opportunityId ? 'LOOKING…' : 'FIND EMAIL ON WEBSITE'}</button>
-          : <span className="text-xs text-neutral-600">Add their website to find an email.</span>}</div>
-        {editing.found && editing.found.length > 1 && <p className="text-xs sm:col-span-2">Also on their site: {editing.found.slice(1).map(x =>
-          <button key={x} type="button" className="underline mr-2" onClick={() => setEditing({ ...editing, form: { ...editing.form, email: x } })}>{x}</button>)}</p>}
-        <label className="text-sm flex flex-col sm:col-span-2">Personal opening line for emails
-          <input maxLength={300} placeholder="e.g. Loved the new kitchen photos on your Instagram." value={editing.form.opener}
-            onChange={e => setEditing({ ...editing, form: { ...editing.form, opener: e.target.value } })} /></label>
-        <label className="text-sm flex flex-col sm:col-span-2">Note<textarea maxLength={500} rows={2} value={editing.form.note}
-          onChange={e => setEditing({ ...editing, form: { ...editing.form, note: e.target.value } })} /></label>
-        <div className="flex gap-2 sm:col-span-2">
+      {editing?.id === lead.opportunityId && <form className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 flex flex-col gap-4" aria-label="Edit lead" onSubmit={e => { e.preventDefault(); saveEdit(); }}>
+        <h3 className="font-semibold text-neutral-900">Edit lead</h3>
+        <fieldset className="grid sm:grid-cols-2 gap-3"><legend className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-1">Who</legend>
+          {(['company', 'name'] as const).map(k => field(k))}
+        </fieldset>
+        <fieldset className="grid sm:grid-cols-2 gap-3"><legend className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-1">How to reach them</legend>
+          {(['phone', 'email', 'website'] as const).map(k => field(k))}
+          <div className="flex items-end">{editing.form.website.trim()
+            ? <button type="button" className="btn-secondary text-sm w-full" disabled={busy !== null} onClick={lookForEmail}>{busy === lead.opportunityId ? 'LOOKING…' : 'FIND EMAIL ON WEBSITE'}</button>
+            : <span className="text-xs text-neutral-600">Add their website and REV can look for an email on it.</span>}</div>
+          {editing.found && editing.found.length > 1 && <p className="text-xs sm:col-span-2">Also on their site: {editing.found.slice(1).map(x =>
+            <button key={x} type="button" className="underline mr-2" onClick={() => setEditing({ ...editing, form: { ...editing.form, email: x } })}>{x}</button>)}</p>}
+        </fieldset>
+        <fieldset className="flex flex-col gap-3"><legend className="text-xs font-semibold uppercase tracking-wide text-neutral-500 mb-1">Make it personal</legend>
+          <label className="text-sm flex flex-col">Personal opening line for emails
+            <input className="rounded-lg border border-neutral-300 bg-white px-3 py-2" maxLength={300} placeholder="e.g. Loved the new kitchen photos on your Instagram." value={editing.form.opener}
+              onChange={e => setEditing({ ...editing, form: { ...editing.form, opener: e.target.value } })} />
+            <span className="text-xs text-neutral-500 mt-1">Goes at the top of their first email, so it reads like you wrote it just for them.</span></label>
+          <label className="text-sm flex flex-col">Note (only you see this)<textarea className="rounded-lg border border-neutral-300 bg-white px-3 py-2" maxLength={500} rows={2} value={editing.form.note}
+            onChange={e => setEditing({ ...editing, form: { ...editing.form, note: e.target.value } })} /></label>
+        </fieldset>
+        <div className="flex gap-2">
           <button type="submit" className="btn-primary" disabled={busy !== null}>SAVE</button>
           <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>CANCEL</button>
         </div>
