@@ -9,7 +9,7 @@ mkdirSync(out)
 for(const dir of ['src','public'])mkdirSync(out+'/'+dir)
 const read=file=>readFileSync(file,'utf8')
 assert.match(read('config.js').trim(),/^window\.SUPABASE_URL = "https:\/\/ntbowgutwyyhhnmkadlv\.supabase\.co";\s*window\.SUPABASE_ANON_KEY = "sb_publishable_[A-Za-z0-9_-]+";$/)
-for(const file of ['book.html','index.html','config.js','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp']){
+for(const file of ['book.html','index.html','config.js','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp','public/website-check.pdf']){
  copyFileSync(file,out+'/'+file)
 }
 // REV CRM intake on the live form: off unless the Netlify production env sets REV_WEB_INTAKE_LIVE=true.
