@@ -1,3 +1,6 @@
+// Open every visit at the top (unless a #link asks for a section), instead of where the last visit left off.
+if ("scrollRestoration" in history && !location.hash) history.scrollRestoration = "manual";
+
 /**
  * Premium Web Design Studio - Main JavaScript
  * Handles: Navigation, Animations, Form Validation, FAQ Accordion
@@ -215,8 +218,8 @@ function initQuoteForm() {
   
   let currentStep = 0;
 
-  // Initialize
-  updateForm();
+  // Initialize (no scrolling: the page must open at the top)
+  updateForm(false);
 
   // Next button
   nextBtn?.addEventListener('click', () => {
@@ -327,7 +330,7 @@ function initQuoteForm() {
     }
   });
 
-  function updateForm() {
+  function updateForm(scroll = true) {
     // Update step visibility
     steps.forEach((step, index) => {
       step.classList.toggle('active', index === currentStep);
@@ -348,8 +351,8 @@ function initQuoteForm() {
     if (nextBtn) nextBtn.style.display = currentStep === steps.length - 1 ? 'none' : 'inline-flex';
     if (submitBtn) submitBtn.style.display = currentStep === steps.length - 1 ? 'inline-flex' : 'none';
     
-    // Scroll form into view
-    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Scroll form into view when the visitor changes step (never on page load)
+    if (scroll) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function validateStep(stepIndex) {

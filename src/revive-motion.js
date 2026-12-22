@@ -74,8 +74,9 @@
         ctx.setTransform(d,0,0,d,0,0);
         ctx.clearRect(0,0,w,h);
 
+        // Always turn gently (phones with "Reduce Motion" on get a slower turn and no tilt).
+        angle += last ? Math.min(ms-last,50)*(reduced ? .00018 : .00045) : 0;
         if (!reduced) {
-          angle += last ? Math.min(ms-last,50)*.00045 : 0;
           sx += (mx-sx)*.06;
           sy += (my-sy)*.06;
         }
@@ -182,7 +183,7 @@
         ctx.fillText("AI",cx,cy+12);
         ctx.shadowBlur=0;
 
-        if (!reduced && visible && !document.hidden) {
+        if (visible && !document.hidden) {
           frame=requestAnimationFrame(draw);
         }
       }
