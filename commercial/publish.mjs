@@ -1,5 +1,5 @@
 // Only the commercial frontend belongs in the public directory.
-import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from 'node:fs'
+import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync,cpSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {publishDemos} from './publish-demos.mjs'
 const out='rev-public'
@@ -27,6 +27,8 @@ if(process.env.REV_PURCHASE_LIVE==='true'){
  writeFileSync(out+'/config.js',read(out+'/config.js').trim()+'\nwindow.REV_PURCHASE = { url: window.SUPABASE_URL, app: "https://rev11.netlify.app" };\n')
 }
 publishDemos(out)
+// Free one-page guides linked from the sales emails.
+cpSync('public/guides',out+'/public/guides',{recursive:true})
 const html=read('index.html')+read('book.html')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
 assert(html.includes('src="config.js"')&&html.includes('calendly-inline-widget'))
