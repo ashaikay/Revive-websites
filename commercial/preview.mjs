@@ -28,10 +28,12 @@ assert(!/supabase|fetch\(|REV_WEB_INTAKE/i.test(script))
 assert(!/calendly/i.test(book))
 write('index.html',home)
 write('book.html',book)
+// Buy pages (linked from the homepage): shown in previews with no payment config, so they say "not open yet".
+for(const page of ['rev-buy.html','rev-purchase-return.html'])write(page,readFileSync(page,'utf8').replace(/<script src="config\.js"><\/script>\s*/,''))
 mkdirSync(out+'/src')
 mkdirSync(out+'/public')
 write('src/script.js',script)
-for(const path of ['src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp']){
+for(const path of ['src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp','src/rev-buy.js','src/rev-buy.css']){
  copyFileSync(path,out+'/'+path)
 }
 publishDemos(out)
