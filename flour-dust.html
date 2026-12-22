@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flour dust checks for bakeries and food factories | Revive Mentors</title>
+<meta name="description" content="HSE is inspecting large bakeries for flour dust. We connect bakeries and food factories with an independent specialist for dust exposure surveys and DSEAR assessments.">
+<style>
+*{box-sizing:border-box}body{background:#030921;color:#f7fbff;margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:auto;padding:20px 18px 48px}a{color:#56ebff}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}header img{width:64px;height:64px}
+.tag{color:#22d3ee;font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+h1{font-size:clamp(28px,6vw,42px);line-height:1.12;margin:8px 0 12px}h2{font-size:20px;margin:28px 0 8px}
+.lede{color:#b9c6df;font-size:18px}ul{padding-left:20px}li{margin:4px 0}
+.box{background:#0d1630;border:1px solid #1f2b4d;border-radius:14px;padding:18px;margin-top:22px}
+label{display:block;font-weight:600;margin:14px 0 4px}input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #2a3a63;background:#050c24;color:#fff;font:inherit}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}.check input{width:auto;margin-top:5px}
+button{margin-top:18px;width:100%;padding:15px;border:0;border-radius:999px;background:linear-gradient(90deg,#22d3ee,#6366f1);color:#030921;font-weight:800;font-size:17px;cursor:pointer}
+button:disabled{opacity:.6}.small{color:#8d9bbb;font-size:13px}.err{color:#ff8a9a;margin-top:10px}.ok{display:none}.ok.on{display:block}
+.hp{position:absolute;left:-9999px}
+</style></head><body><main>
+<header><a href="./"><img src="public/rev-web.webp" alt="Revive Mentors home"></a><a href="./">revivementors.com</a></header>
+<div class="tag">Bakeries · Food factories</div>
+<h1>Is your flour dust under control?</h1>
+<p class="lede">HSE has been inspecting large bakeries across Great Britain since January 2026. Inspectors look at dust from flour and bread improvers, the controls you use, and health surveillance for staff (<a href="https://press.hse.gov.uk/?p=7725" rel="noopener">HSE</a>).</p>
+<h2>We find you the right specialist</h2>
+<ul>
+<li><b>Dust exposure survey:</b> measures what staff breathe and checks your extraction.</li>
+<li><b>DSEAR assessment:</b> checks explosion risk from flour, sugar and other powders.</li>
+<li>You get a quote straight from an independent specialist. You're under no obligation.</li>
+</ul>
+<p class="small">Revive Mentors doesn't carry out assessments ourselves. We introduce you to a qualified specialist, and if you go ahead, the specialist pays us a referral fee.</p>
+<div class="box">
+<form id="dust-form" novalidate>
+<div class="ok" id="ok" tabindex="-1"><h2>Thanks, we've got it.</h2><p>We'll be in touch within one working day to arrange your introduction. <span id="ref"></span></p></div>
+<div id="fields">
+<label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="120">
+<label for="company">Company</label><input id="company" name="company" autocomplete="organization" required maxlength="160">
+<label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+<label for="phone">Phone (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40">
+<label for="site">Site town or postcode</label><input id="site" name="site" maxlength="80" required>
+<label for="need">What do you need?</label>
+<select id="need" name="need"><option>Not sure yet</option><option>Dust exposure survey</option><option>DSEAR assessment</option><option>Both</option></select>
+<label for="note">Anything else? (optional)</label><textarea id="note" name="note" rows="3" maxlength="800" placeholder="For example: HSE visit due, new line, number of staff"></textarea>
+<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<label class="check"><input type="checkbox" id="consent" required> I agree that Revive Mentors can pass my details to one specialist so they can contact me about this.</label>
+<button id="send" type="submit">Get matched with a specialist</button>
+<div class="err" id="err" role="alert"></div>
+<p class="small">We use your details only for this introduction. Contact: info@revivementors.com</p>
+</div></form></div>
+</main>
+<script src="config.js"></script>
+<script src="src/flour-dust.js"></script>
+</body></html>
