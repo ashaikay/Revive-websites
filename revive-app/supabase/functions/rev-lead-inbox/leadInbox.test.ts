@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleLeadInbox, replyText, type ReplyInput } from './leadInboxBoundary.ts';
+import { REV_LOGO_URL, isRevMailbox, signatureHtml } from '../rev-email-sequence-run/emailDesign.ts';
+import { handleLeadInbox, type ReplyInput } from './leadInboxBoundary.ts';
 import { readInboxMessages, refreshMailToken, replyToMessage, MailPermissionMissing } from '../rev-email-sequence-run/graphMailSender.ts';
 import { runSequences, type RunDependencies } from '../rev-email-sequence-run/runSequences.ts';
 
@@ -25,10 +26,15 @@ test('reply: only a well-formed reply from the signed-in user is accepted', asyn
   assert.equal(saved.length, 1);
 });
 
-test('reply text adds the signature when there is one', () => {
-  assert.equal(replyText('Hi Jo', 'Mike\nRevive Mentors'), 'Hi Jo\n\nMike\nRevive Mentors');
-  assert.equal(replyText('Hi Jo', null), 'Hi Jo');
-  assert.equal(replyText('Hi Jo', '  '), 'Hi Jo');
+test('a reply ends with the signature; only the REV WEB mailbox adds the REV WEB logo', async () => {
+  const sent: string[] = [];
+  const fake = (async (_u: unknown, init: RequestInit) => { sent.push(JSON.parse(init.body as string).comment); return new Response(null, { status: 202 }); }) as typeof fetch;
+  await replyToMessage('t', 'm1', 'Hi <Jo>', fake, signatureHtml('Mike\nRevive Mentors', isRevMailbox('info@revivementors.com')));
+  await replyToMessage('t', 'm1', 'Hi Jo', fake, signatureHtml('Sam', isRevMailbox('sam@bright.care')));
+  await replyToMessage('t', 'm1', 'Hi Jo', fake, signatureHtml('  ', false));
+  assert.match(sent[0], /^Hi &lt;Jo&gt;<table/); assert.ok(sent[0].includes(REV_LOGO_URL)); assert.match(sent[0], /Mike<\/strong><br>Revive Mentors/);
+  assert.match(sent[1], /Sam/); assert.ok(!sent[1].includes(REV_LOGO_URL));
+  assert.equal(sent[2], 'Hi Jo');
 });
 
 test('token refresh asks for reading mail first, then steps down to what the mailbox allowed', async () => {

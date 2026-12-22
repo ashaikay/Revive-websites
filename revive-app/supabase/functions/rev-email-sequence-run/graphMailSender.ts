@@ -1,4 +1,5 @@
 import type { ComposedEmail } from './composeEmail.ts';
+import { escapeHtml } from './emailDesign.ts';
 
 // Sends one email from the business's own Outlook mailbox (Microsoft Graph, delegated Mail.Send).
 export interface GraphMailConfig { clientId: string; clientSecret: string; authority: string; }
@@ -107,14 +108,14 @@ export async function readInboxMessages(accessToken: string, since: string, fetc
   return { messages, checkedAt: url && last ? last : now };
 }
 
-const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 // Answer a message as a normal Outlook reply (same thread, same subject), from the business's own mailbox.
-export async function replyToMessage(accessToken: string, messageId: string, body: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+// signature is ready-made HTML from signatureHtml().
+export async function replyToMessage(accessToken: string, messageId: string, body: string, fetchImpl: typeof fetch = fetch, signature = ''): Promise<void> {
   if (!messageId || messageId.length > 400 || /\s/.test(messageId) || !body.trim()) throw new Error('Invalid message');
   const response = await fetchImpl(`${GRAPH}v1.0/me/messages/${encodeURIComponent(messageId)}/reply`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ comment: escapeHtml(body).replace(/\n/g, '<br>') }),
+    body: JSON.stringify({ comment: escapeHtml(body).replace(/\n/g, '<br>') + signature }),
   });
   if (response.status !== 202) throw new Error(`Reply refused (${response.status})`);
 }

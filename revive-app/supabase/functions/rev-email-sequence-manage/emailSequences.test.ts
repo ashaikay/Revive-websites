@@ -4,6 +4,7 @@ import { handleManage } from './manageBoundary.ts';
 import { handleEnrol } from '../rev-email-sequence-enrol/enrolBoundary.ts';
 import { refusalFromDatabase } from '../_shared/emailSequenceBoundary.ts';
 import { composeEmail, personalise } from '../rev-email-sequence-run/composeEmail.ts';
+import { REV_LOGO_URL, isRevMailbox } from '../rev-email-sequence-run/emailDesign.ts';
 import { runSequences } from '../rev-email-sequence-run/runSequences.ts';
 import { MailPermissionMissing, readInboxSenders, refreshMailToken, sendGraphMail } from '../rev-email-sequence-run/graphMailSender.ts';
 import { handleUnsubscribe } from '../rev-email-unsubscribe/unsubscribeBoundary.ts';
@@ -122,8 +123,8 @@ test('signature: saved trimmed, cleared with null, refused when too long', async
 });
 test('signature goes above the footer and web links become clickable', () => {
   const e = composeEmail({ ...claim, body: 'See https://example.com/page.', signature: 'Jo\nhttps://bright.care' }, links);
-  assert.match(e.html, /<a href="https:\/\/example.com\/page">https:\/\/example.com\/page<\/a>\./);
-  assert.match(e.html, /<p>Jo<br><a href="https:\/\/bright.care">https:\/\/bright.care<\/a><\/p><hr>/);
+  assert.match(e.html, /<a href="https:\/\/example.com\/page"[^>]*>https:\/\/example.com\/page<\/a>\./);
+  assert.match(e.html, />Jo<\/strong><br><a href="https:\/\/bright.care"[^>]*>https:\/\/bright.care<\/a><\/p>.*1 High St, Leeds.*Unsubscribe/);
   assert.match(e.text, /Jo\nhttps:\/\/bright.care\n\n--/);
   assert.doesNotMatch(composeEmail({ ...claim, body: 'javascript:alert(1)' }, links).html, /<a href="javascript/);
 });
@@ -200,4 +201,20 @@ test('token refresh asks for reply checking, and falls back to sending only if t
   }) as unknown as typeof fetch;
   const ok = await refreshMailToken(config, 'r1', f);
   assert.equal(ok.canReadReplies, false); assert.equal(scopes.length, 3); assert.match(scopes[0], /Mail\.Read\b/); assert.match(scopes[1], /Mail\.ReadBasic/); assert.doesNotMatch(scopes[2], /Read/);
+});
+
+test('the REV WEB logo goes only on email from the REV WEB mailbox; campaigns get the full header', async () => {
+  assert.equal(isRevMailbox('Info@ReviveMentors.com'), true);
+  for (const other of ['jo@bright.care', 'x@notrevivementors.com', 'x@revivementors.com.evil.test', null]) assert.equal(isRevMailbox(other), false);
+  const run = async (revBrand: boolean) => {
+    const html: string[] = [];
+    await runSequences(runDeps({ openSender: async () => ({ revBrand, send: async (e) => { html.push(e.html); return { messageId: null }; } }),
+      claim: async () => [claim], claimCampaign: async () => [claim], recordCampaign: async () => undefined }));
+    return html;
+  };
+  const [letter, campaign] = await run(true);
+  assert.ok(letter.includes(REV_LOGO_URL) && campaign.includes(REV_LOGO_URL)); assert.match(letter, /^<div/); assert.match(campaign, /^<table/);
+  const others = await run(false);
+  for (const html of others) { assert.ok(!html.includes(REV_LOGO_URL)); assert.match(html, /1 High St, Leeds/); assert.match(html, new RegExp(`#unsubscribe=${tok}`)); }
+  assert.match(others[1], /color:#ffffff">Bright Care</);
 });

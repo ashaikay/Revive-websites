@@ -203,6 +203,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                   <div><span className="text-neutral-500">To</span> {person.email} <span className="text-neutral-500 text-xs">(only them)</span></div>
                   <div className="font-semibold mt-1">{personalise(draft.subject, person)}</div>
                 </div>
+                <div className="rev-campaign-mail-brand">{s.senderEmail?.toLowerCase().endsWith('@revivementors.com') ? <img src="/email/rev-web-logo.gif" width={150} height={143} alt="REV WEB" /> : s.senderName ?? 'Your business'}</div>
                 <div className="rev-campaign-mail-body">{personalise(draft.body, person).trim()}
                   {s.signature && `\n\n${s.signature}`}
                   <span className="rev-campaign-mail-foot">{`${s.senderName ?? ''}\n${s.businessAddress ?? ''}\nDon't want these emails? Unsubscribe`}</span>
