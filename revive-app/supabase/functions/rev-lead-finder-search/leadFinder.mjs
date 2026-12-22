@@ -441,14 +441,20 @@ export async function runSearch(workspaceId, userId, brief, count, deps) {
 /**
  * Weekly auto-find, called by the scheduler: POST { action: 'autofind' } with header
  * x-rev-autofind-secret. Claims the businesses due today and runs each saved brief once.
- * deps: autofindSecret, claimAutofind(), finishAutofind(input) plus the search deps.
+ * deps: autofindSecret (from function settings) and/or checkAutofindSecret(given) (the database vault),
+ *       claimAutofind(), finishAutofind(input) plus the search deps.
  */
 export async function handleAutofind(request, deps) {
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed.' });
   const secret = typeof deps.autofindSecret === 'string' ? deps.autofindSecret : '';
   const given = request.headers.get('x-rev-autofind-secret') ?? '';
-  if (secret.length < 32 || !sameText(given, secret)) return json(401, { error: 'Not allowed.' });
+  if (given.length < 32 || given.length > 200) return json(401, { error: 'Not allowed.' });
+  let allowed = secret.length >= 32 && sameText(given, secret);
+  if (!allowed && typeof deps.checkAutofindSecret === 'function') {
+    try { allowed = (await deps.checkAutofindSecret(given)) === true; } catch { allowed = false; }
+  }
+  if (!allowed) return json(401, { error: 'Not allowed.' });
   let due;
   try { due = await deps.claimAutofind(); } catch { return json(503, { error: 'Could not load auto-finds.' }); }
   const results = [];

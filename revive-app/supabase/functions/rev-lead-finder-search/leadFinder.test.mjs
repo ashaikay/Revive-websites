@@ -303,6 +303,17 @@ test('auto-find: needs the secret; runs each due brief once through the same lim
   assert.deepEqual(finished, [{ target_workspace_id: W, run_status: 'done', added: 5 }, { target_workspace_id: W, run_status: 'invalid_brief', added: 0 }]);
 });
 
+test('auto-find: the secret can live in the database vault instead of function settings', async () => {
+  const asked = [];
+  const d = deps({ autofindSecret: '', checkAutofindSecret: async g => { asked.push(g); return g === SECRET; }, claimAutofind: async () => [], finishAutofind: async () => {} });
+  assert.equal((await handleLeadFinderSearch(cronReq(), d)).status, 200);
+  assert.equal((await handleLeadFinderSearch(cronReq('y'.repeat(40)), d)).status, 401);
+  assert.equal((await handleLeadFinderSearch(cronReq('short'), d)).status, 401);
+  assert.equal(asked.length, 2, 'too-short secrets are refused before the vault is asked');
+  const broken = deps({ autofindSecret: '', checkAutofindSecret: async () => { throw new Error('db'); }, claimAutofind: async () => [] });
+  assert.equal((await handleLeadFinderSearch(cronReq(), broken)).status, 401);
+});
+
 test('auto-find: a business over its limit is recorded, others still run', async () => {
   const finished = [];
   let n = 0;
