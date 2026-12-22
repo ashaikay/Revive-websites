@@ -14,6 +14,12 @@ document.addEventListener("DOMContentLoaded", () => {
     minimumFractionDigits: Number.isInteger(n) ? 0 : 2
   }).format(n);
 
+  function showState(name,text) {
+    const label = document.querySelector(`[data-state="${name}"]`);
+    label.textContent = text || "Optional";
+    label.classList.toggle("is-set", Boolean(text));
+  }
+
   function calculate() {
     const chosen = extras.filter(e => e.checked);
     const total = Number(selected.dataset.price) +
@@ -24,6 +30,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("rv-total").textContent = money(total);
     document.getElementById("rv-monthly").textContent = money(monthly);
     document.getElementById("rv-deposit").textContent = money(total / 2);
+
+    // Closed groups still show what was picked.
+    const social = chosen.find(e => e.name === "rv-social");
+    const tools = chosen.filter(e => e.name !== "rv-social");
+    const added = list => list.length ? "+" + money(list.reduce((sum,e) => sum + Number(e.dataset.price),0)) : "";
+    showState("extras", added(tools));
+    showState("social", added(social ? [social] : []));
+    showState("care", monthly ? money(monthly) + "/mo" : "");
+    showState("leads", document.getElementById("rv-leads").checked ? "Added" : "");
 
     return {total,monthly,chosen};
   }
@@ -71,6 +86,19 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
   });
+
+  document.getElementById("rv-leads").addEventListener("change", calculate);
+
+  // Menu links such as Care Plans open the group they point to.
+  function openLinkedGroup() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target?.matches("details.rv-option-group")) target.open = true;
+  }
+  window.addEventListener("hashchange", openLinkedGroup);
+  document.querySelectorAll('a[href="#care-plans"],a[href="#social-media"],a[href="#lead-generation"]').forEach(link => {
+    link.addEventListener("click", () => { document.querySelector(link.getAttribute("href")).open = true; });
+  });
+  openLinkedGroup();
 
   function setField(name,value) {
     const field = form?.querySelector(`[name="${name}"]`);
@@ -167,7 +195,7 @@ document.addEventListener("DOMContentLoaded", () => {
         "Solution: " + type,
         ...(leadInterest.checked ? [interestNote] : []),
         "Extras: " + (chosenNames.join(", ") || "None"),
-        ...(campaign ? ["Social campaign: " + campaign.parentElement.innerText.trim().replace(/\s+/g," ")] : []),
+        ...(campaign ? ["Social campaign: " + campaign.parentElement.textContent.trim().replace(/\s+/g," ")] : []),
         "Estimated project: " + money(total),
         "Monthly support: " + money(monthly),
         "Subject to final scope and approval.",

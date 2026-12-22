@@ -485,3 +485,45 @@
 @media(prefers-reduced-motion:reduce){.rv-hero-tile{transition:none}.rv-hero-tile:hover{transform:none}}
 .nav-menu a{white-space:nowrap}
 @media(min-width:901px) and (max-width:1240px){.nav-menu{gap:18px}.nav-menu a{font-size:.875rem}}
+
+/* Tidy package builder and managed packages: larger, calmer type and collapsed extras */
+.rv-tidy .rv-section-heading{margin-bottom:36px}
+.rv-tidy .rv-section-heading h2{font-size:clamp(2rem,3.6vw,3rem);letter-spacing:-.025em;line-height:1.15;margin:0 0 12px}
+.rv-tidy .rv-section-heading p{font-size:1.1rem}
+.rv-tidy .rv-builder-options,.rv-tidy .rv-estimate{padding:clamp(18px,2.4vw,32px)}
+.rv-tidy .rv-builder h3{font-size:1.2rem;letter-spacing:-.01em;margin-bottom:16px}
+.rv-tidy .rv-package{gap:4px;padding:16px 18px}
+.rv-tidy .rv-package span{font-size:1rem;font-weight:600;letter-spacing:0;color:#f8fafc}
+.rv-tidy .rv-package strong{font-size:1.45rem;letter-spacing:-.02em;line-height:1.3}
+.rv-tidy .rv-package small{font-size:.9rem;line-height:1.4}
+.rv-tidy .rv-builder .rv-extras-title{margin:30px 0 4px}
+.rv-tidy .rv-option-group{margin:0;padding:0;border-top:0;border-bottom:1px solid #2a3c5c}
+.rv-tidy .rv-option-group:last-child{border-bottom:0}
+.rv-tidy .rv-option-group summary{display:flex;align-items:center;gap:12px;min-height:58px;margin:0;font-size:1.05rem;font-weight:600;color:#f8fafc;list-style:none}
+.rv-tidy .rv-option-group summary::-webkit-details-marker{display:none}
+.rv-tidy .rv-option-group summary::after{content:"";flex:none;width:9px;height:9px;margin:-4px 4px 0 0;border:solid #67e8f9;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.rv-tidy .rv-option-group[open] summary::after{margin-top:5px;transform:rotate(225deg)}
+.rv-tidy .rv-opt-state{margin-left:auto;font-size:.92rem;font-weight:400;color:#a9b9d5}
+.rv-tidy .rv-opt-state.is-set{font-weight:600;color:#67e8f9}
+.rv-tidy .rv-options{padding-bottom:16px}
+.rv-tidy .rv-option-group label{gap:12px;min-height:46px;padding:8px 0;font-size:1rem;line-height:1.35;color:#e2e8f0;cursor:pointer}
+.rv-tidy .rv-option-group input{flex:none;width:18px;height:18px;margin:0}
+.rv-tidy .rv-option-group label .rv-opt{margin-left:0;color:inherit;white-space:normal}
+.rv-tidy .rv-opt small{display:block;margin-top:2px;font-size:.9rem;color:#a9b9d5}
+.rv-tidy .rv-option-group label .rv-opt-price{font-weight:600}
+.rv-tidy .rv-options p{margin-top:10px;font-size:.9rem;line-height:1.55;color:#a9b9d5}
+.rv-tidy .rv-options .btn{margin-top:10px}
+@media(min-width:701px){.rv-tidy .rv-options-two{display:grid;grid-template-columns:1fr 1fr;column-gap:36px}}
+.rv-tidy .rv-estimate h3{margin-bottom:0}
+.rv-tidy #rv-total{font-size:clamp(2.6rem,4vw,3.4rem);letter-spacing:-.03em;line-height:1.2;margin:8px 0 20px}
+.rv-tidy .rv-estimate-row{padding:14px 0;font-size:1rem;color:#cbd5e1}
+.rv-tidy .rv-estimate-row b{color:#f8fafc}
+.rv-tidy .rv-estimate .btn{margin:16px 0 14px}
+.rv-tidy .rv-estimate small{font-size:.88rem;line-height:1.5;color:#a9b9d5}
+.rv-tidy .rv-package-note{max-width:640px;margin:26px auto 0;font-size:.92rem;line-height:1.55}
+.rv-tidy .rv-premium-grid .rv-tech-card h3{min-height:0;font-size:1.2rem;letter-spacing:-.01em}
+.rv-tidy .rv-premium-price span{font-size:1rem;font-weight:500;color:#b9c6df}
+.rv-tidy .rv-premium-grid .rv-premium-price strong{font-size:2.1rem;letter-spacing:-.02em;color:#67e8f9}
+.rv-tidy .rv-premium-price small{font-size:.98rem}
+.rv-tidy .rv-premium-features{gap:.6rem;font-size:1rem}
+@media(max-width:600px){.rv-tidy .rv-package{padding:14px 12px}.rv-tidy .rv-package span{font-size:.95rem}.rv-tidy .rv-package small{font-size:.86rem}}
