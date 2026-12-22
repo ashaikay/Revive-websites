@@ -1,7 +1,9 @@
 import { composeEmail, type ClaimedAttachment, type ClaimedSend, type ComposedEmail, type EmailAttachment } from './composeEmail.ts';
+import type { EmailStyle } from './emailDesign.ts';
 
 export interface MailSender {
   send(email: ComposedEmail): Promise<{ messageId: string | null }>;
+  revBrand?: boolean; // REV WEB's own mailbox: its emails carry the REV WEB logo
   // Present only when the mailbox allowed REV to see who replied (Mail.ReadBasic).
   readReplies?(since: string): Promise<{ replies: { email: string; receivedAt: string }[]; checkedAt: string }>;
   // Present only when the mailbox allowed REV to read messages (Mail.Read), for the Leads Inbox.
@@ -101,12 +103,12 @@ export async function runSequences(deps: RunDependencies, limit = 50) {
     if (!await checkReplies(workspaceId, sender, deps)) { result.skipped++; continue; }
     let claimed: unknown;
     try { claimed = await deps.claim(limit, workspaceId); } catch { result.skipped++; continue; }
-    await sendAll(claimed, workspaceId, sender, deps, links, deps.record, result);
+    await sendAll(claimed, workspaceId, sender, deps, links, 'letter', deps.record, result);
     // Campaign emails after the follow-ups (which go first and count toward the same daily cap).
     if (deps.claimCampaign && deps.recordCampaign) {
       let batch: unknown = [];
       try { batch = await deps.claimCampaign(CAMPAIGN_BATCH, workspaceId); } catch { batch = []; }
-      await sendAll(batch, workspaceId, sender, deps, links, deps.recordCampaign, result, deps.pause ?? wait);
+      await sendAll(batch, workspaceId, sender, deps, links, 'campaign', deps.recordCampaign, result, deps.pause ?? wait);
     }
   }
   return result;
@@ -114,7 +116,7 @@ export async function runSequences(deps: RunDependencies, limit = 50) {
 
 export const CAMPAIGN_BATCH = 20, CAMPAIGN_GAP_MS = 2500;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-async function sendAll(claimed: unknown, workspaceId: string, sender: MailSender, deps: RunDependencies, links: { page: string; oneClick: string },
+async function sendAll(claimed: unknown, workspaceId: string, sender: MailSender, deps: RunDependencies, links: { page: string; oneClick: string }, style: EmailStyle,
   record: (sendId: string, outcome: 'sent' | 'failed', messageId: string | null) => Promise<void>, result: { sent: number; failed: number }, pause?: (ms: number) => Promise<void>) {
   if (!Array.isArray(claimed)) return;
   let first = true;
@@ -124,7 +126,7 @@ async function sendAll(claimed: unknown, workspaceId: string, sender: MailSender
     first = false;
     try {
       const attachments = await loadFiles(item, deps);
-      const sent = await sender.send({ ...composeEmail(item, links), attachments });
+      const sent = await sender.send({ ...composeEmail(item, links, { style, revBrand: sender.revBrand === true }), attachments });
       await record(item.send_id, 'sent', sent.messageId);
       result.sent++;
     } catch {

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { runSequences } from './runSequences.ts';
+import { isRevMailbox } from './emailDesign.ts';
 import { MailPermissionMissing, readInboxMessages, readInboxSenders, refreshMailToken, sendGraphMail, validGraphMailConfig } from './graphMailSender.ts';
 
 // Called on a schedule by the database (pg_cron + pg_net) with a shared secret. verify_jwt is off.
@@ -30,7 +31,7 @@ Deno.serve(async (request) => {
         catch (error) { if (error instanceof MailPermissionMissing) await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'needs_permission' }); return null; }
         if (token.refreshToken !== cred.refresh_token) await rpc('rotate_rev_email_sender_credential', { target_workspace_id: workspaceId, target_connection_id: cred.connection_id, target_credential_reference: cred.credential_reference, expected_revision: cred.revision, refresh_token: token.refreshToken });
         await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'ok' });
-        return { send: (email) => sendGraphMail(token.accessToken, email), ...(token.canReadReplies ? { readReplies: (since: string) => readInboxSenders(token.accessToken, since) } : {}),
+        return { revBrand: isRevMailbox(cred.sender_email), send: (email) => sendGraphMail(token.accessToken, email), ...(token.canReadReplies ? { readReplies: (since: string) => readInboxSenders(token.accessToken, since) } : {}),
           ...(token.canReadMail ? { readInbox: (since: string) => readInboxMessages(token.accessToken, since) } : {}) };
       },
       claim: (limit, workspaceId) => rpc('claim_rev_email_sequence_sends', { target_limit: limit, target_workspace_id: workspaceId }),

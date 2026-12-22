@@ -86,6 +86,7 @@ body .rev-campaign-count { padding: 14px 16px; border-radius: 14px; background: 
 body .rev-campaign-big { font-size: 1.75rem; font-weight: 700; background: var(--rev-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; margin-right: 4px; }
 body .rev-campaign-mail { border: 1px solid #e6e8f0; border-radius: 14px; padding: 16px; background: #fff; box-shadow: 0 8px 24px rgba(16,24,40,.06); max-width: 640px; }
 body .rev-campaign-mail-head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-bottom: 1px solid #eef0f5; font-size: .875rem; }
+body .rev-campaign-mail-brand { display: flex; justify-content: center; margin-top: 12px; padding: 26px 20px; background: #010524; border-bottom: 3px solid #0ea5e9; color: #fff; font: 400 1.375rem/1.3 Georgia,'Times New Roman',serif; }
 body .rev-campaign-mail-body { white-space: pre-wrap; padding-top: 12px; font-size: .9375rem; line-height: 1.55; color: #151826; overflow-wrap: anywhere; }
 body .rev-campaign-mail-foot { display: block; margin-top: 14px; padding-top: 8px; border-top: 1px solid #eef0f5; color: #6b7280; font-size: .75rem; }
 body .rev-campaign-confirm { padding: 14px 16px; border-radius: 14px; background: #eef0ff; border: 1px solid #c7cbff; }

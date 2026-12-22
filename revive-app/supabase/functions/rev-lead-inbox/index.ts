@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SequenceRefusal } from '../_shared/emailSequenceBoundary.ts';
-import { handleLeadInbox, replyText } from './leadInboxBoundary.ts';
+import { handleLeadInbox } from './leadInboxBoundary.ts';
+import { isRevMailbox, signatureHtml } from '../rev-email-sequence-run/emailDesign.ts';
 import { MailPermissionMissing, refreshMailToken, replyToMessage, validGraphMailConfig } from '../rev-email-sequence-run/graphMailSender.ts';
 
 // verify_jwt on. Sends a reply to a lead's message from the business's own Outlook (delegated Mail.Send).
@@ -31,7 +32,7 @@ Deno.serve((request) => handleLeadInbox(request, {
       if (!cred?.refresh_token) throw new SequenceRefusal('mailbox_unavailable');
       const token = await refreshMailToken(config, cred.refresh_token);
       if (token.refreshToken !== cred.refresh_token) await rpc('rotate_rev_email_sender_credential', { target_workspace_id: input.workspaceId, target_connection_id: cred.connection_id, target_credential_reference: cred.credential_reference, expected_revision: cred.revision, refresh_token: token.refreshToken }).catch(() => undefined);
-      await replyToMessage(token.accessToken, begun.provider_message_id as string, replyText(input.body, begun.signature));
+      await replyToMessage(token.accessToken, begun.provider_message_id as string, input.body, fetch, signatureHtml(typeof begun.signature === 'string' ? begun.signature : '', isRevMailbox(cred.sender_email)));
     } catch (error) {
       await rpc('finish_rev_lead_inbox_reply', { target_workspace_id: input.workspaceId, target_reply_id: replyId, target_outcome: 'failed' }).catch(() => undefined);
       console.log(JSON.stringify({ event: 'lead_inbox_reply_failed', errorName: error instanceof Error ? error.name : 'unknown' }));
