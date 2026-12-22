@@ -1,5 +1,5 @@
 // Open every visit at the top (unless a #link asks for a section), instead of where the last visit left off.
-if ("scrollRestoration" in history && !location.hash) history.scrollRestoration = "manual";
+if (typeof history !== "undefined" && "scrollRestoration" in history && !location.hash) history.scrollRestoration = "manual";
 
 /**
  * Premium Web Design Studio - Main JavaScript
