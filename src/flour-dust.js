@@ -46,7 +46,7 @@
       const ok = document.getElementById('ok'); ok.classList.add('on'); ok.focus();
     } catch (_) {
       err.textContent = 'Sorry, that did not send. Please email info@revivementors.com and we will reply the same day.';
-      btn.disabled = false; btn.textContent = 'Get matched with a specialist';
+      btn.disabled = false; btn.textContent = 'Get my free quote';
     }
   });
 })();
