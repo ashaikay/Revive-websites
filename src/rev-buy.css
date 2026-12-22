@@ -1,0 +1,54 @@
+/* REV self-serve purchase pages. Matches the main site colours; one column on phones. */
+.rb{min-height:100vh;background:var(--color-bg-primary,#0a0a0f);color:#fff;font-family:inherit;padding:24px 16px 64px}
+.rb-wrap{max-width:880px;margin:0 auto}
+.rb-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.rb-top a{color:rgba(255,255,255,.7);text-decoration:none;font-size:15px}
+.rb h1{font-size:clamp(28px,5vw,42px);line-height:1.15;margin:0 0 10px}
+.rb-lead{color:rgba(255,255,255,.7);font-size:17px;margin:0 0 28px;max-width:640px}
+.rb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-bottom:24px}
+.rb-card{position:relative;display:block;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;background:rgba(255,255,255,.03);cursor:pointer}
+.rb-card:has(input:checked){border-color:#6366f1;background:rgba(99,102,241,.12)}
+.rb-card input{position:absolute;top:18px;right:18px;width:22px;height:22px;accent-color:#6366f1}
+.rb-card h3{margin:0 34px 6px 0;font-size:18px}
+.rb-card p{margin:0 0 10px;color:rgba(255,255,255,.65);font-size:14px}
+.rb-price{font-weight:700}
+.rb-price small{font-weight:400;color:rgba(255,255,255,.6)}
+.rb-tag{display:inline-block;font-size:12px;font-weight:700;color:#10b981;margin-bottom:6px}
+.rb-box{border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:20px;background:rgba(255,255,255,.03)}
+.rb-total{display:flex;flex-wrap:wrap;gap:8px 28px;font-size:17px;margin-bottom:18px}
+.rb-total strong{font-size:22px}
+.rb-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px}
+.rb label.rb-f{display:block;font-size:14px;color:rgba(255,255,255,.8)}
+.rb input[type=text],.rb input[type=email]{width:100%;box-sizing:border-box;margin-top:6px;padding:13px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:#12121a;color:#fff;font-size:16px}
+.rb-btn{width:100%;padding:16px;border:0;border-radius:12px;font-size:17px;font-weight:700;color:#fff;background:linear-gradient(135deg,#6366f1 0%,#a855f7 50%,#ec4899 100%);cursor:pointer}
+.rb-btn[disabled]{opacity:.55;cursor:not-allowed}
+.rb-note{font-size:13px;color:rgba(255,255,255,.55);margin:12px 0 0}
+.rb-msg{margin:12px 0 0;font-size:15px}
+.rb-msg.err{color:#fda4af}
+.rb-center{text-align:center;max-width:560px;margin:10vh auto 0}
+.rb-center .rb-btn{display:inline-block;width:auto;padding:14px 26px;text-decoration:none;margin-top:18px}
+/* Funnel steps */
+.rb-steps{display:flex;gap:8px;margin:0 0 18px;padding:0;list-style:none;font-size:13px;color:rgba(255,255,255,.55)}
+.rb-steps li{flex:1;border-top:3px solid rgba(255,255,255,.15);padding-top:6px}
+.rb-steps li.on{border-color:#6366f1;color:#fff;font-weight:700}
+.rb-step[hidden]{display:none}
+.rb h2{font-size:22px;margin:22px 0 10px}
+.rb-opts{display:grid;gap:10px;margin-bottom:8px}
+.rb-opt{display:flex;align-items:center;gap:12px;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:13px 14px;background:rgba(255,255,255,.03);cursor:pointer;font-size:15px}
+.rb-opt:has(input:checked){border-color:#6366f1;background:rgba(99,102,241,.12)}
+.rb-opt input{width:20px;height:20px;accent-color:#6366f1;flex:none}
+.rb-opt span{flex:1}
+.rb-opt b{white-space:nowrap}
+.rb-opt.off{opacity:.45;pointer-events:none}
+.rb-nav{display:flex;gap:10px;margin-top:18px}
+.rb-nav .rb-btn{flex:2}
+.rb-back{flex:1;padding:16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:none;color:#fff;font-size:16px;cursor:pointer}
+.rb-offer{border:1px dashed #a855f7;border-radius:14px;padding:16px;margin-bottom:12px;background:rgba(168,85,247,.08)}
+.rb-offer h3{margin:0 0 4px;font-size:17px}
+.rb-offer p{margin:0 0 10px;color:rgba(255,255,255,.75);font-size:14px}
+.rb-offer button{padding:10px 16px;border-radius:10px;border:0;background:#fff;color:#111;font-weight:700;cursor:pointer}
+.rb-sum{width:100%;border-collapse:collapse;font-size:15px;margin-bottom:14px}
+.rb-sum td{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.rb-sum td:last-child{text-align:right;white-space:nowrap}
+.rb-sum tr.tot td{font-weight:700;font-size:18px;border:0;padding-top:12px}
+.rb-link{color:#a5b4fc}

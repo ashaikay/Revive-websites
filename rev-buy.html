@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started | REV WEB</title>
+<meta name="description" content="Build your package: REV business software, a website, or both. Pay by card or Klarna and get started today.">
+<link rel="stylesheet" href="src/styles.css">
+<link rel="stylesheet" href="src/rev-buy.css">
+</head>
+<body>
+<main class="rb">
+<div class="rb-wrap">
+  <div class="rb-top"><a href="index.html"><img src="public/rev-web.webp" alt="REV WEB" width="56" height="56"></a><a href="index.html">Back to website</a></div>
+  <ol class="rb-steps" aria-label="Progress"><li data-s="1">1. Software</li><li data-s="2">2. Website</li><li data-s="3">3. Review &amp; pay</li></ol>
+  <form id="rb-form" novalidate>
+    <section class="rb-step" data-step="1">
+      <h1>Run your business with REV</h1>
+      <p class="rb-lead">Pick the tools you need. One-off setup fee today, then a monthly fee starting a month later. Flat price for up to 15 staff, cancel any time. Only want a website? Skip to the next step.</p>
+      <div class="rb-grid" id="rb-products"></div>
+    </section>
+    <section class="rb-step" data-step="2" hidden>
+      <h1>Add a website</h1>
+      <p class="rb-lead">Pay a 50% deposit today and the rest when your site is finished. Need something bigger? <a class="rb-link" href="index.html#quote">Request a quote</a>.</p>
+      <h2>Website package</h2><div class="rb-opts" id="rb-web"></div>
+      <h2>Design extras</h2><div class="rb-opts" id="rb-addons"></div>
+      <h2>Social media</h2><div class="rb-opts" id="rb-social"></div>
+      <h2>Website care (from launch)</h2><div class="rb-opts" id="rb-care"></div>
+    </section>
+    <section class="rb-step" data-step="3" hidden>
+      <h1>Review your order</h1>
+      <div id="rb-offers"></div>
+      <table class="rb-sum" id="rb-sum"></table>
+      <div class="rb-fields">
+        <label class="rb-f">Your name<input type="text" id="rb-name" autocomplete="name" maxlength="120" required></label>
+        <label class="rb-f">Business name<input type="text" id="rb-business" autocomplete="organization" maxlength="160" required></label>
+        <label class="rb-f">Email (your REV login)<input type="email" id="rb-email" autocomplete="email" maxlength="254" required></label>
+      </div>
+      <p class="rb-msg" id="rb-msg" role="alert"></p>
+      <p class="rb-note">Secure payment by Stripe. Card or Klarna where eligible. REV access is set up straight away and your login link is emailed to you. Website work starts after your deposit. Prices exclude SMS, advertising and third-party charges.</p>
+    </section>
+    <div class="rb-nav"><button type="button" class="rb-back" id="rb-back" hidden>Back</button><button class="rb-btn" id="rb-next" type="button">Next</button></div>
+  </form>
+</div>
+</main>
+<script src="config.js"></script>
+<script src="src/rev-buy.js"></script>
+</body>
+</html>
