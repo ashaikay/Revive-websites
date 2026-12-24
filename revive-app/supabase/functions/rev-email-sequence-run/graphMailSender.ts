@@ -39,6 +39,16 @@ export async function refreshMailToken(config: GraphMailConfig, refreshToken: st
 
 // Out-of-office and other automatic answers don't count as a reply.
 const AUTO_REPLY = /^\s*(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|ooo\b|undeliverable|delivery status notification|mail delivery (failed|subsystem))/i;
+// Mail servers saying an email could not be delivered. "Delayed" notices are not final, so they don't count.
+const BOUNCE = /^\s*(undeliverable|undelivered mail|delivery status notification \(failure\)|mail delivery (failed|subsystem)|delivery (has )?failed|delivery failure|failure notice|returned mail)/i;
+// The address itself is wrong (Microsoft's 5.1.1, 5.1.10, 5.4.1 and similar), not a full mailbox or a block.
+const NO_SUCH_ADDRESS = /\b5\.1\.(1|2|3|6|10)\b|\b5\.4\.(1|310)\b|(was ?n['’]t|was not|could ?n['’]t be|could not be) found|(does ?n['’]t|does not) exist|no such (user|recipient|mailbox)|(user|recipient|mailbox) unknown|unknown (user|recipient)|recipient not found/i;
+export interface MailBounce { emails: string[]; permanent: boolean; receivedAt: string; }
+export function readBounce(subject: unknown, body: string, receivedAt: string): MailBounce | null {
+  if (typeof subject !== 'string' || !BOUNCE.test(subject)) return null;
+  const emails = [...new Set((body.match(/[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) ?? []).map((e) => e.toLowerCase()))].slice(0, 20);
+  return emails.length ? { emails, permanent: NO_SUCH_ADDRESS.test(body), receivedAt } : null;
+}
 export interface InboxReply { email: string; receivedAt: string; }
 // Who wrote to the inbox since a time: sender address, time and subject only (never the message body).
 // Reads up to 10 pages of 50. checkedAt is how far it got, so the next run carries on from there.
@@ -83,11 +93,11 @@ export interface InboxMessage { id: string; email: string; name: string | null; 
 const text = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max) : '';
 // New messages in the inbox since a time, with just the new part of each message (not the quoted history), as plain text.
 // The database keeps only those from the business's own leads and customers. Up to 10 pages of 25.
-export async function readInboxMessages(accessToken: string, since: string, fetchImpl: typeof fetch = fetch): Promise<{ messages: InboxMessage[]; checkedAt: string }> {
+export async function readInboxMessages(accessToken: string, since: string, fetchImpl: typeof fetch = fetch): Promise<{ messages: InboxMessage[]; bounces: MailBounce[]; checkedAt: string }> {
   const start = new Date(since); if (!Number.isFinite(start.getTime())) throw new Error('Invalid time');
   const now = new Date().toISOString();
   let url: string | null = `${GRAPH}v1.0/me/mailFolders/inbox/messages?${new URLSearchParams({ '$select': 'id,from,receivedDateTime,subject,uniqueBody,bodyPreview', '$filter': `receivedDateTime ge ${start.toISOString()}`, '$orderby': 'receivedDateTime asc', '$top': '25' })}`;
-  const messages: InboxMessage[] = []; let last: string | null = null;
+  const messages: InboxMessage[] = [], bounces: MailBounce[] = []; let last: string | null = null;
   for (let page = 0; url && page < 10; page++) {
     if (!url.startsWith(GRAPH)) throw new Error('Unexpected link');
     const response = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${accessToken}`, Prefer: 'outlook.body-content-type="text"' } });
@@ -98,14 +108,17 @@ export async function readInboxMessages(accessToken: string, since: string, fetc
       const address = msg.from?.emailAddress?.address, at = msg.receivedDateTime;
       if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) continue;
       last = new Date(at).toISOString();
+      const body = text(msg.uniqueBody?.content, 20000) || text(msg.bodyPreview, 20000);
+      const bounce = readBounce(msg.subject, body, last);
+      if (bounce) { bounces.push(bounce); continue; }
       if (typeof msg.id !== 'string' || !msg.id || msg.id.length > 400 || typeof address !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) continue;
       if (typeof msg.subject === 'string' && AUTO_REPLY.test(msg.subject)) continue;
       messages.push({ id: msg.id, email: address.trim().toLowerCase(), name: text(msg.from?.emailAddress?.name, 200) || null, subject: text(msg.subject, 500) || null,
-        body: text(msg.uniqueBody?.content, 20000) || text(msg.bodyPreview, 20000), receivedAt: last });
+        body, receivedAt: last });
     }
     url = typeof data['@odata.nextLink'] === 'string' ? data['@odata.nextLink'] : null;
   }
-  return { messages, checkedAt: url && last ? last : now };
+  return { messages, bounces, checkedAt: url && last ? last : now };
 }
 
 // Answer a message as a normal Outlook reply (same thread, same subject), from the business's own mailbox.

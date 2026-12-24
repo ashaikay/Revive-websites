@@ -51,9 +51,10 @@ jobs:
             esac
           done < <(npx --yes supabase@2.117.0 status -o env)
           test -n "${REV_LOCAL_SUPABASE_ANON_KEY:-}"
+          docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261224120000_rev_do_not_contact_test.sql
+          docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261225090000_rev_email_quiet_days_bounces_colleagues_test.sql
           node src/tests/email_sequences_local_validation.mjs
           node --experimental-strip-types src/tests/email_sequences_e2e_local.mts
           node src/tests/lead_inbox_local_validation.mjs
-          docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261224120000_rev_do_not_contact_test.sql
       - if: always()
         run: npx --yes supabase@2.117.0 stop --no-backup

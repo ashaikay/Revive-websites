@@ -111,6 +111,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
           <ol className="flex flex-col gap-2" aria-label={`Messages with ${conv.name}`}>
             {conv.messages.map((m) => (
               <li key={m.id} className={`max-w-[85%] rounded-lg p-3 text-sm whitespace-pre-wrap ${m.direction === 'in' ? 'self-start bg-neutral-100 text-neutral-900' : 'self-end bg-indigo-600 text-white'}`}>
+                {m.from && <span className="block text-xs text-neutral-600 mb-1">From {m.from}</span>}
                 {m.subject && m.direction === 'in' && <span className="block font-semibold mb-1">{m.subject}</span>}
                 {m.body || '(no text)'}
                 <span className={`block mt-1 text-xs ${m.direction === 'in' ? 'text-neutral-500' : 'text-indigo-100'}`}>{formatTime(m.at)}{m.direction === 'out' && m.status === 'failed' ? ' · not sent' : ''}</span>

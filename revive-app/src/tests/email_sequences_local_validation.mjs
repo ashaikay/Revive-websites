@@ -10,6 +10,8 @@ const call = async (path, body, token = service, method = 'POST') => { const r =
 const rpc = (fn, body, token) => call('/rest/v1/rpc/' + fn, body, token);
 const pass = (label, ok) => { console.log(label + '=' + (ok ? 'PASS' : 'FAIL')); if (!ok) throw new Error(label + ' failed'); };
 const sql = q => execFileSync('docker', ['exec','-i','supabase_db_revive-app','psql','-U','postgres','-At','-v','ON_ERROR_STOP=1'], { input: q }).toString().trim();
+// These checks send whatever day it is, so they turn off the weekend and bank holiday pause in this throwaway database. The pause has its own SQL test.
+sql(`create or replace function rev_email_private.is_quiet_day(tz text, at timestamptz default now()) returns boolean language sql stable set search_path='' as 'select false'`);
 const tag = 'rev-email-seq-' + randomUUID();
 const mk = async (label) => { const email = `${tag}-${label}@example.test`, password = 'Local-' + randomUUID() + '!'; const c = await call('/auth/v1/admin/users', { email, password, email_confirm: true }); const l = await call('/auth/v1/token?grant_type=password', { email, password }, anon); return { id: c.data.id, token: l.data.access_token }; };
 const [owner, member, outsider] = await Promise.all(['owner','member','outsider'].map(mk));

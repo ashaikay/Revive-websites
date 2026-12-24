@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REV_LOGO_URL, isRevMailbox, signatureHtml } from '../rev-email-sequence-run/emailDesign.ts';
 import { handleLeadInbox, type ReplyInput } from './leadInboxBoundary.ts';
-import { readInboxMessages, refreshMailToken, replyToMessage, MailPermissionMissing } from '../rev-email-sequence-run/graphMailSender.ts';
+import { readBounce, readInboxMessages, refreshMailToken, replyToMessage, MailPermissionMissing } from '../rev-email-sequence-run/graphMailSender.ts';
 import { runSequences, type RunDependencies } from '../rev-email-sequence-run/runSequences.ts';
 
 const ws = '11111111-1111-4111-8111-111111111111', user = '22222222-2222-4222-8222-222222222222', msg = '33333333-3333-4333-8333-333333333333', req = '44444444-4444-4444-8444-444444444444';
@@ -105,4 +105,30 @@ test('runner hands inbox messages over; a broken inbox never stops the emails', 
   await runSequences(base(async () => { throw new Error('Inbox unavailable (500)'); }));
   assert.equal(recorded.length, 2);
   assert.equal(claimed, 3);
+});
+
+test('undeliverable notices: wrong address is permanent, a full mailbox is not, delays are ignored', async () => {
+  const at = '2026-12-21T10:00:00.000Z';
+  assert.deepEqual(readBounce('Undeliverable: Quick idea', "Your message to Jo@Acme.co.uk couldn't be delivered.\njo wasn't found at acme.co.uk.", at), { emails: ['jo@acme.co.uk'], permanent: true, receivedAt: at });
+  assert.equal(readBounce('Delivery Status Notification (Failure)', 'jo@acme.co.uk 550 5.1.1 user unknown', at)?.permanent, true);
+  assert.equal(readBounce('Undeliverable: Quick idea', 'jo@acme.co.uk: the mailbox is full. 552 5.2.2', at)?.permanent, false);
+  for (const subject of ['Delivery Status Notification (Delay)', 'Re: Quick idea', 'Automatic reply: Quick idea', null]) assert.equal(readBounce(subject, 'jo@acme.co.uk does not exist', at), null);
+  const f = (async () => new Response(JSON.stringify({ value: [
+    { id: 'b1', from: { emailAddress: { address: 'postmaster@acme.co.uk' } }, receivedDateTime: at, subject: 'Undeliverable: Quick idea', uniqueBody: { content: "jo@acme.co.uk doesn't exist" } },
+    { id: 'm1', from: { emailAddress: { address: 'sam@beta.co.uk' } }, receivedDateTime: at, subject: 'Re: Hi', uniqueBody: { content: 'Yes' } }] }))) as unknown as typeof fetch;
+  const out = await readInboxMessages('tok', at, f);
+  assert.deepEqual([out.messages.length, out.bounces], [1, [{ emails: ['jo@acme.co.uk'], permanent: true, receivedAt: at }]]);
+});
+
+test('runner saves bounces before the inbox, and if that fails the inbox time is not moved on', async () => {
+  const steps: unknown[] = []; const at = '2026-12-21T10:00:00.000Z';
+  const deps = (fail = false): RunDependencies => ({
+    provider: 'microsoft_graph', unsubscribePage: 'https://rev11.netlify.app/', unsubscribeOneClick: 'https://x/fn', listWorkspaces: async () => [ws],
+    openSender: async () => ({ send: async () => ({ messageId: null }), readInbox: async () => ({ messages: [], bounces: [{ emails: ['jo@acme.co.uk'], permanent: true, receivedAt: at }], checkedAt: at }) }),
+    claim: async () => { steps.push('claim'); return []; }, record: async () => undefined, inboxSince: async () => at,
+    recordBounces: async (_w, b) => { if (fail) throw new Error('down'); steps.push(b); }, recordInbox: async () => { steps.push('inbox'); },
+  });
+  await runSequences(deps());
+  assert.deepEqual(steps, [[{ emails: ['jo@acme.co.uk'], permanent: true, received_at: at }], 'inbox', 'claim']);
+  steps.length = 0; await runSequences(deps(true)); assert.deepEqual(steps, ['claim']);
 });
