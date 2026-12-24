@@ -123,8 +123,8 @@ test('signature: saved trimmed, cleared with null, refused when too long', async
 });
 test('signature goes above the footer and web links become clickable', () => {
   const e = composeEmail({ ...claim, body: 'See https://example.com/page.', signature: 'Jo\nhttps://bright.care' }, links);
-  assert.match(e.html, /<a href="https:\/\/example.com\/page"[^>]*>https:\/\/example.com\/page<\/a>\./);
-  assert.match(e.html, />Jo<\/strong><br><a href="https:\/\/bright.care"[^>]*>https:\/\/bright.care<\/a><\/p>.*1 High St, Leeds.*Unsubscribe/);
+  assert.match(e.html, /<a href="https:\/\/example.com\/page"[^>]*>example.com\/page<\/a>\./);
+  assert.match(e.html, />Jo<\/strong><br><a href="https:\/\/bright.care"[^>]*>bright.care<\/a><\/p>.*1 High St, Leeds.*Unsubscribe/);
   assert.match(e.text, /Jo\nhttps:\/\/bright.care\n\n--/);
   assert.doesNotMatch(composeEmail({ ...claim, body: 'javascript:alert(1)' }, links).html, /<a href="javascript/);
 });
