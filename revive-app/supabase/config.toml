@@ -476,3 +476,6 @@ verify_jwt = false
 
 [functions.rev-lead-inbox]
 verify_jwt = true
+
+[functions.rev-inbox-assist]
+verify_jwt = true

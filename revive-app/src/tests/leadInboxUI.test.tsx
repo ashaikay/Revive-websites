@@ -4,11 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/data/supabaseClient', () => ({ supabaseClient: null }));
 import { LeadInboxPanel } from '@/components/inbox/LeadInboxPanel';
-import { groupConversations, pickFreeTimes, timesText, type InboxState, type LeadInboxApi } from '@/services/leadInboxClient';
+import { groupConversations, pickFreeTimes, timesText, urgentFirst, type AssistantDraft, type InboxState, type LeadInboxApi, type PrepareResult } from '@/services/leadInboxClient';
 
 const ws = '11111111-1111-4111-8111-111111111111';
 const c1 = '22222222-2222-4222-8222-222222222222', c2 = '33333333-3333-4333-8333-333333333333';
 const m1 = '44444444-4444-4444-8444-444444444444';
+const prepared: AssistantDraft = { kind: 'service', urgent: true, reason: 'Wants to move a booking.', nextStep: 'Check the diary.', reply: 'Hi Jo, I will check and come back to you.' };
 const now = Date.now();
 const iso = (minsAgo: number) => new Date(now - minsAgo * 60000).toISOString();
 const state = (over: Partial<InboxState> = {}): InboxState => ({
@@ -23,6 +24,8 @@ const api = (s: InboxState, reply: Awaited<ReturnType<LeadInboxApi['reply']>> = 
   setStatus: vi.fn(async (_w: string, _m: string, _s: 'new' | 'done') => true),
   freeTimes: vi.fn(async (_w: string) => [{ startAt: '2030-01-08T10:00:00.000Z', endAt: '2030-01-08T10:30:00.000Z' }]),
   doNotContact: vi.fn(async (_w: string, _c: string) => true),
+  prepare: vi.fn(async (_w: string, _m: string): Promise<PrepareResult> => ({ ok: true, draft: prepared })),
+  setAssistant: vi.fn(async (_w: string, _e: boolean) => true),
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -96,5 +99,53 @@ describe('Leads Inbox helpers', () => {
     expect(pickFreeTimes([d(8, 10), d(8, 11), d(9, 9), d(10, 9), d(11, 9)]).map((s) => s.startAt)).toEqual([d(8, 10).startAt, d(9, 9).startAt, d(10, 9).startAt]);
     expect(pickFreeTimes([{ startAt: new Date(now + 3600_000).toISOString(), endAt: '' }])).toEqual([]);
     expect(timesText([])).toBe('');
+  });
+});
+
+describe('Inbox assistant', () => {
+  const open = async () => fireEvent.click(await screen.findByRole('button', { name: 'Open conversation with Jo Smith' }));
+  const box = () => (screen.getByLabelText('Your reply') as HTMLTextAreaElement).value;
+  it('is not mentioned until it is installed', async () => {
+    render(<LeadInboxPanel workspaceId={ws} api={api(state({ assistant: null }))} />);
+    await screen.findByText('1 new');
+    expect(screen.queryByText(/assistant/i)).toBeNull();
+    await open();
+    expect(screen.queryByRole('button', { name: 'Prepare a reply' })).toBeNull();
+  });
+  it('is off until someone turns it on', async () => {
+    const a = api(state({ assistant: { enabled: false } }));
+    render(<LeadInboxPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on assistant' }));
+    await waitFor(() => expect(a.setAssistant).toHaveBeenCalledWith(ws, true));
+    expect(a.prepare).not.toHaveBeenCalled();
+  });
+  it('prepares a reply to check and never sends it by itself', async () => {
+    const a = api(state({ assistant: { enabled: true }, drafts: {} }));
+    render(<LeadInboxPanel workspaceId={ws} api={a} />);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Prepare a reply' }));
+    await waitFor(() => expect(box()).toBe(prepared.reply));
+    expect(a.prepare).toHaveBeenCalledWith(ws, m1);
+    expect(a.reply).not.toHaveBeenCalled();
+  });
+  it('labels a waiting message and opens it with the prepared reply', async () => {
+    render(<LeadInboxPanel workspaceId={ws} api={api(state({ assistant: { enabled: true }, drafts: { [m1]: prepared } }))} />);
+    expect(await screen.findByText('Customer service')).toBeInTheDocument();
+    expect(screen.getByText('Urgent')).toBeInTheDocument();
+    await open();
+    expect(box()).toBe(prepared.reply);
+    expect(screen.getByText('Wants to move a booking.')).toBeInTheDocument();
+  });
+  it('stops at the monthly limit and says so', async () => {
+    const a = api(state({ assistant: { enabled: true }, drafts: {} }));
+    a.prepare.mockResolvedValue({ ok: false, code: 'limit' });
+    render(<LeadInboxPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Prepare 1 reply' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have used this month’s prepared replies.');
+  });
+  it('puts urgent messages first', () => {
+    const one = state().conversations[0];
+    const other = { ...one, contactId: c2, messages: [{ ...one.messages[0], id: 'other' }] };
+    expect(urgentFirst([other, one], { [m1]: prepared }).map((c) => c.contactId)).toEqual([c1, c2]);
   });
 });
