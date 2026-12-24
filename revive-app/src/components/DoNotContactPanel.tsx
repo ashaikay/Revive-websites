@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { loadDoNotContact, removeDoNotContact, type OptOut } from '@/services/doNotContact';
+import { loadDoNotContact, removeDoNotContact, sameCompanyText, type OptOut } from '@/services/doNotContact';
 
-const HOW: Record<string, string> = { link: 'Pressed unsubscribe', reply: 'Replied “no thanks”', button: 'Added by your team', bounce: 'Email address doesn’t work' };
+const HOW: Record<string, string> = { link: 'Pressed unsubscribe', reply: 'Replied “no thanks”', button: 'Added by your team', bounce: 'Email address doesn’t work', match: 'Looks like a company that opted out' };
 const REFUSED = {
   opted_out: 'They unsubscribed themselves, so they stay on the list.',
   not_allowed: 'Only an owner or admin can take someone off the list.',
@@ -25,7 +25,7 @@ export function DoNotContactPanel({ workspaceId, onChanged }: { workspaceId: str
   const allow = async (p: OptOut) => {
     setBusy(true); setMessage('');
     const r = await removeDoNotContact(workspaceId, p.contactId).catch(() => ({ ok: false, reason: 'failed' } as const));
-    setMessage(r.ok ? `${label(p)} is off the list. Emails stay off until you start them again.` : REFUSED[r.reason]);
+    setMessage(r.ok ? r.stillBlocked ? `${label(p)} is still on the list, because they match someone else on it. The reason is shown below.` : `${label(p)} is off the list. Emails stay off until you start them again.` : REFUSED[r.reason]);
     setAsking(null); setBusy(false);
     await load();
     if (r.ok) onChanged?.();
@@ -37,7 +37,7 @@ export function DoNotContactPanel({ workspaceId, onChanged }: { workspaceId: str
     <section aria-label="Do not contact" className="flex flex-col gap-3">
       <div>
         <h2 className="text-lg font-semibold">Do not contact{people && people.length > 0 ? ` (${people.length})` : ''}</h2>
-        <p className="text-sm text-neutral-600">No follow-ups or campaigns go to anyone here. People who reply “no thanks” or unsubscribe are added for you, and so are addresses that don’t work.</p>
+        <p className="text-sm text-neutral-600">No follow-ups or campaigns go to anyone here. People who reply “no thanks” or unsubscribe are added for you, and so are addresses that don’t work and other leads at the same company.</p>
       </div>
       {message && <p role="status" className="text-sm font-medium">{message}</p>}
       {failed && <p role="alert" className="text-sm">The list could not be loaded. Refresh the page.</p>}
@@ -52,13 +52,14 @@ export function DoNotContactPanel({ workspaceId, onChanged }: { workspaceId: str
           </div>
           {(p.email || p.phone) && <p className="text-sm text-neutral-600 break-words">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>}
           {p.said && <p className="text-sm text-neutral-700 break-words">“{p.said}”</p>}
-          {(p.source === 'button' || p.source === 'reply' || p.source === 'bounce') && (asking === p.contactId
+          {p.match && <p className="text-sm text-neutral-700 break-words">{sameCompanyText(p.match)}</p>}
+          {(p.source === 'match' || p.source === 'button' || p.source === 'reply' || p.source === 'bounce') && (asking === p.contactId
             ? <div className="flex flex-wrap gap-2 items-center mt-1">
-              <span className="text-sm">Only do this if they were added by mistake.</span>
+              <span className="text-sm">{p.source === 'match' ? 'Only do this if they are a different company.' : 'Only do this if they were added by mistake.'}</span>
               <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => void allow(p)}>YES, TAKE OFF</button>
               <button type="button" className="text-sm underline" onClick={() => setAsking(null)}>Cancel</button>
             </div>
-            : <button type="button" className="text-sm underline self-start text-neutral-700" aria-label={`Added by mistake: ${label(p)}`} onClick={() => { setAsking(p.contactId); setMessage(''); }}>Added by mistake?</button>)}
+            : <button type="button" className="text-sm underline self-start text-neutral-700" aria-label={`${p.source === 'match' ? 'Different company' : 'Added by mistake'}: ${label(p)}`} onClick={() => { setAsking(p.contactId); setMessage(''); }}>{p.source === 'match' ? 'Different company?' : 'Added by mistake?'}</button>)}
         </article>
       ))}
     </section>
