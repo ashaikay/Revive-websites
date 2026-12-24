@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { formatTime, leadInboxApi, timesText, type Conversation, type InboxState, type LeadInboxApi } from '@/services/leadInboxClient';
 
 const REFUSED: Record<string, string> = {
-  mailbox_unavailable: 'Your Outlook needs reconnecting. Press Reconnect next to your mailbox in Follow-up emails.',
+  mailbox_unavailable: 'Your mailbox needs reconnecting. See your mailbox in Follow-up emails.',
   not_allowed: 'You do not have access to Leads in this business.',
   stale: 'This message has changed. Refresh and try again.',
-  send_failed: 'Outlook did not send it. Try again in a minute.',
+  send_failed: 'Your mailbox did not send it. Try again in a minute.',
 };
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${Math.max(m, 1)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : formatTime(iso); };
 
@@ -33,7 +33,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
     setBusy('send'); setNote(null);
     const r = await api.reply(workspaceId, lastIn.id, draft.trim(), requestId);
     setBusy(null);
-    if (r.ok) { setDraft(''); setRequestId(crypto.randomUUID()); setNote({ tone: 'ok', text: 'Sent from your Outlook.' }); await load(); }
+    if (r.ok) { setDraft(''); setRequestId(crypto.randomUUID()); setNote({ tone: 'ok', text: 'Sent from your mailbox.' }); await load(); }
     else { setRequestId(crypto.randomUUID()); setNote({ tone: 'error', text: REFUSED[r.code] ?? 'Not sent. Try again.' }); }
   };
   const addTimes = async () => {
@@ -73,7 +73,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
       </div>
 
       {failed && <p className="mt-3 text-sm text-red-700" role="alert">Could not load your inbox. Refresh the page.</p>}
-      {state && !state.mailbox && <p className="mt-3 text-sm text-neutral-700">Open Outlook settings at the top of this page to connect, and replies from your leads show here.</p>}
+      {state && !state.mailbox && <p className="mt-3 text-sm text-neutral-700">Connect your mailbox in Follow-up emails, and replies from your leads show here.</p>}
       {state?.mailbox && state.status !== 'on' && (
         <p className="mt-3 text-sm rounded border border-amber-300 bg-amber-50 p-3 text-amber-950" role="alert">
           Press <strong>Reconnect</strong> next to your mailbox in Follow-up emails, so REV can show your leads&apos; replies here.
@@ -124,7 +124,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
               <label className="text-sm flex flex-col gap-1">Your reply
                 <textarea className="input min-h-[120px]" value={draft} maxLength={10000} onChange={(e) => setDraft(e.target.value)} placeholder={`Reply to ${conv.name.split(' ')[0]}…`} />
               </label>
-              <p className="text-xs text-neutral-500">Sent from your Outlook, with your signature, in the same email thread.</p>
+              <p className="text-xs text-neutral-500">Sent from your mailbox, with your signature, in the same email thread.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn-primary" disabled={!draft.trim() || busy !== null} onClick={() => void send()}>{busy === 'send' ? 'Sending…' : 'Send reply'}</button>
                 <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void addTimes()}>{busy === 'times' ? 'Checking calendar…' : 'Add my free times'}</button>

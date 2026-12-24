@@ -36,7 +36,7 @@ describe('Leads Inbox', () => {
     expect(await screen.findByText('No replies yet. When a lead writes back, it shows here.')).toBeInTheDocument();
     cleanup();
     render(<LeadInboxPanel workspaceId={ws} api={api(state({ mailbox: null, status: null, conversations: [] }))} />);
-    expect(await screen.findByText('Open Outlook settings at the top of this page to connect, and replies from your leads show here.')).toBeInTheDocument();
+    expect(await screen.findByText('Connect your mailbox in Follow-up emails, and replies from your leads show here.')).toBeInTheDocument();
   });
   it('opens a conversation, adds free times and sends a reply to the latest message', async () => {
     const a = api(state());
@@ -51,7 +51,7 @@ describe('Leads Inbox', () => {
     fireEvent.click(send);
     await waitFor(() => expect(a.reply).toHaveBeenCalledTimes(1));
     expect(a.reply.mock.calls[0][1]).toBe(m1);
-    expect(await screen.findByText('Sent from your Outlook.')).toBeInTheDocument();
+    expect(await screen.findByText('Sent from your mailbox.')).toBeInTheDocument();
   });
   it('puts someone on the do-not-contact list after a yes, and says so once they are on it', async () => {
     const a = api(state());
@@ -71,7 +71,7 @@ describe('Leads Inbox', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open conversation with Jo Smith' }));
     fireEvent.change(screen.getByLabelText('Your reply'), { target: { value: 'Tuesday?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send reply' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your Outlook needs reconnecting');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your mailbox needs reconnecting');
     expect((screen.getByLabelText('Your reply') as HTMLTextAreaElement).value).toBe('Tuesday?');
   });
   it('marks a conversation done', async () => {

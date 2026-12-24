@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type EmailSequencesApi, type EmailSequencesState } fr
 
 const ws = '11111111-1111-4111-8111-111111111111', tok = '77777777-7777-4777-8777-777777777777';
 const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], mailboxes: [], ...over });
-const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: "rev-email-sequence-manage", _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x'), upload: vi.fn(async (_ws: string, f: File) => ({ ok: true as const, attachment: { id: '88888888-8888-4888-8888-888888888888', name: f.name, mimeType: 'application/pdf', sizeBytes: f.size } })) });
+const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: Parameters<EmailSequencesApi["call"]>[0], _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x'), upload: vi.fn(async (_ws: string, f: File) => ({ ok: true as const, attachment: { id: '88888888-8888-4888-8888-888888888888', name: f.name, mimeType: 'application/pdf', sizeBytes: f.size } })) });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Follow-up emails panel', () => {
@@ -18,6 +18,33 @@ describe('Follow-up emails panel', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Sending off');
     expect(screen.getByRole('button', { name: 'Turn sending on' })).toBeDisabled();
     expect(screen.getByText('Nobody yet. Add companies from your Leads list.')).toBeInTheDocument();
+  });
+  it('connects a Titan mailbox and forgets the password straight away', async () => {
+    const a = api(state({ titan: null }), { ok: false, code: 'login_refused' }); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect a Titan mailbox' }));
+    const password = screen.getByLabelText('Titan password') as HTMLInputElement;
+    expect(password.type).toBe('password');
+    fireEvent.change(screen.getByLabelText('Titan email address'), { target: { value: 'hello@family.example' } });
+    fireEvent.change(password, { target: { value: 'secret-pw' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Titan refused that email or password');
+    expect(a.call).toHaveBeenCalledWith('rev-email-titan-connect', { workspaceId: ws, action: 'connect', email: 'hello@family.example', password: 'secret-pw' });
+    expect((screen.getByLabelText('Titan password') as HTMLInputElement).value).toBe('');
+  });
+  it('shows the connected Titan mailbox, its limit and a way out', async () => {
+    const titan = { connectionId: tok, email: 'hello@family.example' };
+    const a = api(state({ titan, settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: titan.email, senderStatus: 'needs_permission' } })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Titan is refusing the password');
+    expect(screen.queryByRole('button', { name: 'Allow sending' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sender and limits' }));
+    expect(screen.getByLabelText('Emails a day (max 50)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(a.call).toHaveBeenCalledWith('rev-email-titan-connect', { workspaceId: ws, action: 'disconnect' }));
+  });
+  it('hides Titan until its database update has been run', async () => {
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
+    await screen.findByRole('status');
+    expect(screen.queryByRole('button', { name: 'Connect a Titan mailbox' })).not.toBeInTheDocument();
   });
   it('saves a new sequence with the first email straight away', async () => {
     const a = api(state()); render(<EmailSequencesPanel workspaceId={ws} api={a} />);

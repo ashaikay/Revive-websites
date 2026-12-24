@@ -462,6 +462,9 @@ verify_jwt = true
 [functions.rev-email-sequence-manage]
 verify_jwt = true
 
+[functions.rev-email-titan-connect]
+verify_jwt = true
+
 [functions.rev-email-attachment-upload]
 verify_jwt = true
 
