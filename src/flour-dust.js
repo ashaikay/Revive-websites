@@ -16,7 +16,7 @@
     if (!v('name') || !v('company') || !v('site') || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) { err.textContent = 'Please fill in your name, company, site and a valid email.'; return; }
     if (phone && !/^[0-9 +()-]+$/.test(phone)) { err.textContent = 'Please use digits only for the phone number.'; return; }
     if (!document.getElementById('consent').checked) { err.textContent = 'Please tick the box so we can introduce you to a specialist.'; return; }
-    const message = ['[Flour dust referral] ' + tracking, 'Need: ' + v('need'), 'Site: ' + v('site'), 'Consent to share with one specialist: yes', v('note') ? 'Note: ' + v('note') : null].filter(Boolean).join('\n').slice(0, 2000);
+    const message = ['[Flour dust referral] ' + tracking, 'Business: ' + v('type') + ', ' + v('staff') + ' people', 'Need: ' + v('need'), 'Site: ' + v('site'), 'Consent to share with one specialist: yes', v('note') ? 'Note: ' + v('note') : null].filter(Boolean).join('\n').slice(0, 2000);
     const btn = document.getElementById('send');
     btn.disabled = true; btn.textContent = 'Sending...';
     try {
