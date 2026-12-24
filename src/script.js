@@ -166,6 +166,16 @@ function initFAQAccordion() {
 
 // ---- REV WEB staging intake: one enquiry -> one CRM lead (server decides workspace and recipient).
 let revWebIntakeKey = null;
+// Ad and QR links carry utm_* tags: remember them for this visit so the lead shows which ad it came from.
+function revWebTracking() {
+  try {
+    const q = new URLSearchParams(globalThis.location?.search || '');
+    const tags = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].filter(k => q.get(k)).map(k => k.slice(4) + '=' + q.get(k).slice(0, 60)).join(', ');
+    if (tags) globalThis.sessionStorage?.setItem('rev_web_tracking', tags);
+    return tags || globalThis.sessionStorage?.getItem('rev_web_tracking') || null;
+  } catch { return null; }
+}
+revWebTracking();
 const REV_WEB_PACKAGES = { starter: 'starter', business: 'business', growth: 'growth', custom: 'enterprise' };
 function revWebEnquiryFromPayload(p) {
   const clean = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -176,6 +186,7 @@ function revWebEnquiryFromPayload(p) {
     ['Pages needed', list(p.pages_needed)], ['Features', list(p.features_needed)],
     ['Design add-ons', list(p.design_addons)], ['Care plan', p.maintenance_plan],
     ['Payment', p.payment_option], ['Launch', p.launch_date], ['Preferred contact', p.contact_method],
+    ['Came from', revWebTracking()],
   ].filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join('\n');
   const message = [clean(p.project_details, 1200), summary].filter(Boolean).join('\n\n').slice(0, 2000);
   const phone = clean(p.phone, 40);
