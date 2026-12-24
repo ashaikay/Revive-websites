@@ -283,7 +283,7 @@ describe('Leads', () => {
     fireEvent.change(screen.getByLabelText('Business name'), { target: { value: 'Slate People' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'hi@example.invalid' } });
     fireEvent.click(screen.getByRole('button', { name: 'ADD LEAD' }));
-    await screen.findByText('They asked not to be contacted.');
+    await screen.findByText('They are on your do-not-contact list.');
   });
 });
 

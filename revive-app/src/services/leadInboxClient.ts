@@ -3,7 +3,7 @@ import { addDoNotContact } from '@/services/doNotContact';
 import { requestCalendarAvailability, DEFAULT_AVAILABILITY_TIMEZONE, type CalendarAvailabilitySlot } from '@/services/calendarAvailabilityClient';
 
 // Leads Inbox: messages from your leads and customers, read from your Outlook every 15 minutes.
-export interface InboxMessage { id: string; direction: 'in' | 'out'; subject: string | null; body: string; at: string; status: 'new' | 'done' | 'sending' | 'sent' | 'failed'; }
+export interface InboxMessage { id: string; direction: 'in' | 'out'; subject: string | null; body: string; at: string; status: 'new' | 'done' | 'sending' | 'sent' | 'failed'; from?: string; }
 export interface Conversation { contactId: string; name: string; company: string | null; email: string; opportunityId: string | null; messages: InboxMessage[]; unread: number; lastAt: string; blocked?: boolean; }
 export interface InboxState { mailbox: string | null; status: 'on' | 'needs_permission' | null; checkedAt: string | null; conversations: Conversation[]; }
 export type ReplyResult = { ok: true } | { ok: false; code: string };
@@ -32,7 +32,9 @@ export function groupConversations(rows: Row[], contacts: ContactRow[]): Convers
       conv = { contactId: r.contact_id, name: c?.name || fromIn?.from_name || fromIn?.from_email || 'Lead', company: c?.company ?? null, email: c?.email ?? fromIn?.from_email ?? '', opportunityId: r.opportunity_id, messages: [], unread: 0, lastAt: r.received_at };
       byContact.set(r.contact_id, conv);
     }
-    conv.messages.push({ id: r.id, direction: r.direction, subject: r.subject, body: r.body, at: r.received_at, status: r.status });
+    // Someone else at the company replied: say who.
+    const from = r.direction === 'in' && c?.email && r.from_email.toLowerCase() !== c.email.trim().toLowerCase() ? (r.from_name ? `${r.from_name} (${r.from_email})` : r.from_email) : undefined;
+    conv.messages.push({ id: r.id, direction: r.direction, subject: r.subject, body: r.body, at: r.received_at, status: r.status, ...(from ? { from } : {}) });
     if (r.direction === 'in' && r.status === 'new') conv.unread++;
     conv.lastAt = r.received_at;
     conv.opportunityId = r.opportunity_id ?? conv.opportunityId;

@@ -183,6 +183,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <label className="flex flex-col text-sm sm:col-span-2">Business address (shown in every email)<input type="text" maxLength={300} value={settings.businessAddress ?? ''} onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
+          <p className="text-sm text-neutral-600 sm:col-span-2">Emails go on weekdays only, not England and Wales bank holidays.</p>
           <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
           <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
         </form>

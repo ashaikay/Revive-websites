@@ -97,4 +97,10 @@ describe('Leads Inbox helpers', () => {
     expect(pickFreeTimes([{ startAt: new Date(now + 3600_000).toISOString(), endAt: '' }])).toEqual([]);
     expect(timesText([])).toBe('');
   });
+  it('says who wrote when a colleague replied', () => {
+    const row = { id: m1, contact_id: c1, opportunity_id: null, direction: 'in' as const, subject: 'Re: Hi', body: 'Hello', received_at: iso(5), status: 'new' as const, from_name: 'Kim' };
+    const contacts = [{ id: c1, name: 'Jo Smith', company: 'Acme Ltd', email: 'Jo@acme.test' }];
+    expect(groupConversations([{ ...row, from_email: 'kim@acme.test' }], contacts)[0].messages[0].from).toBe('Kim (kim@acme.test)');
+    expect(groupConversations([{ ...row, from_email: 'jo@acme.test' }], contacts)[0].messages[0].from).toBeUndefined();
+  });
 });

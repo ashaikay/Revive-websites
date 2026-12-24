@@ -41,7 +41,7 @@ describe('Email campaigns panel', () => {
     expect(mail).toHaveTextContent('Something for Acme Ltd'); expect(mail).toHaveTextContent('Hi Jo,'); expect(mail).toHaveTextContent('jo@acme.co.uk (only them)'); expect(mail).toHaveTextContent('Unsubscribe');
     fireEvent.click(screen.getByRole('button', { name: 'Next person' }));
     expect(screen.getByLabelText('Email preview')).toHaveTextContent('Hi there,');
-    expect(screen.getByText(/Takes about|Done the same day/)).toHaveTextContent('Done the same day.');
+    expect(screen.getByText(/Takes about|Done within)).toHaveTextContent('Done within a working day.');
     fireEvent.click(screen.getByRole('button', { name: 'Send to 128 people' }));
     expect(a.call).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'start' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, send' }));
