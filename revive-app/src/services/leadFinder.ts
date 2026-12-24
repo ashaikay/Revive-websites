@@ -69,7 +69,7 @@ export const HOLD_LABEL: Record<HoldReason, string> = {
 const REFUSALS: Record<string, string> = {
   'Monthly limit reached': 'You have used this month’s leads. More on the 1st, or ask us about a bigger plan.',
   'Already in leads': 'This company is already in your leads.',
-  'Opted out': 'This company asked not to be contacted.',
+  'Opted out': 'This company is on your do-not-contact list.',
   'Company not active': 'This company is closed.',
   'Lead skipped': 'Bring this company back before keeping it.',
   'Lead already kept': 'This company is already in your leads.',
@@ -227,7 +227,7 @@ export async function loadLeads(workspaceId: string, which: 'open' | 'won' = 'op
 
 const ADD_REFUSALS: Record<string, string> = {
   'Already in leads': 'This person or business is already in your leads.',
-  'Opted out': 'They asked not to be contacted.',
+  'Opted out': 'They are on your do-not-contact list.',
   'Email or phone needed': 'Add a phone number or email.',
   'Business name needed': 'Add the business name.',
   'Name needed': 'Add their name.',
@@ -275,7 +275,7 @@ export async function loadSequenceChoices(workspaceId: string): Promise<{ sequen
 
 export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found';
 export const SKIP_LABEL: Record<SkipReason, string> = {
-  no_email: 'no email', suppressed: 'opted out', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found',
+  no_email: 'no email', suppressed: 'on your do-not-contact list', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found',
 };
 /** Put leads on a follow-up email sequence. The server checks email, opt-outs and company status again. */
 export async function enrolLeads(workspaceId: string, sequenceId: string, opportunityIds: string[]): Promise<{ enrolled: number; skipped: SkipReason[] }> {

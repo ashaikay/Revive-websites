@@ -1,7 +1,7 @@
 import { supabaseClient } from '@/data/supabaseClient';
 
 /** The business's do-not-contact list. REV never emails anyone on it. */
-export type OptOutSource = 'link' | 'reply' | 'button' | null;
+export type OptOutSource = 'link' | 'reply' | 'button' | 'bounce' | null;
 export interface OptOut { contactId: string; name: string; company: string | null; email: string | null; phone: string | null; source: OptOutSource; at: string; said: string | null }
 
 const db = () => { if (!supabaseClient) throw new Error('Not connected'); return supabaseClient; };

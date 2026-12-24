@@ -16,6 +16,8 @@ if (!anon || !service) throw new Error('Local fixture keys required.');
 const call = async (path: string, body?: unknown, token = service) => { const r = await fetch(base.origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { apikey: token === service ? service : anon, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); return { status: r.status, data: await r.json().catch(() => null) }; };
 const rpc = async (fn: string, args: unknown) => { const r = await call('/rest/v1/rpc/' + fn, args); if (r.status !== 200 && r.status !== 204) { const e = new Error(r.data?.message ?? 'rpc failed'); throw e; } return r.data; };
 const sql = (q: string) => execFileSync('docker', ['exec', '-i', 'supabase_db_revive-app', 'psql', '-U', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], { input: q }).toString().trim();
+// These checks send whatever day it is, so they turn off the weekend and bank holiday pause in this throwaway database. The pause has its own SQL test.
+sql(`create or replace function rev_email_private.is_quiet_day(tz text, at timestamptz default now()) returns boolean language sql stable set search_path='' as 'select false'`);
 const pass = (label: string, ok: boolean) => { console.log(label + '=' + (ok ? 'PASS' : 'FAIL')); if (!ok) throw new Error(label + ' failed'); };
 const origin = 'http://localhost:5180';
 const tag = 'rev-email-e2e-' + randomUUID();

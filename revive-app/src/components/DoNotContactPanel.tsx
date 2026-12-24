@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadDoNotContact, removeDoNotContact, type OptOut } from '@/services/doNotContact';
 
-const HOW: Record<string, string> = { link: 'Pressed unsubscribe', reply: 'Replied “no thanks”', button: 'Added by your team' };
+const HOW: Record<string, string> = { link: 'Pressed unsubscribe', reply: 'Replied “no thanks”', button: 'Added by your team', bounce: 'Email address doesn’t work' };
 const REFUSED = {
   opted_out: 'They unsubscribed themselves, so they stay on the list.',
   not_allowed: 'Only an owner or admin can take someone off the list.',
@@ -10,7 +10,7 @@ const REFUSED = {
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' });
 const label = (p: OptOut) => p.company || p.name;
 
-/** Everyone who asked not to be contacted. onChanged runs after someone is taken off, so the leads refresh. */
+/** Everyone REV must not email. onChanged runs after someone is taken off, so the leads refresh. */
 export function DoNotContactPanel({ workspaceId, onChanged }: { workspaceId: string; onChanged?: () => void }) {
   const [people, setPeople] = useState<OptOut[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -37,22 +37,22 @@ export function DoNotContactPanel({ workspaceId, onChanged }: { workspaceId: str
     <section aria-label="Do not contact" className="flex flex-col gap-3">
       <div>
         <h2 className="text-lg font-semibold">Do not contact{people && people.length > 0 ? ` (${people.length})` : ''}</h2>
-        <p className="text-sm text-neutral-600">No follow-ups or campaigns go to anyone here. People who reply “no thanks” or unsubscribe are added for you.</p>
+        <p className="text-sm text-neutral-600">No follow-ups or campaigns go to anyone here. People who reply “no thanks” or unsubscribe are added for you, and so are addresses that don’t work.</p>
       </div>
       {message && <p role="status" className="text-sm font-medium">{message}</p>}
       {failed && <p role="alert" className="text-sm">The list could not be loaded. Refresh the page.</p>}
       {people && people.length > 5 && <input type="search" className="rounded-lg border border-neutral-300 bg-white px-3 py-2" aria-label="Search the list" placeholder="Search by name or email" value={find} onChange={e => setFind(e.target.value)} />}
-      {people?.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">Nobody has opted out.</div>}
+      {people?.length === 0 && <div className="rev-hub-surface text-center text-neutral-600">Nobody is on the list.</div>}
       {people && people.length > 0 && shown.length === 0 && <p className="text-sm text-neutral-600">Not on the list.</p>}
       {shown.map(p => (
         <article key={p.contactId} className="rev-hub-surface flex flex-col gap-1">
           <div className="flex flex-wrap gap-2 items-baseline justify-between">
             <p className="font-semibold text-neutral-900 min-w-0 break-words">{label(p)}{p.company && p.name !== p.company && <span className="font-normal text-neutral-600"> · {p.name}</span>}</p>
-            <p className="text-xs text-neutral-600">{p.source ? HOW[p.source] : 'Opted out'} · {day(p.at)}</p>
+            <p className="text-xs text-neutral-600">{(p.source && HOW[p.source]) || 'Opted out'} · {day(p.at)}</p>
           </div>
           {(p.email || p.phone) && <p className="text-sm text-neutral-600 break-words">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>}
           {p.said && <p className="text-sm text-neutral-700 break-words">“{p.said}”</p>}
-          {(p.source === 'button' || p.source === 'reply') && (asking === p.contactId
+          {(p.source === 'button' || p.source === 'reply' || p.source === 'bounce') && (asking === p.contactId
             ? <div className="flex flex-wrap gap-2 items-center mt-1">
               <span className="text-sm">Only do this if they were added by mistake.</span>
               <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => void allow(p)}>YES, TAKE OFF</button>
