@@ -204,8 +204,10 @@
         });
     });
     // Arriving from a "Buy" button on the homepage (rev-buy.html#scheduling) pre-ticks that product.
-    var pre = form.querySelector('input[name=mod][value="' + window.location.hash.slice(1).replace(/[^a-z_]/g, '') + '"]');
-    if (pre && window.location.hash.length > 1) { pre.checked = true; tidy(pre); } else tidy();
+    var want = window.location.hash.slice(1).replace(/[^a-z_]/g, '');
+    var pre = want && form.querySelector('input[name=mod][value="' + want + '"], input[name=web][value="' + want + '"]');
+    if (want === 'website' || (pre && pre.name === 'web')) step = 2; // straight to the website step
+    if (pre) { pre.checked = true; tidy(pre); } else tidy();
     return true;
   }
 
