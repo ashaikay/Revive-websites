@@ -5,7 +5,7 @@ import {
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import { DoNotContactPanel } from '@/components/DoNotContactPanel';
-import { addDoNotContact } from '@/services/doNotContact';
+import { addDoNotContact, sameCompanyText } from '@/services/doNotContact';
 import '@/styles/rev-business-hub.css';
 
 type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
@@ -137,7 +137,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       <input className="rounded-lg border border-neutral-300 bg-white px-3 py-2" type={k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}
         maxLength={k === 'company' ? 160 : k === 'name' ? 120 : k === 'email' ? 254 : 300} value={editing.form[k]}
         onChange={e => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} /></label>);
-  const canEmail = (l: Lead) => Boolean(l.email) && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
+  const canEmail = (l: Lead) => Boolean(l.email) && !l.blocked && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
   const today = leads.filter(l => isDue(l.nextActionAt));
@@ -155,6 +155,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
             <span className="ml-1 text-xs rounded px-2 py-0.5 bg-neutral-100 text-neutral-700">{SOURCE_LABEL[lead.source] ?? 'Other'}</span>
             {typeof lead.qualityScore === 'number' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-50 text-emerald-900">Score {lead.qualityScore}</span>}
             {lead.lastOutcome === 'interested' && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-emerald-700 text-white">Interested</span>}
+            {lead.blocked && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-red-50 text-red-800">No emails</span>}
             {onSequence[lead.opportunityId] && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-indigo-50 text-indigo-900">On emails: {onSequence[lead.opportunityId]}</span>}
           </p>
           {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
@@ -177,6 +178,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           </select>
         </label>
       </div>
+      {lead.blocked && <p className="text-sm text-neutral-700 break-words">REV won’t email them. {lead.blocked.match ? sameCompanyText(lead.blocked.match) : lead.blocked.source === 'bounce' ? 'Their email address doesn’t work.' : 'They are on your do-not-contact list.'}{' '}
+        <button type="button" className="underline" onClick={() => go('blocked')}>{lead.blocked.match ? 'Different company?' : 'See the list'}</button></p>}
       {emails && emailing?.id === lead.opportunityId && <div className="flex flex-wrap gap-2 items-end">
         <label className="text-sm flex flex-col">Email sequence
           <select value={emailing.seq} onChange={e => setEmailing({ id: lead.opportunityId, seq: e.target.value })}>
@@ -188,7 +191,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       {emails && emailing?.id !== lead.opportunityId && canEmail(lead) && (sequences.length
         ? <button type="button" className="btn-secondary text-sm self-start" disabled={busy !== null} onClick={() => setEmailing({ id: lead.opportunityId, seq: sequences[0].id })}>PUT ON EMAIL SEQUENCE</button>
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
-      {emails && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
+      {emails && !lead.blocked && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
       {emails && !lead.email && lead.kind === 'business' && !onSequence[lead.opportunityId] && editing?.id !== lead.opportunityId &&
         <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Add an email to send follow-up emails</button>}

@@ -65,4 +65,21 @@ describe('Do not contact', () => {
     render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The list could not be loaded.'));
   });
+
+  it('says why a lookalike is blocked, on the lead and on the list, and lets an owner say it is a different company', async () => {
+    const match = { on: 'phone', name: 'Bravo Ltd', email: 'jo@bravo.test' };
+    answers.list_rev_leads = [{ ...lead, isCompany: true, blocked: { source: 'match', match } }];
+    answers.list_rev_do_not_contact = [...people, { contactId: c(4), name: 'Acme Ltd', company: 'Acme Ltd', email: 'info@acme.test', phone: null, source: 'match', at: '2026-12-24T10:00:00Z', said: null, match }];
+    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    expect(await screen.findByText(/REV won’t email them\. Same phone number as Bravo Ltd \(jo@bravo\.test\), who opted out\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Different company?' }));
+    const list = await screen.findByRole('region', { name: 'Do not contact' });
+    expect(await within(list).findByText('Same phone number as Bravo Ltd (jo@bravo.test), who opted out.')).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole('button', { name: 'Different company: Acme Ltd' }));
+    expect(within(list).getByText('Only do this if they are a different company.')).toBeInTheDocument();
+    answers.remove_rev_do_not_contact = { contactId: c(4), stillBlocked: true };
+    fireEvent.click(within(list).getByRole('button', { name: 'YES, TAKE OFF' }));
+    expect(await within(list).findByText(/^Acme Ltd is still on the list/)).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith('remove_rev_do_not_contact', { target_workspace_id: ws, target_contact_id: c(4) });
+  });
 });
