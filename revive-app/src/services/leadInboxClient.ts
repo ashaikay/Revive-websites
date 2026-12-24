@@ -1,9 +1,10 @@
 import { supabaseClient } from '@/data/supabaseClient';
+import { addDoNotContact } from '@/services/doNotContact';
 import { requestCalendarAvailability, DEFAULT_AVAILABILITY_TIMEZONE, type CalendarAvailabilitySlot } from '@/services/calendarAvailabilityClient';
 
 // Leads Inbox: messages from your leads and customers, read from your Outlook every 15 minutes.
 export interface InboxMessage { id: string; direction: 'in' | 'out'; subject: string | null; body: string; at: string; status: 'new' | 'done' | 'sending' | 'sent' | 'failed'; }
-export interface Conversation { contactId: string; name: string; company: string | null; email: string; opportunityId: string | null; messages: InboxMessage[]; unread: number; lastAt: string; }
+export interface Conversation { contactId: string; name: string; company: string | null; email: string; opportunityId: string | null; messages: InboxMessage[]; unread: number; lastAt: string; blocked?: boolean; }
 export interface InboxState { mailbox: string | null; status: 'on' | 'needs_permission' | null; checkedAt: string | null; conversations: Conversation[]; }
 export type ReplyResult = { ok: true } | { ok: false; code: string };
 
@@ -12,6 +13,7 @@ export interface LeadInboxApi {
   reply(workspaceId: string, messageId: string, body: string, requestId: string): Promise<ReplyResult>;
   setStatus(workspaceId: string, messageId: string, status: 'new' | 'done'): Promise<boolean>;
   freeTimes(workspaceId: string): Promise<CalendarAvailabilitySlot[]>;
+  doNotContact(workspaceId: string, contactId: string): Promise<boolean>;
 }
 
 const db = () => { if (!supabaseClient) throw new Error('Not connected'); return supabaseClient; };
@@ -64,12 +66,17 @@ export const leadInboxApi: LeadInboxApi = {
     if (settings.error || rows.error) throw new Error('Could not load');
     const list = (rows.data ?? []) as Row[];
     const ids = [...new Set(list.map((r) => r.contact_id))];
-    const contacts = ids.length ? await client.from('contacts').select('id,name,company,email').eq('workspace_id', workspaceId).in('id', ids) : { data: [], error: null };
+    const none = { data: [], error: null };
+    const [contacts, optOuts] = ids.length ? await Promise.all([
+      client.from('contacts').select('id,name,company,email').eq('workspace_id', workspaceId).in('id', ids),
+      client.from('contact_suppressions').select('contact_id').eq('workspace_id', workspaceId).in('contact_id', ids),
+    ]) : [none, none];
+    const blocked = new Set((optOuts.data ?? []).map((r) => String(r.contact_id)));
     return {
       mailbox: settings.data?.sender_email ?? null,
       status: settings.data?.inbox_status ?? null,
       checkedAt: settings.data?.inbox_checked_at ?? null,
-      conversations: groupConversations(list, (contacts.error ? [] : contacts.data ?? []) as ContactRow[]),
+      conversations: groupConversations(list, (contacts.error ? [] : contacts.data ?? []) as ContactRow[]).map((c) => ({ ...c, blocked: blocked.has(c.contactId) })),
     };
   },
   async reply(workspaceId, messageId, body, requestId) {
@@ -82,6 +89,9 @@ export const leadInboxApi: LeadInboxApi = {
   async setStatus(workspaceId, messageId, status) {
     const { error } = await db().rpc('set_rev_lead_inbox_status', { target_workspace_id: workspaceId, target_message_id: messageId, target_status: status });
     return !error;
+  },
+  async doNotContact(workspaceId, contactId) {
+    try { await addDoNotContact(workspaceId, { contactId }); return true; } catch { return false; }
   },
   async freeTimes(workspaceId) {
     const start = new Date(Date.now() + 3600_000); start.setUTCMinutes(0, 0, 0);

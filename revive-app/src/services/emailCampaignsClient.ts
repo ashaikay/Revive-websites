@@ -8,10 +8,10 @@ export interface Campaign {
   id: string; name: string; subject: string; body: string; attachmentIds: string[]; audience: Audience; status: CampaignStatus; version: number;
   sendAfter: string | null; startedAt: string | null; finishedAt: string | null; createdAt: string;
   total: number; waiting: number; sent: number; failed: number; blocked: number; replied: number; unsubscribed: number; testsWaiting: number;
-  skipped: { suppressed?: number; not_company?: number; in_sequence?: number };
+  skipped: { suppressed?: number; not_company?: number; in_sequence?: number; closed?: number };
 }
 export interface Person { email: string; contact_name: string | null; company: string | null; opener: string | null; }
-export interface AudiencePreview { will_send: number; skipped: { suppressed: number; not_company: number; in_sequence: number }; sample: Person[]; }
+export interface AudiencePreview { will_send: number; skipped: { suppressed: number; not_company: number; in_sequence: number; closed?: number }; sample: Person[]; }
 export interface CampaignSettings {
   ready: boolean; // sending on, mailbox allowed to send, sender name and address set
   senderEmail: string | null; senderName: string | null; businessAddress: string | null; signature: string | null;

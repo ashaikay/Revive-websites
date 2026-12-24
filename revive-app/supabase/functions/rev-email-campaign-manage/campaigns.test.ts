@@ -62,7 +62,7 @@ test('campaign: each person gets their own email, only their address, personalis
   assert.deepEqual(sent.map((e) => e.to), ['jo@acme.co.uk', 'sam@bright.co.uk', 'ann@x.co.uk']);
   assert.equal(sent[0].subject, 'Quick idea for Acme Ltd'); assert.match(sent[0].text, /^Hi Jo,\n\nWe help firms like Acme Ltd\./);
   assert.match(sent[1].text, /^Hi there,/, 'a business name is never used as a first name');
-  for (const e of sent) assert.match(e.text, /Unsubscribe: https:\/\/rev11\.netlify\.app\/#unsubscribe=/);
+  for (const e of sent) assert.match(e.text, /Reply "no thanks", or press Unsubscribe: https:\/\/rev11\.netlify\.app\/#unsubscribe=/);
   assert.deepEqual(recorded.map((x) => x[1]), ['sent', 'sent', 'sent']); assert.deepEqual(gaps, [CAMPAIGN_GAP_MS, CAMPAIGN_GAP_MS], 'a gap between emails, none before the first');
   assert.ok(CAMPAIGN_GAP_MS >= 2000, 'stays under 30 a minute');
 });

@@ -329,7 +329,7 @@ export async function loadTimeline(workspaceId: string, opportunityId: string): 
   if (error || !Array.isArray(data)) throw new Error('Unavailable');
   return data.filter((e): e is TimelineEvent => !!e && typeof e === 'object' && typeof e.at === 'string' && TIMELINE_KINDS.includes(e.kind));
 }
-const ENDED_LABEL: Record<string, string> = { replied: 'They replied. Emails stopped', unsubscribed: 'They unsubscribed', stopped: 'Emails stopped by you', completed: 'All emails sent', failed: 'Emails stopped: sending failed' };
+const ENDED_LABEL: Record<string, string> = { replied: 'They replied. Emails stopped', unsubscribed: 'They unsubscribed', stopped: 'Emails stopped', completed: 'All emails sent', failed: 'Emails stopped: sending failed' };
 /** Plain words for one timeline event. */
 export function timelineText(e: TimelineEvent): string {
   switch (e.kind) {
@@ -340,7 +340,7 @@ export function timelineText(e: TimelineEvent): string {
     case 'emails_ended': return ENDED_LABEL[e.status ?? ''] ?? 'Emails ended';
     case 'email_sent': return `${e.step ? `Email ${e.step}` : 'Email'} sent${e.subject ? `: “${e.subject}”` : ''}`;
     case 'won': return 'Won. Now a customer';
-    case 'lost': return 'Closed as not for us';
+    case 'lost': return 'Closed';
   }
 }
 

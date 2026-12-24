@@ -128,7 +128,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
   const s = state.settings;
   const writeOk = Boolean(draft && draft.name.trim() && draft.subject.trim() && draft.body.trim());
   const person = preview?.sample[sample] ?? { email: 'jo@example.co.uk', contact_name: 'Jo Bloggs', company: 'Example Ltd', opener: null };
-  const left = preview ? preview.skipped.suppressed + preview.skipped.not_company + preview.skipped.in_sequence : 0;
+  const left = preview ? preview.skipped.suppressed + preview.skipped.not_company + preview.skipped.in_sequence + (preview.skipped.closed ?? 0) : 0;
   const days = preview ? sendingDays(preview.will_send, s.campaignDailyLimit, s.sendFromHour, s.sendUntilHour) : 1;
   const toggle = <T,>(list: T[], v: T) => list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 
@@ -188,7 +188,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.audience.skipInSequence} onChange={(e) => setDraft({ ...draft, audience: { ...draft.audience, skipInSequence: e.target.checked } })} />Skip people already getting follow-up emails</label>
               <div className="rev-campaign-count" role="status">
                 {preview ? <><span className="rev-campaign-big">{preview.will_send}</span> {preview.will_send === 1 ? 'person' : 'people'} will get it
-                  {left > 0 && <span className="block text-neutral-600 text-xs mt-1">Left out: {[preview.skipped.suppressed && `${preview.skipped.suppressed} unsubscribed or blocked`, preview.skipped.not_company && `${preview.skipped.not_company} not a company (UK rules)`, preview.skipped.in_sequence && `${preview.skipped.in_sequence} in follow-ups`].filter(Boolean).join(' · ')}</span>}</>
+                  {left > 0 && <span className="block text-neutral-600 text-xs mt-1">Left out: {[preview.skipped.suppressed && `${preview.skipped.suppressed} unsubscribed or blocked`, preview.skipped.not_company && `${preview.skipped.not_company} not a company (UK rules)`, preview.skipped.in_sequence && `${preview.skipped.in_sequence} in follow-ups`, preview.skipped.closed && `${preview.skipped.closed} closed`].filter(Boolean).join(' · ')}</span>}</>
                   : <span className="text-neutral-600">Counting…</span>}
               </div>
               <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !preview?.will_send} onClick={() => void go('send')}>Next: check & send</button><button type="button" className="btn-secondary" onClick={() => setStep('write')}>Back</button></div>
@@ -206,7 +206,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 <div className="rev-campaign-mail-brand">{s.senderEmail?.toLowerCase().endsWith('@revivementors.com') ? <img src="/email/rev-web-logo.gif" width={150} height={143} alt="REV WEB" /> : s.senderName ?? 'Your business'}</div>
                 <div className="rev-campaign-mail-body">{personalise(draft.body, person).trim()}
                   {s.signature && `\n\n${s.signature}`}
-                  <span className="rev-campaign-mail-foot">{`${s.senderName ?? ''}\n${s.businessAddress ?? ''}\nDon't want these emails? Unsubscribe`}</span>
+                  <span className="rev-campaign-mail-foot">{`${s.senderName ?? ''}\n${s.businessAddress ?? ''}\nDon't want these emails? Reply "no thanks", or press Unsubscribe`}</span>
                   {draft.files.length > 0 && <span className="block mt-2">{draft.files.map((f) => `📎 ${f.name}`).join('   ')}</span>}
                 </div>
                 {preview && preview.sample.length > 1 && <div className="flex items-center gap-2 text-sm mt-2"><button type="button" className="rev-chip" aria-label="Previous person" onClick={() => setSample((sample + preview.sample.length - 1) % preview.sample.length)}>‹</button><span className="text-neutral-600">As {person.contact_name || person.email} sees it</span><button type="button" className="rev-chip" aria-label="Next person" onClick={() => setSample((sample + 1) % preview.sample.length)}>›</button></div>}

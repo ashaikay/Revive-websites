@@ -14,8 +14,9 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState<'send' | 'times' | 'done' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'times' | 'done' | 'block' | null>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [blocking, setBlocking] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
   const load = useCallback(async () => {
@@ -25,7 +26,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
 
   const conv: Conversation | undefined = state?.conversations.find((c) => c.contactId === open);
   const lastIn = conv ? [...conv.messages].reverse().find((m) => m.direction === 'in') : undefined;
-  const openConv = (id: string | null) => { setOpen(id); setDraft(''); setNote(null); setRequestId(crypto.randomUUID()); };
+  const openConv = (id: string | null) => { setOpen(id); setDraft(''); setNote(null); setBlocking(false); setRequestId(crypto.randomUUID()); };
 
   const send = async () => {
     if (!lastIn || !draft.trim() || busy) return;
@@ -52,6 +53,15 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
     const ok = (await Promise.all(news.map((m) => api.setStatus(workspaceId, m.id, 'done')))).every(Boolean);
     setBusy(null);
     if (ok) { openConv(null); await load(); } else setNote({ tone: 'error', text: 'Could not update. Try again.' });
+  };
+
+  const block = async () => {
+    if (!conv || busy) return;
+    setBusy('block'); setNote(null);
+    const ok = await api.doNotContact(workspaceId, conv.contactId);
+    setBusy(null); setBlocking(false);
+    setNote(ok ? { tone: 'ok', text: 'On your do-not-contact list. REV won’t email them.' } : { tone: 'error', text: 'Could not update. Try again.' });
+    if (ok) await load();
   };
 
   const unread = state?.conversations.reduce((n, c) => n + c.unread, 0) ?? 0;
@@ -82,7 +92,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
                 <button type="button" className="w-full text-left py-3 flex gap-3 items-start hover:bg-neutral-50 rounded" onClick={() => openConv(c.contactId)} aria-label={`Open conversation with ${c.name}`}>
                   <span className={`mt-2 h-2 w-2 rounded-full shrink-0 ${c.unread ? 'bg-indigo-600' : 'bg-transparent'}`} aria-hidden="true" />
                   <span className="flex-1 min-w-0">
-                    <span className="flex justify-between gap-2"><span className={`truncate ${c.unread ? 'font-bold' : 'font-medium'}`}>{c.name}{c.company ? ` · ${c.company}` : ''}</span><span className="text-xs text-neutral-500 shrink-0">{ago(c.lastAt)}</span></span>
+                    <span className="flex justify-between gap-2"><span className={`truncate ${c.unread ? 'font-bold' : 'font-medium'}`}>{c.name}{c.company ? ` · ${c.company}` : ''}{c.blocked && <span className="font-normal text-neutral-500"> · Do not contact</span>}</span><span className="text-xs text-neutral-500 shrink-0">{ago(c.lastAt)}</span></span>
                     <span className="block text-sm text-neutral-600 truncate">{last.direction === 'out' ? 'You: ' : ''}{last.body || last.subject || '(no text)'}</span>
                   </span>
                 </button>
@@ -107,6 +117,7 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
               </li>
             ))}
           </ol>
+          {conv.blocked && <p className="text-sm rounded border border-neutral-300 bg-neutral-50 p-3">On your do-not-contact list. Follow-ups and campaigns are off.</p>}
           {lastIn && (
             <>
               <label className="text-sm flex flex-col gap-1">Your reply
@@ -120,6 +131,13 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
               </div>
             </>
           )}
+          {!conv.blocked && (blocking
+            ? <div className="flex flex-wrap gap-2 items-center" role="group" aria-label="Do not contact">
+                <span className="text-sm">Stop all emails and close this lead?</span>
+                <button type="button" className="btn-secondary" disabled={busy !== null} onClick={() => void block()}>Yes, do not contact</button>
+                <button type="button" className="text-sm underline" onClick={() => setBlocking(false)}>Cancel</button>
+              </div>
+            : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => setBlocking(true)}>Do not contact</button>)}
           {note && <p className={`text-sm ${note.tone === 'ok' ? 'text-green-800' : 'text-red-700'}`} role={note.tone === 'error' ? 'alert' : 'status'}>{note.text}</p>}
         </div>
       )}

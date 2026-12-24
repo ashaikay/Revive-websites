@@ -47,7 +47,7 @@ export function composeEmail(send: ClaimedSend, links: UnsubscribeLinks, look: E
   const subject = oneLine(personalise(send.subject, send)).slice(0, 150);
   const body = personalise(send.body, send).trim();
   const signature = (send.signature ?? '').trim();
-  const footer = `--\n${oneLine(send.sender_name)}\n${oneLine(send.business_address)}\nDon't want these emails? Unsubscribe: ${unsubscribeUrl}`;
+  const footer = `--\n${oneLine(send.sender_name)}\n${oneLine(send.business_address)}\nDon't want these emails? Reply "no thanks", or press Unsubscribe: ${unsubscribeUrl}`;
   const text = `${body}${signature ? `\n\n${signature}` : ''}\n\n${footer}`;
   const html = renderEmail({ body, signature, senderName: oneLine(send.sender_name), businessAddress: oneLine(send.business_address), unsubscribeUrl, ...look });
   return { to: send.to, subject, text, html, unsubscribeUrl, oneClickUrl };

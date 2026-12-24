@@ -4,9 +4,11 @@ import {
   type FoundLead, type Lead, type LeadAllowance, type LeadStage, type NewLead, type Outcome, type SequenceChoice, type LeadEdit, type TimelineEvent, type LeadResults, type LiveDetails,
 } from '@/services/leadFinder';
 import { LeadFindPanel } from '@/components/LeadFindPanel';
+import { DoNotContactPanel } from '@/components/DoNotContactPanel';
+import { addDoNotContact } from '@/services/doNotContact';
 import '@/styles/rev-business-hub.css';
 
-type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add';
+type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
@@ -48,6 +50,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [emailing, setEmailing] = useState<{ id: string; seq: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; form: LeadEdit; found?: string[] } | null>(null);
   const [history, setHistory] = useState<{ id: string; events: TimelineEvent[] | null; failed?: boolean } | null>(null);
+  const [blocking, setBlocking] = useState<string | null>(null);
   const [results, setResults] = useState<LeadResults | null>(null);
   const [live, setLive] = useState<Record<string, LiveDetails>>({});
 
@@ -82,14 +85,20 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
 
   const moveStage = (lead: Lead, stage: LeadStage) => void run(lead.opportunityId, async () => {
     await setLeadStage(workspaceId, lead.opportunityId, stage);
-    return stage === 'won' ? 'Marked as won. Well done.' : stage === 'lost' ? 'Marked as lost.' : `Moved to ${STAGE_LABEL[stage]}.`;
+    return stage === 'won' ? 'Marked as won. Well done.' : stage === 'lost' ? 'Marked as lost. REV won’t email them.' : `Moved to ${STAGE_LABEL[stage]}.`;
   }, 'That could not be saved. Refresh and try again.');
 
   const outcome = (lead: Lead, o: Outcome, on?: string) => void run(lead.opportunityId, async () => {
     const r = await logOutcome(workspaceId, lead.opportunityId, o, on);
     setCallBack(null);
-    if (o === 'not_for_us') return 'Closed. It won’t come up again.';
+    if (o === 'not_for_us') return 'Closed. It won’t come up again, and REV won’t email them.';
     return r.nextActionAt ? `Saved. Next call ${dayLabel(r.nextActionAt)}.` : 'Saved.';
+  }, 'That could not be saved. Refresh and try again.');
+
+  const block = (lead: Lead) => void run(lead.opportunityId, async () => {
+    await addDoNotContact(workspaceId, { opportunityId: lead.opportunityId });
+    setBlocking(null);
+    return `${lead.kind === 'business' && lead.company ? lead.company : lead.name} is on your do-not-contact list. Emails have stopped.`;
   }, 'That could not be saved. Refresh and try again.');
 
   const markCompany = (lead: Lead, on: boolean) => void run(lead.opportunityId, async () => {
@@ -209,10 +218,16 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>CANCEL</button>
         </div>
       </form>}
-      <div className="flex gap-4">
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
         {editing?.id !== lead.opportunityId && <button type="button" className="text-sm underline text-neutral-700" onClick={() => startEdit(lead)}>Edit lead</button>}
         <button type="button" className="text-sm underline text-neutral-700" aria-expanded={history?.id === lead.opportunityId} onClick={() => showHistory(lead.opportunityId)}>{history?.id === lead.opportunityId ? 'Hide history' : 'History'}</button>
+        {blocking !== lead.opportunityId && <button type="button" className="text-sm underline text-neutral-700" onClick={() => setBlocking(lead.opportunityId)}>Do not contact</button>}
       </div>
+      {blocking === lead.opportunityId && <div className="flex flex-wrap gap-2 items-center" role="group" aria-label="Do not contact">
+        <span className="text-sm">Stop all emails and close this lead?</span>
+        <button type="button" className="btn-secondary text-sm" disabled={busy !== null} onClick={() => block(lead)}>YES, DO NOT CONTACT</button>
+        <button type="button" className="text-sm underline" onClick={() => setBlocking(null)}>Cancel</button>
+      </div>}
       {history?.id === lead.opportunityId && <ol className="text-sm border-l-2 border-indigo-100 pl-3 flex flex-col gap-1" aria-label="Lead history">
         {history.events === null && <li className="text-neutral-600">Loading…</li>}
         {history.failed && <li className="text-neutral-600">History could not be loaded. Try again.</li>}
@@ -245,6 +260,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
         {canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>}
         {emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>FOLLOW-UP EMAILS</button>}
         <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
+        <button type="button" role="tab" aria-selected={tab === 'blocked'} className={tab === 'blocked' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('blocked')}>DO NOT CONTACT</button>
       </nav>
 
       {results && tab === 'leads' && <section aria-label="This month" className="rev-hub-surface">
@@ -299,6 +315,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       )}
 
       {tab === 'emails' && emails}
+
+      {tab === 'blocked' && <DoNotContactPanel workspaceId={workspaceId} onChanged={() => void refresh()} />}
 
       {tab === 'find' && canFind && <LeadFindPanel workspaceId={workspaceId} found={found} allowance={allowance} busy={busy} setBusy={setBusy} onChanged={refresh} say={setMessage} live={live} setLive={setLive} />}
 
