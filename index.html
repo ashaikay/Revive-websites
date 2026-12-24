@@ -53,7 +53,7 @@
 <link rel="stylesheet" href="src/revive-future.css">
 <link rel="stylesheet" href="src/revive-motion.css">
 <link rel="stylesheet" href="src/revive-consultation.css">
-<link rel="stylesheet" href="src/revive-commercial.css?v=20261221-leads">
+<link rel="stylesheet" href="src/revive-commercial.css?v=20261224-tidy">
 </head>
 <body>
   
@@ -332,145 +332,129 @@
     <!-- =============================================
          PRICING SECTION
          ============================================= -->
-    <section class="section rv-commercial" id="pricing">
+    <section class="section rv-commercial rv-tidy" id="pricing">
   <div class="container">
     <div class="rv-section-heading">
-      <span class="rv-eyebrow">BUILD YOUR FUTURE</span>
-      <h2>Your business. <span class="text-gradient">Your package.</span></h2>
-      <p>We find the leads. Choose the website and tools that help you win them.</p>
+      <h2>Build your <span class="text-gradient">package.</span></h2>
+      <p>Pick a starting point. Add only what you need.</p>
     </div>
 
     <div class="rv-builder">
       <div class="rv-builder-options">
-        <h3>01 / Choose your solution</h3>
+        <h3>Start with</h3>
 
         <div class="rv-package-grid">
           <button type="button" class="rv-package" data-package="starter" data-price="349" aria-pressed="true">
-            <span>STARTER</span>
+            <span>Starter</span>
             <strong>&pound;349</strong>
             <small>2-page website</small>
           </button>
-
           <button type="button" class="rv-package" data-package="business" data-price="699" aria-pressed="false">
-            <span>BUSINESS</span>
+            <span>Business</span>
             <strong>&pound;699</strong>
             <small>Up to 6 pages</small>
           </button>
-
           <button type="button" class="rv-package" data-package="growth" data-price="1299" aria-pressed="false">
-            <span>GROWTH</span>
+            <span>Growth</span>
             <strong>&pound;1,299</strong>
             <small>Up to 12 pages</small>
           </button>
-
           <button type="button" class="rv-package" data-package="custom" data-price="2499" aria-pressed="false">
-            <span>ENTERPRISE</span>
+            <span>Enterprise</span>
             <strong>&pound;2,499+</strong>
-            <small>Custom development</small>
+            <small>Custom build</small>
           </button>
-
           <button type="button" class="rv-package" data-package="ai_business_systems" data-price="999" aria-pressed="false">
-            <span>AI SYSTEMS</span>
+            <span>AI systems</span>
             <strong>&pound;999+</strong>
-            <small>Intelligent assistants</small>
+            <small>Smart assistants</small>
           </button>
-
           <button type="button" class="rv-package" data-package="business_automation" data-price="1299" aria-pressed="false">
-            <span>AUTOMATION</span>
+            <span>Automation</span>
             <strong>&pound;1,299+</strong>
             <small>Connected workflows</small>
           </button>
-
           <button type="button" class="rv-package" data-package="website_enhancements" data-price="299" aria-pressed="false">
-            <span>ENHANCEMENTS</span>
+            <span>Enhancements</span>
             <strong>&pound;299+</strong>
-            <small>Upgrade your website</small>
+            <small>Improve your current site</small>
           </button>
-
           <button type="button" class="rv-package" data-package="design_only" data-price="0" aria-pressed="false">
-            <span>DESIGN &amp; SOCIAL</span>
+            <span>Design &amp; social</span>
             <strong>Custom</strong>
             <small>No website needed</small>
           </button>
         </div>
 
-        <details class="rv-option-group" open>
-          <summary>02 / Enhance your package</summary>
-
-          <label><input type="checkbox" data-extra="logo" data-price="49"> Logo design <span>&pound;49</span></label>
-          <label><input type="checkbox" data-extra="flyer" data-price="29"> Flyer design <span>&pound;29</span></label>
-          <label><input type="checkbox" data-extra="business_cards" data-price="19"> Business cards <span>&pound;19</span></label>
-          <label><input type="checkbox" data-extra="favicon" data-price="9"> Custom favicon <span>&pound;9</span></label>
-          <label><input type="checkbox" data-extra="brand_pack" data-price="89"> Brand starter pack <span>&pound;89</span></label>
-          <label><input type="checkbox" data-extra="booking" data-price="149"> Booking integration <span>&pound;149</span></label>
-          <label><input type="checkbox" data-extra="ai" data-price="999"> AI assistant <span>&pound;999+</span></label>
-          <label><input type="checkbox" data-extra="automation" data-price="1299"> Automation <span>&pound;1,299+</span></label>
+        <h3 class="rv-extras-title">Add extras</h3>
+        <details class="rv-option-group">
+          <summary><span>Design and tools</span> <span class="rv-opt-state" data-state="extras">Optional</span></summary>
+          <div class="rv-options rv-options-two">
+            <label><input type="checkbox" data-extra="logo" data-price="49"> <span class="rv-opt">Logo </span> <span class="rv-opt-price">&pound;49</span></label>
+            <label><input type="checkbox" data-extra="flyer" data-price="29"> <span class="rv-opt">Flyer </span> <span class="rv-opt-price">&pound;29</span></label>
+            <label><input type="checkbox" data-extra="business_cards" data-price="19"> <span class="rv-opt">Business cards </span> <span class="rv-opt-price">&pound;19</span></label>
+            <label><input type="checkbox" data-extra="favicon" data-price="9"> <span class="rv-opt">Favicon </span> <span class="rv-opt-price">&pound;9</span></label>
+            <label><input type="checkbox" data-extra="brand_pack" data-price="89"> <span class="rv-opt">Brand starter pack </span> <span class="rv-opt-price">&pound;89</span></label>
+            <label><input type="checkbox" data-extra="booking" data-price="149"> <span class="rv-opt">Online booking </span> <span class="rv-opt-price">&pound;149</span></label>
+            <label><input type="checkbox" data-extra="ai" data-price="999"> <span class="rv-opt">AI assistant </span> <span class="rv-opt-price">&pound;999+</span></label>
+            <label><input type="checkbox" data-extra="automation" data-price="1299"> <span class="rv-opt">Automation </span> <span class="rv-opt-price">&pound;1,299+</span></label>
+          </div>
         </details>
 
-        <details class="rv-option-group" open id="social-media">
-          <summary>03 / Social media &amp; Reels</summary>
-          <p>Choose Design &amp; Social above for a standalone campaign, or add one to your website.</p>
-          <label><input type="radio" name="rv-social" checked> No social campaign <span>&pound;0</span></label>
-          <label><input type="radio" name="rv-social" data-extra="social_ad" data-price="49"> One video advert <span>&pound;49</span></label>
-          <p>We edit a 15–30 second vertical advert with your branding and caption, ready for you to post.</p>
-          <label><input type="radio" name="rv-social" data-extra="social_posts" data-price="149"> 30 daily posts <span>&pound;149</span></label>
-          <p>We create 30 branded image posts with captions and publish one a day for 30 days.</p>
-          <label><input type="radio" name="rv-social" data-extra="social_reels" data-price="299"> 30 daily Reels <span>&pound;299</span></label>
-          <p>We turn your clips and photos into 30 short, captioned Reels, including a launch advert. We publish one a day for 30 days.</p>
-          <p>One-off prices using your own photos, clips and branding. Daily plans cover one Instagram or Facebook account. Posting starts after you approve the content and grant access. Filming and paid advertising are excluded.</p>
+        <details class="rv-option-group" id="social-media">
+          <summary><span>Social media</span> <span class="rv-opt-state" data-state="social">Optional</span></summary>
+          <div class="rv-options">
+            <label><input type="radio" name="rv-social" checked> <span class="rv-opt">None </span> <span class="rv-opt-price">&pound;0</span></label>
+            <label><input type="radio" name="rv-social" data-extra="social_ad" data-price="49"> <span class="rv-opt">One video advert <small>15–30 seconds, ready for you to post</small></span> <span class="rv-opt-price">&pound;49</span></label>
+            <label><input type="radio" name="rv-social" data-extra="social_posts" data-price="149"> <span class="rv-opt">30 daily posts <small>Branded images, posted for you</small></span> <span class="rv-opt-price">&pound;149</span></label>
+            <label><input type="radio" name="rv-social" data-extra="social_reels" data-price="299"> <span class="rv-opt">30 daily Reels <small>Made from your clips, posted for you</small></span> <span class="rv-opt-price">&pound;299</span></label>
+            <p>One-off prices for one Instagram or Facebook account. You supply photos and clips, and approve everything first. Filming and ad spend not included.</p>
+          </div>
         </details>
 
-        <details class="rv-option-group" open id="lead-generation">
-          <summary>04 / Leads found for you</summary>
-          <p>We find potential customers and follow them up for you. Tell us who you want to reach, and where.</p>
-          <label><input type="checkbox" id="rv-leads"> Yes, talk to me about getting leads too</label>
-          <p>No charge today and no change to your deposit. We’ll confirm the price before you decide.</p>
-          <button type="button" class="btn btn-secondary" id="rv-leads-only">I just want leads</button>
+        <details class="rv-option-group" id="lead-generation">
+          <summary><span>Leads found for you</span> <span class="rv-opt-state" data-state="leads">Optional</span></summary>
+          <div class="rv-options">
+            <label><input type="checkbox" id="rv-leads"> <span class="rv-opt">Talk to me about leads <small>Priced separately. Your deposit stays the same.</small></span></label>
+            <button type="button" class="btn btn-secondary" id="rv-leads-only">I just want leads</button>
+          </div>
         </details>
 
         <details class="rv-option-group" id="care-plans">
-          <summary>05 / Optional monthly support</summary>
-
-          <label><input type="radio" name="rv-care" value="0" checked> No monthly support <span>&pound;0</span></label>
-          <label><input type="radio" name="rv-care" value="39"> Care Starter <span>&pound;39/mo</span></label>
-          <label><input type="radio" name="rv-care" value="79"> Care Growth <span>&pound;79/mo</span></label>
-          <label><input type="radio" name="rv-care" value="149"> Care Pro <span>&pound;149/mo</span></label>
+          <summary><span>Monthly support</span> <span class="rv-opt-state" data-state="care">Optional</span></summary>
+          <div class="rv-options">
+            <label><input type="radio" name="rv-care" value="0" checked> <span class="rv-opt">None </span> <span class="rv-opt-price">&pound;0</span></label>
+            <label><input type="radio" name="rv-care" value="39"> <span class="rv-opt">Care Starter </span> <span class="rv-opt-price">&pound;39/mo</span></label>
+            <label><input type="radio" name="rv-care" value="79"> <span class="rv-opt">Care Growth </span> <span class="rv-opt-price">&pound;79/mo</span></label>
+            <label><input type="radio" name="rv-care" value="149"> <span class="rv-opt">Care Pro </span> <span class="rv-opt-price">&pound;149/mo</span></label>
+          </div>
         </details>
+
       </div>
 
       <aside class="rv-estimate">
-        <div class="rv-estimate-visual" aria-hidden="true">
-          <div class="rv-orbit"></div>
-          <div class="rv-orbit rv-orbit-two"></div>
-          <div class="rv-core">R</div>
-        </div>
-
-        <span class="rv-eyebrow">YOUR INVESTMENT</span>
+        <h3>Your estimate</h3>
         <strong id="rv-total" aria-live="polite">&pound;349</strong>
-        <p>Estimated project price</p>
+
+        <div class="rv-estimate-row">
+          <span>50% deposit</span>
+          <b id="rv-deposit">&pound;174.50</b>
+        </div>
 
         <div class="rv-estimate-row">
           <span>Monthly support</span>
           <b id="rv-monthly">&pound;0</b>
         </div>
 
-        <div class="rv-estimate-row">
-          <span>Estimated 50% deposit</span>
-          <b id="rv-deposit">&pound;174.50</b>
-        </div>
-
         <button type="button" id="rv-request" class="btn btn-primary">
           Request My Package
         </button>
 
-        <small>Final scope and price confirmed before payment. Third-party costs may apply.</small>
+        <small>We confirm the final price before you pay. Third-party costs may apply.</small>
       </aside>
     </div>
 
-    <p class="rv-package-note">
-      All website packages include responsive design, premium visual styling,
-      basic SEO and a basic favicon.
-    </p>
+    <p class="rv-package-note">Every website works on phones and includes basic SEO and a favicon.</p>
   </div>
 </section>
 
@@ -1480,7 +1464,7 @@
   <script src="src/script.js"></script>
 <a class="floating-book-btn" href="book.html">Book Consultation</a>
 <script src="src/revive-motion.js" defer></script>
-<script src="src/revive-commercial.js?v=20261221-leads" defer></script>
+<script src="src/revive-commercial.js?v=20261224-tidy" defer></script>
 </body>
 </html>
 
