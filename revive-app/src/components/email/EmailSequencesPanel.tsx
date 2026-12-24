@@ -11,6 +11,9 @@ const MESSAGES: Record<string, string> = {
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
   mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Outlook settings at the top of this page.',
+  login_refused: 'Titan refused that email or password. Check both, and that Titan is switched on for other apps.',
+  mail_unreachable: "Titan's mail servers didn't answer. Try again in a few minutes.",
+  too_many_attempts: 'Too many tries. Wait an hour, then try again.',
   unavailable: 'Not saved. Try again.',
   too_large: 'Files can be up to 2.5 MB in total per email.',
   wrong_type: 'Attach a PDF, image (PNG, JPG, GIF), Word, Excel, PowerPoint, TXT or CSV file.',
@@ -56,6 +59,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   const [settings, setSettings] = useState<SendingSettings>(DEFAULT_SETTINGS);
   const [editing, setEditing] = useState<{ id: string | null; name: string; active: boolean; version: number; steps: SequenceStep[] } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  // Titan form. The password stays here only until it is sent, and is cleared straight after.
+  const [titanForm, setTitanForm] = useState<{ email: string; password: string } | null>(null);
   // The subject or message box last typed in, so Insert puts the field where the cursor is.
   const lastField = useRef<{ index: number; part: 'subject' | 'body'; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
 
@@ -65,9 +70,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   }, [api, workspaceId]);
   useEffect(() => { void reload(); }, [reload]);
 
-  const run = async (body: Record<string, unknown>, done: string) => {
+  const run = async (body: Record<string, unknown>, done: string, fn: Parameters<EmailSequencesApi['call']>[0] = 'rev-email-sequence-manage') => {
     setBusy(true); setNotice(null);
-    const result = await api.call('rev-email-sequence-manage', { workspaceId, ...body });
+    const result = await api.call(fn, { workspaceId, ...body });
     setBusy(false);
     if (result.ok) { setNotice({ tone: 'ok', text: done }); await reload(); return true; }
     setNotice({ tone: 'error', text: MESSAGES[result.code] ?? MESSAGES.unavailable });
@@ -82,6 +87,12 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     const ok = await saveSettings(state?.settings.enabled ?? false);
     const next = settings.signature?.trim() || null;
     if (ok && next !== (state?.settings.signature ?? null)) await run({ action: 'signature', signature: next }, 'Saved.');
+  };
+  const connectTitan = async () => {
+    if (!titanForm) return;
+    const { email, password } = titanForm;
+    setTitanForm({ email, password: '' });
+    if (await run({ action: 'connect', email: email.trim(), password }, 'Titan mailbox connected.', 'rev-email-titan-connect')) setTitanForm(null);
   };
   const allowSending = async (connectionId: string) => {
     setBusy(true); setNotice(null);
@@ -130,6 +141,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   if (!state) return <section className="rev-hub-surface p-4 my-4"><h2 className="text-xl font-semibold">Follow-up emails</h2><p className="text-neutral-600">Loading…</p></section>;
 
   const saved = state.settings;
+  const onTitan = Boolean(state.titan && saved.senderConnectionId === state.titan.connectionId);
+  const maxDaily = onTitan ? 50 : 200;
   // "3 of 10 sent · email 4 on Wed 23 Dec", so it's clear where a lead is and when to stop them.
   const progress = (e: typeof state.enrolments[number]) => {
     const total = state.sequences.find((q) => q.id === e.sequenceId)?.steps.length ?? 0;
@@ -153,18 +166,31 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
 
       <div className="rev-email-sender mt-4">
         <span className="text-sm font-semibold">Send from</span>
+        {onTitan && <div className="flex flex-wrap items-center gap-2 mt-1">
+          <span>{state.titan!.email} <span className="text-neutral-600 text-sm">· Titan</span></span>
+          <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => setTitanForm({ email: state.titan!.email, password: '' })}>Change password</button>
+          <button type="button" className="btn-secondary" disabled={busy} title="Deletes the password from REV and turns sending off" onClick={() => void run({ action: 'disconnect' }, 'Titan disconnected. Sending is off.', 'rev-email-titan-connect')}>Disconnect</button>
+        </div>}
         {state.mailboxes.length === 0
-          ? <p className="text-neutral-600 text-sm">Open Outlook settings at the top of this page to connect your mailbox.</p>
+          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Outlook settings at the top of this page to connect your mailbox.</p>
           : <div className="flex flex-wrap items-center gap-2 mt-1">
-            <select aria-label="Send from" value={saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
-              <option value="">Choose a mailbox</option>
+            <select aria-label="Send from" value={onTitan ? '' : saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
+              <option value="">{onTitan ? 'Use Outlook instead' : 'Choose a mailbox'}</option>
               {state.mailboxes.map((m) => <option key={m.connectionId} value={m.connectionId}>{m.email}</option>)}
             </select>
-            {saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
+            {!onTitan && saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
           </div>}
-        {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">Outlook hasn't allowed sending yet. Press Allow sending.</p>}
+        {state.titan !== undefined && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect a Titan mailbox</button>}
+        {titanForm && <form className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Connect Titan" onSubmit={(e) => { e.preventDefault(); void connectTitan(); }}>
+          <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here.</p>
+          <label className="flex flex-col text-sm">Titan email address<input type="email" required maxLength={320} autoComplete="off" value={titanForm.email} onChange={(e) => setTitanForm({ ...titanForm, email: e.target.value })} /></label>
+          <label className="flex flex-col text-sm">Titan password<input type="password" required maxLength={256} autoComplete="new-password" value={titanForm.password} onChange={(e) => setTitanForm({ ...titanForm, password: e.target.value })} /></label>
+          <p className="text-sm text-neutral-600 sm:col-span-2">Your password is stored encrypted and never shown again. REV opens only messages from your leads and their companies, and delivery failure notices. Up to 50 emails a day.</p>
+          <div className="flex flex-wrap gap-2 sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy || !titanForm.email.trim() || !titanForm.password}>{busy ? 'Checking…' : 'Connect'}</button><button type="button" className="btn-secondary" disabled={busy} onClick={() => setTitanForm(null)}>Cancel</button></div>
+        </form>}
+        {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">{onTitan ? 'Titan is refusing the password, so emails are paused. Press Change password.' : "Outlook hasn't allowed sending yet. Press Allow sending."}</p>}
         {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.{saved.replyCheck === 'on' ? ' Replies stop the emails automatically.' : ''}</p>}
-        {saved.senderStatus === 'ok' && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
+        {saved.senderStatus === 'ok' && !onTitan && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
       </div>
 
       {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
@@ -179,7 +205,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
       {showSettings && (
         <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSenderForm(); }}>
           <label className="flex flex-col text-sm">Sender name<input type="text" maxLength={80} value={settings.senderName ?? ''} onChange={(e) => setSettings({ ...settings, senderName: e.target.value })} /></label>
-          <label className="flex flex-col text-sm">Emails a day (max 200)<input type="number" min={1} max={200} value={settings.dailyLimit} onChange={(e) => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
+          <label className="flex flex-col text-sm">Emails a day (max {maxDaily})<input type="number" min={1} max={maxDaily} value={settings.dailyLimit} onChange={(e) => setSettings({ ...settings, dailyLimit: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm sm:col-span-2">Business address (shown in every email)<input type="text" maxLength={300} value={settings.businessAddress ?? ''} onChange={(e) => setSettings({ ...settings, businessAddress: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>

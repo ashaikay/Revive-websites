@@ -38,7 +38,7 @@ export async function refreshMailToken(config: GraphMailConfig, refreshToken: st
 }
 
 // Out-of-office and other automatic answers don't count as a reply.
-const AUTO_REPLY = /^\s*(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|ooo\b|undeliverable|delivery status notification|mail delivery (failed|subsystem))/i;
+export const AUTO_REPLY = /^\s*(automatic reply|auto(matic)?[- ]?(reply|response)|out of (the )?office|ooo\b|undeliverable|delivery status notification|mail delivery (failed|subsystem))/i;
 // Mail servers saying an email could not be delivered. "Delayed" notices are not final, so they don't count.
 const BOUNCE = /^\s*(undeliverable|undelivered mail|delivery status notification \(failure\)|mail delivery (failed|subsystem)|delivery (has )?failed|delivery failure|failure notice|returned mail)/i;
 // The address itself is wrong (Microsoft's 5.1.1, 5.1.10, 5.4.1 and similar), not a full mailbox or a block.
