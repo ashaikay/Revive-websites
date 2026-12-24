@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT, MAX_ATTACHMENT_BYTES, type Attachment } from '@/services/emailSequencesClient';
-import { emailCampaignsApi, personalise, sendingDays, type Audience, type AudiencePreview, type Campaign, type CampaignsState, type EmailCampaignsApi } from '@/services/emailCampaignsClient';
+import { emailCampaignsApi, personalise, sendingDays, type Audience, type AudienceList, type AudiencePreview, type Campaign, type CampaignsState, type EmailCampaignsApi, type ListPerson } from '@/services/emailCampaignsClient';
+import { ActionToast } from '@/components/email/ActionToast';
 import '@/styles/rev-brand.css';
 
 // Email campaigns: write one email, pick who gets it, check it, send. Each person gets their own copy,
@@ -31,7 +32,19 @@ const newId = () => crypto.randomUUID();
 const readable = (t: string) => t.replace(/\{\{\s*(first_name|name|company|opener)\s*\}\}/gi, (_m, k: string) => `[${({ first_name: 'First name', name: 'Name', company: 'Company', opener: 'Opening line' } as Record<string, string>)[k.toLowerCase()]}]`);
 const size = (bytes: number) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const DEFAULT_AUDIENCE: Audience = { groups: ['leads'], stages: [], skipInSequence: true };
+const DEFAULT_AUDIENCE: Audience = { groups: ['leads'], stages: [], skipInSequence: true, list: 'all', kind: 'any', contactIds: [] };
+// Ready-made lists: one tap picks who it goes to.
+const LISTS: { id: string; label: string; hint: string; groups: Audience['groups']; list: AudienceList }[] = [
+  { id: 'top', label: '⭐ Top leads', hint: 'Lead score 70+', groups: ['leads'], list: 'top' },
+  { id: 'new', label: '🆕 New leads', hint: 'Added in the last 2 weeks', groups: ['leads'], list: 'new' },
+  { id: 'follow', label: '🔁 In follow-up', hint: 'Getting your follow-up emails', groups: ['leads'], list: 'in_sequence' },
+  { id: 'leads', label: 'All leads', hint: 'Every open lead', groups: ['leads'], list: 'all' },
+  { id: 'customers', label: '💚 Customers', hint: 'People who\'ve bought', groups: ['customers'], list: 'all' },
+  { id: 'everyone', label: 'Everyone', hint: 'Leads and customers', groups: ['leads', 'customers'], list: 'all' },
+];
+const KINDS: { v: Audience['kind']; l: string }[] = [{ v: 'any', l: 'Businesses & individuals' }, { v: 'business', l: 'Businesses' }, { v: 'person', l: 'Individuals' }];
+const WHY: Record<string, string> = { suppressed: 'Unsubscribed', not_company: 'Individual lead (UK rules)', in_sequence: 'In follow-ups' };
+const listOf = (a: Audience) => LISTS.find((l) => l.list === a.list && l.groups.length === a.groups.length && l.groups.every((g) => a.groups.includes(g)))?.id ?? null;
 interface Draft { id: string | null; version: number; name: string; subject: string; body: string; files: Attachment[]; audience: Audience; }
 type Step = 'write' | 'who' | 'send';
 
@@ -48,6 +61,10 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
   const [confirming, setConfirming] = useState<null | { kind: 'send' } | { kind: 'stop'; id: string }>(null);
   const [editLimit, setEditLimit] = useState<number | null>(null);
   const lastBox = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const [people, setPeople] = useState<ListPerson[] | null>(null);
+  const [showPeople, setShowPeople] = useState(false);
+  // The list someone started from before ticking people by hand, so the full list stays visible.
+  const [pickFrom, setPickFrom] = useState<{ groups: Audience['groups']; list: AudienceList } | null>(null);
 
   const reload = useCallback(async () => {
     try { setState(await api.load(workspaceId)); setLoadFailed(false); } catch { setLoadFailed(true); }
@@ -72,6 +89,26 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
     return () => { live = false; };
   }, [audienceKey, step, workspaceId, api]);
 
+  // The people on the list (ticked = will get it), loaded when "See who" is open.
+  const baseKey = draft ? JSON.stringify({ ...draft.audience, ...(draft.audience.list === 'picked' && pickFrom ? { ...pickFrom, contactIds: [] } : {}) }) : '';
+  useEffect(() => {
+    if (!draft || !showPeople || step !== 'who') return;
+    let live = true;
+    const a = draft.audience.list === 'picked' && pickFrom ? { ...draft.audience, ...pickFrom, contactIds: [] } : draft.audience;
+    void api.call<{ people: ListPerson[] }>({ workspaceId, action: 'people', audience: a }).then((r) => { if (live) setPeople(r.ok ? r.data.people : []); });
+    return () => { live = false; };
+  }, [baseKey, showPeople, step, workspaceId, api]);
+  const setAudience = (a: Partial<Audience>) => { if (draft) setDraft({ ...draft, audience: { ...draft.audience, ...a } }); };
+  const chooseList = (id: string) => { const l = LISTS.find((x) => x.id === id)!; setPickFrom(null); setAudience({ groups: l.groups, list: l.list, contactIds: [], stages: l.groups.includes('leads') ? draft?.audience.stages ?? [] : [] }); };
+  const tick = (p: ListPerson) => {
+    if (!draft || !people) return;
+    const from = draft.audience.list === 'picked' && pickFrom ? pickFrom : { groups: draft.audience.groups, list: draft.audience.list };
+    const current = draft.audience.list === 'picked' ? draft.audience.contactIds : people.filter((x) => !x.reason).map((x) => x.contact_id);
+    const next = current.includes(p.contact_id) ? current.filter((id) => id !== p.contact_id) : [...current, p.contact_id];
+    if (next.length === 0) return;
+    setPickFrom(from); setAudience({ list: 'picked', contactIds: next });
+  };
+
   const save = async (d: Draft) => {
     const r = await call<{ campaign_id: string; version: number }>({ action: 'save', requestId: newId(), campaignId: d.id, name: d.name.trim(), subject: d.subject.trim(), body: d.body,
       attachmentIds: d.files.map((f) => f.id), audience: d.audience, expectedVersion: d.version });
@@ -80,9 +117,9 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
     setDraft(next);
     return next;
   };
-  const go = async (to: Step) => { if (!draft) return; if (await save(draft)) { setStep(to); setConfirming(null); } };
+  const go = async (to: Step) => { if (!draft) return; if (await save(draft)) { setStep(to); setConfirming(null); setNotice({ tone: 'ok', text: 'Draft saved.' }); } };
   const open = (c?: Campaign) => {
-    setNotice(null); setStep('write'); setPreview(null); setLater(''); setConfirming(null);
+    setNotice(null); setStep('write'); setPreview(null); setLater(''); setConfirming(null); setPeople(null); setShowPeople(false); setPickFrom(null);
     setDraft(c ? { id: c.id, version: c.version, name: c.name, subject: c.subject, body: c.body, audience: c.audience, files: c.attachmentIds.map((id) => state?.files.find((f) => f.id === id)).filter((f): f is Attachment => Boolean(f)) }
       : { id: null, version: 0, name: '', subject: '', body: '', files: [], audience: DEFAULT_AUDIENCE });
   };
@@ -141,8 +178,8 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
         </div>
         {!draft && <button type="button" className="btn-primary" onClick={() => open()}>+ New campaign</button>}
       </div>
-      {!s.ready && <p className="rev-campaign-hint mt-3">Before you send: turn sending on and allow Outlook in <strong>Follow-up emails</strong>. You can write campaigns now.</p>}
-      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
+      {!s.ready && !draft && <ReadySteps steps={s.steps} />}
+      {!(draft && step === 'send') && <ActionToast notice={notice} announce />}
 
       {draft && (
         <div className="rev-campaign-editor mt-4">
@@ -165,31 +202,62 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 {draft.files.length < 3 && <label className="btn-secondary cursor-pointer">Attach file<input type="file" className="sr-only" accept={ATTACHMENT_ACCEPT} disabled={busy} aria-label="Attach a file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void attach(f); }} /></label>}
               </div>
               <p className="text-neutral-500 text-xs">Your signature, address and an unsubscribe link are added for you.</p>
-              <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !writeOk} onClick={() => void go('who')}>Next: who gets it</button><button type="button" className="btn-secondary" onClick={() => { setDraft(null); void reload(); }}>Close</button></div>
+              <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !writeOk} title={writeOk ? 'Saves your draft and moves on' : 'Add a name, subject and message first'} onClick={() => void go('who')}>Next: who gets it</button><button type="button" className="btn-secondary" onClick={() => { setDraft(null); void reload(); }}>Close</button></div>
             </div>
           )}
 
           {step === 'who' && (
             <div className="flex flex-col gap-4 mt-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {([['leads', 'Leads', 'Companies you\'re talking to'], ['customers', 'Customers', 'People who\'ve bought from you']] as const).map(([v, l, hint]) => (
-                  <label key={v} className={`rev-campaign-pick ${draft.audience.groups.includes(v) ? 'is-on' : ''}`}>
-                    <input type="checkbox" checked={draft.audience.groups.includes(v)} onChange={() => { const groups = toggle(draft.audience.groups, v); if (groups.length) setDraft({ ...draft, audience: { ...draft.audience, groups } }); }} />
-                    <span><strong>{l}</strong><span className="block text-neutral-600 text-xs">{hint}</span></span>
-                  </label>
-                ))}
-              </div>
-              {draft.audience.groups.includes('leads') && (
-                <div className="flex flex-wrap gap-2 items-center text-sm"><span className="text-neutral-600">Leads at:</span>
-                  <button type="button" className="rev-chip" aria-pressed={draft.audience.stages.length === 0} onClick={() => setDraft({ ...draft, audience: { ...draft.audience, stages: [] } })}>Any stage</button>
-                  {STAGES.map((st) => <button key={st.v} type="button" className="rev-chip" aria-pressed={draft.audience.stages.includes(st.v)} onClick={() => setDraft({ ...draft, audience: { ...draft.audience, stages: toggle(draft.audience.stages, st.v) } })}>{st.l}</button>)}
+              <div>
+                <div className="text-sm font-semibold mb-2">Choose a list</div>
+                <div className="rev-campaign-lists">
+                  {LISTS.map((l) => (
+                    <button key={l.id} type="button" className="rev-campaign-list" aria-pressed={listOf(draft.audience.list === 'picked' && pickFrom ? { ...draft.audience, ...pickFrom } : draft.audience) === l.id} onClick={() => chooseList(l.id)}>
+                      <strong>{l.label}</strong><span>{l.hint}</span>
+                    </button>
+                  ))}
                 </div>
-              )}
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.audience.skipInSequence} onChange={(e) => setDraft({ ...draft, audience: { ...draft.audience, skipInSequence: e.target.checked } })} />Skip people already getting follow-up emails</label>
+                {draft.audience.list === 'picked' && <p className="text-sm mt-2"><strong>Your own pick:</strong> {draft.audience.contactIds.length} ticked. <button type="button" className="rev-link" onClick={() => chooseList(LISTS.find((l) => pickFrom && l.list === pickFrom.list && l.groups.join() === pickFrom.groups.join())?.id ?? 'leads')}>Undo my changes</button></p>}
+              </div>
+              <div className="flex flex-wrap gap-2 items-center text-sm">
+                {KINDS.map((k) => <button key={k.v} type="button" className="rev-chip" aria-pressed={draft.audience.kind === k.v} onClick={() => setAudience({ kind: k.v })}>{k.l}</button>)}
+              </div>
+              {draft.audience.kind === 'person' && <p className="rev-action-hint">UK rules: individuals can only get marketing emails if they're your customers (or have said yes). Individual leads are left out for you.</p>}
+              <details className="text-sm">
+                <summary className="cursor-pointer text-neutral-600">More filters</summary>
+                <div className="flex flex-col gap-3 mt-2">
+                  {draft.audience.groups.includes('leads') && (
+                    <div className="flex flex-wrap gap-2 items-center"><span className="text-neutral-600">Leads at:</span>
+                      <button type="button" className="rev-chip" aria-pressed={draft.audience.stages.length === 0} onClick={() => setAudience({ stages: [] })}>Any stage</button>
+                      {STAGES.map((st) => <button key={st.v} type="button" className="rev-chip" aria-pressed={draft.audience.stages.includes(st.v)} onClick={() => setAudience({ stages: toggle(draft.audience.stages, st.v) })}>{st.l}</button>)}
+                    </div>
+                  )}
+                  {draft.audience.list !== 'in_sequence' && <label className="flex items-center gap-2"><input type="checkbox" checked={draft.audience.skipInSequence} onChange={(e) => setAudience({ skipInSequence: e.target.checked })} />Skip people already getting follow-up emails</label>}
+                </div>
+              </details>
               <div className="rev-campaign-count" role="status">
                 {preview ? <><span className="rev-campaign-big">{preview.will_send}</span> {preview.will_send === 1 ? 'person' : 'people'} will get it
                   {left > 0 && <span className="block text-neutral-600 text-xs mt-1">Left out: {[preview.skipped.suppressed && `${preview.skipped.suppressed} unsubscribed or blocked`, preview.skipped.not_company && `${preview.skipped.not_company} not a company (UK rules)`, preview.skipped.in_sequence && `${preview.skipped.in_sequence} in follow-ups`].filter(Boolean).join(' · ')}</span>}</>
                   : <span className="text-neutral-600">Counting…</span>}
+              </div>
+              <div>
+                <button type="button" className="rev-link text-sm" aria-expanded={showPeople} onClick={() => setShowPeople((v) => !v)}>{showPeople ? 'Hide the list' : 'See who, and untick anyone'}</button>
+                {showPeople && (people === null ? <p className="text-neutral-600 text-sm mt-2">Loading…</p> : (
+                  <ul className="rev-campaign-people mt-2" aria-label="People on this list">
+                    {people.length === 0 && <li className="text-neutral-600">Nobody on this list yet.</li>}
+                    {people.map((p) => {
+                      const on = !p.reason && (draft.audience.list !== 'picked' || draft.audience.contactIds.includes(p.contact_id));
+                      return (
+                        <li key={p.contact_id} className={p.reason ? 'is-out' : ''}>
+                          <label className="flex items-center gap-3">
+                            <input type="checkbox" checked={on} disabled={Boolean(p.reason)} onChange={() => tick(p)} aria-label={`Send to ${p.contact_name || p.email}`} />
+                            <span className="min-w-0"><span className="block truncate font-medium">{p.contact_name || p.email}{p.company && p.company !== p.contact_name ? ` · ${p.company}` : ''}</span>
+                              <span className="block truncate text-xs text-neutral-500">{p.reason ? `${WHY[p.reason]} · ` : ''}{p.email}{p.score !== null ? ` · score ${p.score}` : ''}{p.customer ? ' · customer' : ''}</span></span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>))}
               </div>
               <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !preview?.will_send} onClick={() => void go('send')}>Next: check & send</button><button type="button" className="btn-secondary" onClick={() => setStep('write')}>Back</button></div>
             </div>
@@ -211,7 +279,8 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 </div>
                 {preview && preview.sample.length > 1 && <div className="flex items-center gap-2 text-sm mt-2"><button type="button" className="rev-chip" aria-label="Previous person" onClick={() => setSample((sample + preview.sample.length - 1) % preview.sample.length)}>‹</button><span className="text-neutral-600">As {person.contact_name || person.email} sees it</span><button type="button" className="rev-chip" aria-label="Next person" onClick={() => setSample((sample + 1) % preview.sample.length)}>›</button></div>}
               </div>
-              <div className="flex flex-wrap gap-2 items-center"><button type="button" className="btn-secondary" disabled={busy || !s.senderEmail} onClick={() => void sendTest()}>Send me a test</button>{s.senderEmail && <span className="text-neutral-500 text-xs">Goes to {s.senderEmail}</span>}</div>
+              <div><div className="flex flex-wrap gap-2 items-center"><button type="button" className="btn-secondary" disabled={busy || !s.steps.mailbox || !s.steps.allowed} onClick={() => void sendTest()}>Send me a test</button></div>
+                <p className="rev-action-hint">{s.steps.mailbox ? `Sends one copy to ${s.senderEmail} only, within 15 minutes.` : 'Needs your Outlook connected first (steps below).'}</p></div>
               <fieldset className="flex flex-col gap-2 text-sm">
                 <legend className="font-semibold">When</legend>
                 <label className="flex items-center gap-2"><input type="radio" name="when" checked={!later} onChange={() => setLater('')} />Now</label>
@@ -222,7 +291,9 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
               {confirming?.kind === 'send'
                 ? <div className="rev-campaign-confirm" role="alertdialog" aria-label="Confirm send"><p>Send to <strong>{preview?.will_send ?? 0} people</strong> from {s.senderEmail}{later ? `, starting ${when(new Date(later).toISOString())}` : ''}?</p>
                   <div className="flex gap-2 mt-2"><button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>Yes, send</button><button type="button" className="btn-secondary" onClick={() => setConfirming(null)}>Not yet</button></div></div>
-                : <div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !s.ready || !preview?.will_send} title={s.ready ? undefined : 'Turn sending on in Follow-up emails first'} onClick={() => setConfirming({ kind: 'send' })}>{later ? 'Schedule' : 'Send'} to {preview?.will_send ?? 0} people</button><button type="button" className="btn-secondary" onClick={() => setStep('who')}>Back</button></div>}
+                : <div><div className="flex flex-wrap gap-2"><button type="button" className="btn-primary" disabled={busy || !s.ready || !preview?.will_send} onClick={() => setConfirming({ kind: 'send' })}>{later ? 'Schedule' : 'Send'} to {preview?.will_send ?? 0} people</button><button type="button" className="btn-secondary" onClick={() => setStep('who')}>Back</button></div>
+                  {s.ready ? <p className="rev-action-hint">You'll be asked to confirm before anything is sent.</p> : <div className="mt-3"><ReadySteps steps={s.steps} /></div>}</div>}
+                {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700 rev-done'}`}>{notice.text}</p>}
             </div>
           )}
         </div>
@@ -274,5 +345,23 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
         </div>
       )}
     </section>
+  );
+};
+
+// Plain steps to get sending working, ticked off as they're done.
+const ReadySteps: React.FC<{ steps: { mailbox: boolean; allowed: boolean; details: boolean; on: boolean } }> = ({ steps }) => {
+  const toSettings = () => document.getElementById('email-sequences-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const items: [boolean, string][] = [
+    [steps.mailbox, 'Connect your Outlook (REV page), then choose it under Send from'],
+    [steps.allowed, 'Press Allow sending'],
+    [steps.details, 'Add your sender name and business address (Sender and limits)'],
+    [steps.on, 'Turn sending on'],
+  ];
+  return (
+    <div className="rev-campaign-ready mt-3" role="note">
+      <strong>To send, finish these in Follow-up emails:</strong>
+      <ul>{items.map(([done, text]) => <li key={text}><span aria-hidden="true">{done ? '✅' : '⬜'}</span><span className={done ? 'line-through opacity-60' : ''}>{text}</span><span className="sr-only">{done ? ' (done)' : ' (to do)'}</span></li>)}</ul>
+      <button type="button" className="rev-link mt-2" onClick={toSettings}>Take me there</button>
+    </div>
   );
 };

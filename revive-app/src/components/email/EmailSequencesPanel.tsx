@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT, DEFAULT_SETTINGS, MAX_ATTACHMENT_BYTES, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
+import { ActionToast } from '@/components/email/ActionToast';
 import '@/styles/rev-brand.css';
 
 // Follow-up emails (Email Automation). Leads are added from the Leads list; this panel sets up the
@@ -76,7 +77,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   const saveSettings = (enabled: boolean) => run({
     action: 'settings', requestId: newId(), enabled, dailyLimit: settings.dailyLimit, sendFromHour: settings.sendFromHour, sendUntilHour: settings.sendUntilHour,
     senderName: settings.senderName?.trim() || null, businessAddress: settings.businessAddress?.trim() || null, expectedVersion: state?.settings.version ?? 0,
-  }, enabled ? 'Sending is on.' : 'Saved. Sending is off.');
+  }, enabled ? 'Saved. Sending is on.' : 'Saved. Sending is off.');
   // Sender form Save: the settings, then the signature if it changed.
   const saveSenderForm = async () => {
     const ok = await saveSettings(state?.settings.enabled ?? false);
@@ -167,7 +168,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
         {saved.senderStatus === 'ok' && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
       </div>
 
-      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
+      {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700 rev-done'}`}>{notice.text}</p>}
+      <ActionToast notice={notice} />
 
       <div className="mt-4 flex flex-wrap gap-2">
         {saved.enabled
@@ -175,6 +177,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           : <button type="button" className="btn-primary" disabled={busy || !canEnable} title={canEnable ? undefined : 'Add your sender name and address first'} onClick={() => void saveSettings(true)}>Turn sending on</button>}
         <button type="button" className="btn-secondary" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>Sender and limits</button>
       </div>
+      <p className="rev-action-hint">{saved.enabled ? 'Emails go out automatically in your sending hours. Turn off to pause everything.' : canEnable ? 'Turning on lets REV send your follow-ups and campaigns from your mailbox.' : 'To turn sending on, first add your sender name and business address under Sender and limits.'}</p>
 
       {showSettings && (
         <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSenderForm(); }}>
@@ -184,7 +187,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
-          <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
+          <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            <p className="rev-action-hint">Saves your sender name, address, limits and signature. Doesn't send anything.</p>
+            {notice && <p role="status" className={`mt-2 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700 rev-done'}`}>{notice.text}</p>}</div>
         </form>
       )}
 
@@ -224,7 +229,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <p className="text-neutral-600 text-xs">Use Insert to add the lead's first name or company. Attach up to 3 files per email (2.5 MB in total). Your address and an unsubscribe link are added to every email.</p>
           <div className="flex flex-wrap gap-2">
             {editing.steps.length < MAX_STEPS && editing.steps[editing.steps.length - 1].delayDays + 3 <= MAX_DAY && <button type="button" className="btn-secondary" onClick={() => setEditing({ ...editing, steps: [...editing.steps, blankStep(editing.steps[editing.steps.length - 1].delayDays + 3)] })}>+ Add email</button>}
-            <button type="submit" className="btn-primary" disabled={busy || !valid}>Save sequence</button>
+            <button type="submit" className="btn-primary" disabled={busy || !valid} title="Saves these emails. Nobody is emailed until you add leads.">Save sequence</button>
             <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
           </div>
         </form>
