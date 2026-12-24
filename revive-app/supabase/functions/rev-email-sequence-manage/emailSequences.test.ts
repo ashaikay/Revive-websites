@@ -4,7 +4,7 @@ import { handleManage } from './manageBoundary.ts';
 import { handleEnrol } from '../rev-email-sequence-enrol/enrolBoundary.ts';
 import { refusalFromDatabase } from '../_shared/emailSequenceBoundary.ts';
 import { composeEmail, personalise } from '../rev-email-sequence-run/composeEmail.ts';
-import { isRevMailbox } from '../rev-email-sequence-run/emailDesign.ts';
+import { REV_LOGO_URL, isRevMailbox } from '../rev-email-sequence-run/emailDesign.ts';
 import { runSequences } from '../rev-email-sequence-run/runSequences.ts';
 import { MailPermissionMissing, readInboxSenders, refreshMailToken, sendGraphMail } from '../rev-email-sequence-run/graphMailSender.ts';
 import { handleUnsubscribe } from '../rev-email-unsubscribe/unsubscribeBoundary.ts';
@@ -203,7 +203,7 @@ test('token refresh asks for reply checking, and falls back to sending only if t
   assert.equal(ok.canReadReplies, false); assert.equal(scopes.length, 3); assert.match(scopes[0], /Mail\.Read\b/); assert.match(scopes[1], /Mail\.ReadBasic/); assert.doesNotMatch(scopes[2], /Read/);
 });
 
-test('emails REV starts carry no pictures; REV WEB campaigns read like a letter, others keep their name as a header', async () => {
+test('the REV WEB logo goes only on email from the REV WEB mailbox; campaigns get the full header', async () => {
   assert.equal(isRevMailbox('Info@ReviveMentors.com'), true);
   for (const other of ['jo@bright.care', 'x@notrevivementors.com', 'x@revivementors.com.evil.test', null]) assert.equal(isRevMailbox(other), false);
   const run = async (revBrand: boolean) => {
@@ -213,8 +213,8 @@ test('emails REV starts carry no pictures; REV WEB campaigns read like a letter,
     return html;
   };
   const [letter, campaign] = await run(true);
-  for (const html of [letter, campaign]) { assert.ok(!html.includes('<img')); assert.match(html, /^<div/); }
+  assert.ok(letter.includes(REV_LOGO_URL) && campaign.includes(REV_LOGO_URL)); assert.match(letter, /^<div/); assert.match(campaign, /^<table/);
   const others = await run(false);
-  for (const html of others) { assert.ok(!html.includes('<img')); assert.match(html, /1 High St, Leeds/); assert.match(html, new RegExp(`#unsubscribe=${tok}`)); }
+  for (const html of others) { assert.ok(!html.includes(REV_LOGO_URL)); assert.match(html, /1 High St, Leeds/); assert.match(html, new RegExp(`#unsubscribe=${tok}`)); }
   assert.match(others[1], /color:#ffffff">Bright Care</);
 });

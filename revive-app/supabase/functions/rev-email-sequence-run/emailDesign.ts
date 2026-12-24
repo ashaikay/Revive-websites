@@ -1,13 +1,12 @@
 // How REV's outgoing emails look. Tables and inline styles only, because Outlook ignores most CSS.
-// Email REV starts goes out without pictures: it reads like a personal note and there is nothing for a spam filter
-// to block. The REV WEB logo appears only in replies from REV WEB's own mailbox (see signatureHtml).
+// The REV WEB logo appears only on email from REV WEB's own mailbox. Every other business gets the same
+// layout with its own name, never REV WEB's logo.
 export const REV_LOGO_URL = 'https://rev11.netlify.app/email/rev-web-logo.gif';
 const NAVY = '#010524'; // the logo's own background, so its edges don't show
 const SANS = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 const SERIF = "Georgia,'Times New Roman',serif";
 
-// letter = one-to-one follow-up; campaign = one email to many people, with the business's name as a header.
-// REV WEB's own campaigns use the letter look too.
+// letter = one-to-one follow-up; campaign = one email to many people, with a full header.
 export type EmailStyle = 'letter' | 'campaign';
 export interface EmailParts { body: string; signature: string; senderName: string; businessAddress: string; unsubscribeUrl: string; style: EmailStyle; revBrand: boolean; }
 
@@ -15,7 +14,7 @@ export const isRevMailbox = (email: unknown): boolean => typeof email === 'strin
 
 export const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // Escape, keep line breaks, and make web links clickable (http/https only; nothing else becomes a link).
-// The https:// is left out of the words, so most links fit on one line of a phone.
+// Links wrap and leave out https://, so a long one never makes the email wider than a phone.
 export function toHtml(text: string): string {
   return escapeHtml(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (url) => `<a href="${url}" style="color:#4338ca;text-decoration:underline;word-break:break-word;overflow-wrap:anywhere">${url.replace(/^https?:\/\//, '')}</a>`).replace(/\r?\n/g, '<br>');
 }
@@ -34,10 +33,11 @@ export function signatureHtml(signature: string, revBrand: boolean): string {
 
 export function renderEmail(e: EmailParts): string {
   const footer = `<p style="margin:0;font:400 12px/1.7 ${SANS};color:#6b7183">${escapeHtml(e.senderName)}<br>${escapeHtml(e.businessAddress)}<br>Don't want these emails? Reply "no thanks", or press <a href="${escapeHtml(e.unsubscribeUrl)}" style="color:#6b7183;text-decoration:underline">Unsubscribe</a></p>`;
-  if (e.style === 'letter' || e.revBrand) {
-    return `<div style="max-width:600px">${paragraphs(e.body)}${signatureHtml(e.signature, false)}<div style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid #e6e8f0">${footer}</div></div>`;
+  if (e.style === 'letter') {
+    return `<div style="max-width:600px">${paragraphs(e.body)}${signatureHtml(e.signature, e.revBrand)}<div style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid #e6e8f0">${footer}</div></div>`;
   }
-  const header = `<span style="font:400 24px/1.3 ${SERIF};color:#ffffff">${escapeHtml(e.senderName)}</span>`;
+  // The header already carries the logo, so the sign-off is words only.
+  const header = e.revBrand ? logo(150, 143) : `<span style="font:400 24px/1.3 ${SERIF};color:#ffffff">${escapeHtml(e.senderName)}</span>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eceef3"><tr><td align="center" style="padding:28px 10px">`
     + `<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff">`
     + `<tr><td align="center" bgcolor="${NAVY}" style="background-color:${NAVY};padding:30px 24px 26px">${header}</td></tr>`
