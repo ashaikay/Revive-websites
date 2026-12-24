@@ -141,7 +141,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
         </div>
         {!draft && <button type="button" className="btn-primary" onClick={() => open()}>+ New campaign</button>}
       </div>
-      {!s.ready && <p className="rev-campaign-hint mt-3">Before you send: turn sending on and allow Outlook in <strong>Follow-up emails</strong>. You can write campaigns now.</p>}
+      {!s.ready && <p className="rev-campaign-hint mt-3">Before you send: turn sending on and connect your mailbox in <strong>Follow-up emails</strong>. You can write campaigns now.</p>}
       {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm ${notice.tone === 'error' ? 'text-red-700' : 'text-green-700'}`}>{notice.text}</p>}
 
       {draft && (
@@ -218,7 +218,7 @@ export const EmailCampaignsPanel: React.FC<{ workspaceId: string; api?: EmailCam
                 <label className="flex items-center gap-2 flex-wrap"><input type="radio" name="when" checked={Boolean(later)} onChange={() => { const t = new Date(Date.now() + 86400000); t.setHours(s.sendFromHour, 0, 0, 0); setLater(new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16)); }} />Later
                   {later && <input type="datetime-local" aria-label="Start sending at" value={later} onChange={(e) => setLater(e.target.value)} />}</label>
               </fieldset>
-              <p className="text-neutral-600 text-sm">Sent gently between {s.sendFromHour}:00 and {s.sendUntilHour}:00, up to {s.campaignDailyLimit} a day, so Outlook stays happy. Weekdays only, not England and Wales bank holidays. {preview ? (days === 1 ? 'Done within a working day.' : `Takes about ${days} working days.`) : ''}</p>
+              <p className="text-neutral-600 text-sm">Sent gently between {s.sendFromHour}:00 and {s.sendUntilHour}:00, up to {s.campaignDailyLimit} a day, so your mailbox provider stays happy. Weekdays only, not England and Wales bank holidays. {preview ? (days === 1 ? 'Done within a working day.' : `Takes about ${days} working days.`) : ''}</p>
               {confirming?.kind === 'send'
                 ? <div className="rev-campaign-confirm" role="alertdialog" aria-label="Confirm send"><p>Send to <strong>{preview?.will_send ?? 0} people</strong> from {s.senderEmail}{later ? `, starting ${when(new Date(later).toISOString())}` : ''}?</p>
                   <div className="flex gap-2 mt-2"><button type="button" className="btn-primary" disabled={busy} onClick={() => void start()}>Yes, send</button><button type="button" className="btn-secondary" onClick={() => setConfirming(null)}>Not yet</button></div></div>

@@ -1,3 +1,4 @@
+import type { OptOutSource, SameCompany } from '@/services/doNotContact';
 import { supabaseClient } from '@/data/supabaseClient';
 
 /** REV Lead Generation: manual Find leads. Search, review queue, keep / skip. Never sends anything. */
@@ -186,6 +187,7 @@ export interface Lead {
   opportunityId: string; title: string; stage: string; source: string; createdAt: string; nextActionAt: string | null;
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
   website?: string | null; qualityScore?: number | null;
+  blocked?: { source: OptOutSource; match: SameCompany | null } | null;
   note?: string | null; wonAt?: string | null; isCompany?: boolean; companyNumber?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number; opener?: string | null;
 }
 
