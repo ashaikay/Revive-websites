@@ -96,7 +96,7 @@ test('sendMail posts one message from the signed-in mailbox and needs 202', asyn
   await sendGraphMail('tok', composeEmail(claim, links), f);
   assert.equal(calls[0].url, 'https://graph.microsoft.com/v1.0/me/sendMail');
   const body = JSON.parse(String(calls[0].init.body));
-  assert.deepEqual(body.message.toRecipients, [{ emailAddress: { address: 'jo@acme.co.uk' } }]); assert.match(body.message.body.content, /Unsubscribe/);
+  assert.deepEqual(body.message.toRecipients, [{ emailAddress: { address: 'jo@acme.co.uk' } }]); assert.match(body.message.body.content, /Unsubscribe/); assert.match(body.message.body.content, /Reply "no thanks"/);
   await assert.rejects(sendGraphMail('tok', composeEmail(claim, links), (async () => new Response(null, { status: 403 })) as unknown as typeof fetch));
 });
 test('unsubscribe: POST with a valid token only', async () => {

@@ -22,6 +22,7 @@ const api = (s: InboxState, reply: Awaited<ReturnType<LeadInboxApi['reply']>> = 
   reply: vi.fn(async (_w: string, _m: string, _b: string, _r: string) => reply),
   setStatus: vi.fn(async (_w: string, _m: string, _s: 'new' | 'done') => true),
   freeTimes: vi.fn(async (_w: string) => [{ startAt: '2030-01-08T10:00:00.000Z', endAt: '2030-01-08T10:30:00.000Z' }]),
+  doNotContact: vi.fn(async (_w: string, _c: string) => true),
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -51,6 +52,18 @@ describe('Leads Inbox', () => {
     await waitFor(() => expect(a.reply).toHaveBeenCalledTimes(1));
     expect(a.reply.mock.calls[0][1]).toBe(m1);
     expect(await screen.findByText('Sent from your Outlook.')).toBeInTheDocument();
+  });
+  it('puts someone on the do-not-contact list after a yes, and says so once they are on it', async () => {
+    const a = api(state());
+    render(<LeadInboxPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open conversation with Jo Smith' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Do not contact' }));
+    expect(a.doNotContact).not.toHaveBeenCalled();
+    a.load.mockResolvedValue(state({ conversations: [{ ...state().conversations[0], blocked: true }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, do not contact' }));
+    expect(await screen.findByText('On your do-not-contact list. Follow-ups and campaigns are off.')).toBeInTheDocument();
+    expect(a.doNotContact).toHaveBeenCalledWith(ws, c1);
+    expect(screen.queryByRole('button', { name: 'Do not contact' })).not.toBeInTheDocument();
   });
   it('explains a refused reply and keeps the text', async () => {
     const a = api(state(), { ok: false, code: 'mailbox_unavailable' });

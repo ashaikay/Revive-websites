@@ -31,7 +31,7 @@ export function signatureHtml(signature: string, revBrand: boolean): string {
 }
 
 export function renderEmail(e: EmailParts): string {
-  const footer = `<p style="margin:0;font:400 12px/1.7 ${SANS};color:#6b7183">${escapeHtml(e.senderName)}<br>${escapeHtml(e.businessAddress)}<br>Don't want these emails? <a href="${escapeHtml(e.unsubscribeUrl)}" style="color:#6b7183;text-decoration:underline">Unsubscribe</a></p>`;
+  const footer = `<p style="margin:0;font:400 12px/1.7 ${SANS};color:#6b7183">${escapeHtml(e.senderName)}<br>${escapeHtml(e.businessAddress)}<br>Don't want these emails? Reply "no thanks", or press <a href="${escapeHtml(e.unsubscribeUrl)}" style="color:#6b7183;text-decoration:underline">Unsubscribe</a></p>`;
   if (e.style === 'letter') {
     return `<div style="max-width:600px">${paragraphs(e.body)}${signatureHtml(e.signature, e.revBrand)}<div style="margin:28px 0 0;padding:16px 0 0;border-top:1px solid #e6e8f0">${footer}</div></div>`;
   }
