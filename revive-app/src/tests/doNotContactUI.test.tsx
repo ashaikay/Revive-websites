@@ -60,7 +60,7 @@ describe('Do not contact', () => {
     expect(await screen.findByText('Only an owner or admin can take someone off the list.')).toBeInTheDocument();
     cleanup(); answers.list_rev_do_not_contact = [];
     render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
-    expect(await screen.findByText('Nobody has opted out.')).toBeInTheDocument();
+    expect(await screen.findByText('Nobody is on the list.')).toBeInTheDocument();
     cleanup(); answers.list_rev_do_not_contact = new Error('down');
     render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The list could not be loaded.'));

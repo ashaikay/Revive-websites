@@ -39,7 +39,7 @@ Deno.serve((request) => handleInboxAssist(request, {
             betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
           });
           if (response.stop_reason !== 'end_turn') throw new Error('No usable draft');
-          const text = response.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+          const text = response.content.map((block: { type: string; text?: string }) => (block.type === 'text' ? block.text ?? '' : '')).join('');
           return { value: JSON.parse(text), model: response.model, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
         },
         finish: async (workspaceId, draftId, result) => { await rpc('finish_rev_inbox_assist', { target_workspace_id: workspaceId, target_draft_id: draftId, target_result: result }); },
@@ -47,7 +47,7 @@ Deno.serve((request) => handleInboxAssist(request, {
     } catch (error) {
       if (error instanceof SequenceRefusal) throw error;
       // Name and status only: never the customer's words.
-      console.log(JSON.stringify({ event: 'inbox_assist_failed', errorName: error instanceof Error ? error.name : 'unknown', status: error instanceof Anthropic.APIError ? error.status : undefined }));
+      console.log(JSON.stringify({ event: 'inbox_assist_failed', errorName: error instanceof Error ? error.name : 'unknown', status: error instanceof Anthropic.APIError ? (error as { status?: number }).status : undefined }));
       throw new SequenceRefusal('failed');
     }
   },

@@ -40,6 +40,7 @@ Deno.serve(async (request) => {
       recordReplies: async (workspaceId, replies, checkedAt, status) => { await rpc('record_rev_email_replies', { target_workspace_id: workspaceId, target_replies: replies, target_checked_at: checkedAt, target_status: status }); },
       inboxSince: (workspaceId) => rpc('get_rev_lead_inbox_since', { target_workspace_id: workspaceId }),
       recordInbox: async (workspaceId, messages, checkedAt, status) => { await rpc('record_rev_lead_inbox', { target_workspace_id: workspaceId, target_messages: messages, target_checked_at: checkedAt, target_status: status }); },
+      recordBounces: async (workspaceId, bounces) => { await rpc('record_rev_email_bounces', { target_workspace_id: workspaceId, target_bounces: bounces }); },
       record: async (sendId, outcome, messageId) => { await rpc('record_rev_email_sequence_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); },
       claimCampaign: (limit, workspaceId) => rpc('claim_rev_email_campaign_sends', { target_limit: limit, target_workspace_id: workspaceId }),
       recordCampaign: async (sendId, outcome, messageId) => { await rpc('record_rev_email_campaign_send', { target_send_id: sendId, target_outcome: outcome, target_provider_message_id: messageId }); },

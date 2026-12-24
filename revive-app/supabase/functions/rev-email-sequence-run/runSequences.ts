@@ -7,9 +7,10 @@ export interface MailSender {
   // Present only when the mailbox allowed REV to see who replied (Mail.ReadBasic).
   readReplies?(since: string): Promise<{ replies: { email: string; receivedAt: string }[]; checkedAt: string }>;
   // Present only when the mailbox allowed REV to read messages (Mail.Read), for the Leads Inbox.
-  readInbox?(since: string): Promise<{ messages: InboxMessageIn[]; checkedAt: string }>;
+  readInbox?(since: string): Promise<{ messages: InboxMessageIn[]; bounces?: BounceIn[]; checkedAt: string }>;
 }
 export interface InboxMessageIn { id: string; email: string; name: string | null; subject: string | null; body: string; receivedAt: string; }
+export interface BounceIn { emails: string[]; permanent: boolean; receivedAt: string; }
 export interface RunDependencies {
   provider: string | undefined;           // unset/'off' = nothing is claimed or sent
   unsubscribePage: string | undefined;
@@ -27,6 +28,7 @@ export interface RunDependencies {
   recordReplies?(workspaceId: string, replies: { email: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
   inboxSince?(workspaceId: string): Promise<unknown>; // ISO time to read the inbox from
   recordInbox?(workspaceId: string, messages: { id: string; email: string; name: string | null; subject: string | null; body: string; received_at: string }[], checkedAt: string | null, status: 'on' | 'needs_permission'): Promise<void>;
+  recordBounces?(workspaceId: string, bounces: { emails: string[]; permanent: boolean; received_at: string }[]): Promise<void>;
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const isClaim = (v: unknown, workspaceId: string): v is ClaimedSend => {
@@ -83,6 +85,8 @@ async function checkInbox(workspaceId: string, sender: MailSender, deps: RunDepe
     const since = await deps.inboxSince(workspaceId);
     if (typeof since !== 'string' || !Number.isFinite(Date.parse(since))) return;
     const found = await sender.readInbox(since);
+    // Bounces first: if saving them fails, the time isn't moved on, so the next run sees them again.
+    if (deps.recordBounces && found.bounces?.length) await deps.recordBounces(workspaceId, found.bounces.slice(0, 500).map((b) => ({ emails: b.emails, permanent: b.permanent, received_at: b.receivedAt })));
     await deps.recordInbox(workspaceId, found.messages.slice(0, 500).map((m) => ({ id: m.id, email: m.email, name: m.name, subject: m.subject, body: m.body, received_at: m.receivedAt })), found.checkedAt, 'on');
   } catch { /* try again next run */ }
 }

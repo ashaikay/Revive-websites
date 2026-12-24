@@ -42,6 +42,8 @@ END $$;
 SELECT 'edit ok' AS step;
 
 -- The opening line reaches the email claim.
+-- Any day of the week: the weekend and bank holiday pause has its own test.
+CREATE OR REPLACE FUNCTION rev_email_private.is_quiet_day(tz text, at timestamptz DEFAULT now()) RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS 'select false';
 SELECT set_config('request.jwt.claims', '', true);
 DO $$
 DECLARE w uuid := (SELECT id FROM ed_ids WHERE key='ws'); o uuid := (SELECT id FROM ed_ids WHERE key='owner'); opp uuid; seq uuid; c uuid; out jsonb;
