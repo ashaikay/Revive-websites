@@ -108,7 +108,7 @@ Prices and the package builder maths are unchanged. Lead generation is described
 The preview build was failing on main since the REV intake was added to src/script.js; preview.mjs now strips
 that code, so deploy previews still save and send nothing.
 
-## 22 December 2026: tidier package builder and managed packages
+## 22 December 2026: tidier package builder
 Mike asked for less writing and better type. Extras are now collapsed rows that show what has been picked
 (e.g. "+£49"), wording is cut by about a third, and small capital labels are gone. All prices, choices,
-deposit maths and what gets sent with a quote request are unchanged. Previews build again with the buy pages.
+deposit maths and what gets sent with a quote request are unchanged. The managed packages section was removed separately in PR 52.
