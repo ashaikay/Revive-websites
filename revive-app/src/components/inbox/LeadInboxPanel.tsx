@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { formatTime, leadInboxApi, timesText, type Conversation, type InboxState, type LeadInboxApi } from '@/services/leadInboxClient';
 
 const REFUSED: Record<string, string> = {
-  mailbox_unavailable: 'Your Outlook needs reconnecting. Press Reconnect next to your mailbox below.',
+  mailbox_unavailable: 'Your Outlook needs reconnecting. Press Reconnect next to your mailbox in Follow-up emails.',
   not_allowed: 'You do not have access to Leads in this business.',
   stale: 'This message has changed. Refresh and try again.',
   send_failed: 'Outlook did not send it. Try again in a minute.',
@@ -73,10 +73,10 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
       </div>
 
       {failed && <p className="mt-3 text-sm text-red-700" role="alert">Could not load your inbox. Refresh the page.</p>}
-      {state && !state.mailbox && <p className="mt-3 text-sm text-neutral-700">Connect your Outlook below and replies from your leads show here.</p>}
+      {state && !state.mailbox && <p className="mt-3 text-sm text-neutral-700">Open Outlook settings at the top of this page to connect, and replies from your leads show here.</p>}
       {state?.mailbox && state.status !== 'on' && (
         <p className="mt-3 text-sm rounded border border-amber-300 bg-amber-50 p-3 text-amber-950" role="alert">
-          Press <strong>Reconnect</strong> next to your mailbox below, so REV can show your leads&apos; replies here.
+          Press <strong>Reconnect</strong> next to your mailbox in Follow-up emails, so REV can show your leads&apos; replies here.
         </p>
       )}
       {state?.mailbox && state.status === 'on' && state.conversations.length === 0 && (

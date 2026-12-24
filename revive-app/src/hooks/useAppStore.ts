@@ -17,6 +17,11 @@ interface AppState {
   clearTenantState: () => void;
 }
 
+// Remember the business you last opened, so rev11 reopens it instead of the first one in the list.
+const LAST_WORKSPACE_KEY = 'rev.lastWorkspaceId';
+const rememberWorkspace = (id: string) => { try { window.localStorage.setItem(LAST_WORKSPACE_KEY, id); } catch { /* private mode */ } };
+const lastWorkspace = () => { try { return window.localStorage.getItem(LAST_WORKSPACE_KEY); } catch { return null; } };
+
 export const useAppStore = create<AppState>((set) => ({
   currentUser: mockCurrentUser,
   currentWorkspaceId: mockWorkspaces[0].id, // Default to first workspace
@@ -28,14 +33,16 @@ export const useAppStore = create<AppState>((set) => ({
     set({ currentWorkspaceId: workspaceId }),
   
   switchWorkspace: (workspaceId: string) => {
-    set((state) => state.workspaces.some((workspace) => workspace.id === workspaceId)
-      ? { currentWorkspaceId: workspaceId }
-      : state);
+    set((state) => {
+      if (!state.workspaces.some((workspace) => workspace.id === workspaceId)) return state;
+      rememberWorkspace(workspaceId);
+      return { currentWorkspaceId: workspaceId };
+    });
   },
   setLiveContext: ({ user, workspaces }) => set({
     currentUser: user,
     workspaces,
-    currentWorkspaceId: workspaces[0]?.id ?? '',
+    currentWorkspaceId: workspaces.find((w) => w.id === lastWorkspace())?.id ?? workspaces[0]?.id ?? '',
     isInitializing: false,
     initializationError: null,
   }),

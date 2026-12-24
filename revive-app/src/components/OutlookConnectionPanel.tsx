@@ -20,7 +20,7 @@ async function loadMetadata(workspaceId:string):Promise<Metadata>{
     if(error)throw new Error('Calendar metadata unavailable');return data;
   });
 }
-export function OutlookConnectionPanel({workspaceId,userId,callback=false}:{workspaceId:string;userId:string;callback?:boolean}) {
+export function OutlookConnectionPanel({workspaceId,userId,callback=false,returnHref='/#rev'}:{workspaceId:string;userId:string;callback?:boolean;returnHref?:string}) {
   const [allowed,setAllowed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[done,setDone]=useState(false);
   const [metadataStatus,setMetadataStatus]=useState<'loading'|'ready'|'error'>('loading');
   const [metadata,setMetadata]=useState<Metadata>({connections:[],calendars:[]});
@@ -41,7 +41,7 @@ export function OutlookConnectionPanel({workspaceId,userId,callback=false}:{work
     })();
     return()=>{mounted=false;};
   },[workspaceId,userId,enabled,callback]);
-  if(!enabled)return callback?<div className="card p-6">Outlook connection setup is unavailable. <a href="/#rev">Return to REV</a></div>:null;
+  if(!enabled)return callback?<div className="card p-6">Outlook connection setup is unavailable. <a href={returnHref}>{returnHref === "/#growth" ? "Return to Leads" : "Return to REV"}</a></div>:null;
   if(!callback&&!allowed)return null;
   const execute=async()=>{
     if(locked.current||done)return;locked.current=true;setBusy(true);setMessage('');
@@ -128,7 +128,7 @@ export function OutlookConnectionPanel({workspaceId,userId,callback=false}:{work
     <p className="text-sm text-neutral-600 my-3">Use the selected calendar to check availability. Bookings remain disabled.</p>
     {callback&&message&&<p role="status" className="my-3">{message}</p>}
     {callback&&!done&&<button className="btn-secondary" disabled={busy} onClick={()=>void execute()}>{busy?'Please wait...':'SAVE OUTLOOK AUTHORIZATION'}</button>}
-    {callback?<a className="block mt-4" href="/#rev">Return to REV</a>:metadataStatus==='loading'?<p className="my-3" role="status">Loading Outlook connections...</p>:metadataStatus==='error'?<div className="my-3"><p role="alert">{message}</p><button className="btn-secondary mt-3" onClick={()=>void reloadMetadata()}>RETRY LOADING CONNECTIONS</button></div>:<>
+    {callback?<a className="block mt-4" href={returnHref}>{returnHref === "/#growth" ? "Return to Leads" : "Return to REV"}</a>:metadataStatus==='loading'?<p className="my-3" role="status">Loading Outlook connections...</p>:metadataStatus==='error'?<div className="my-3"><p role="alert">{message}</p><button className="btn-secondary mt-3" onClick={()=>void reloadMetadata()}>RETRY LOADING CONNECTIONS</button></div>:<>
       {message&&<p role="status" className="my-3">{message}</p>}
       <div className="rounded-lg border border-primary-200 bg-primary-50 p-3 text-sm">
         <p className="font-semibold text-neutral-900">Selected Outlook calendar</p>

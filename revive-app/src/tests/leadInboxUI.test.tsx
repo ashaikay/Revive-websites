@@ -36,7 +36,7 @@ describe('Leads Inbox', () => {
     expect(await screen.findByText('No replies yet. When a lead writes back, it shows here.')).toBeInTheDocument();
     cleanup();
     render(<LeadInboxPanel workspaceId={ws} api={api(state({ mailbox: null, status: null, conversations: [] }))} />);
-    expect(await screen.findByText('Connect your Outlook below and replies from your leads show here.')).toBeInTheDocument();
+    expect(await screen.findByText('Open Outlook settings at the top of this page to connect, and replies from your leads show here.')).toBeInTheDocument();
   });
   it('opens a conversation, adds free times and sends a reply to the latest message', async () => {
     const a = api(state());
