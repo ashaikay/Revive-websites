@@ -37,32 +37,44 @@ export function parsePurchaseInput(body) {
   return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort(), carePlan };
 }
 
-// Stripe Checkout form body. Monthly modules -> one subscription; setup fees and website deposits are
-// one-off items on the first invoice (website lines arrive already labelled and priced as the deposit). No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
+// First monthly payment for an order paid today: the same day next month (shorter months use their
+// last day), a minute early so Stripe accepts it as inside the first month.
+export function monthlyStart(from = Date.now()) {
+  const d = new Date(from);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(d.getUTCDate(), last), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()) - 60e3;
+}
+const gbp = (pence) => `£${(pence / 100).toFixed(pence % 100 ? 2 : 0)}`;
+const longDate = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+
+// Stripe Checkout form body.
+// - Something to pay today (setup fee, deposit) plus a monthly plan: a normal one-off payment that saves
+//   the card; the webhook then starts the monthly plan from the same day next month. No "trial" anywhere.
+// - Monthly only (the Taster): a subscription whose first month is paid today.
+// - One-off only: a payment.
+// No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
 export function checkoutForm(purchase, origin, now = Date.now()) {
   const f = new URLSearchParams();
-  const subscription = purchase.monthly > 0;
+  const plan = purchase.monthly > 0 && purchase.setup > 0;
+  const subscription = purchase.monthly > 0 && !plan;
   f.set('mode', subscription ? 'subscription' : 'payment');
   f.set('customer_email', purchase.email);
   f.set('client_reference_id', purchase.id);
   f.set('metadata[purchase]', purchase.id);
   if (subscription) {
     f.set('subscription_data[metadata][purchase]', purchase.id);
-    // Days before the first monthly payment, set by the server: 30 after a setup fee or deposit,
-    // the trial length for a free trial (card taken now, charged automatically), 0 for the Taster.
-    const days = purchase.trialDays ?? 30;
+    const days = purchase.trialDays ?? 0;
     if (days > 0) f.set('subscription_data[trial_period_days]', String(days));
-    // Stripe shows any delayed first payment as a "trial". When the customer pays a setup fee or
-    // deposit today it is not a free trial, so say so plainly next to the button.
-    if (days > 0 && purchase.setup > 0) {
-      const gbp = (pence) => `£${(pence / 100).toFixed(pence % 100 ? 2 : 0)}`;
-      const start = new Date(now + days * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
-      f.set('submit_type', 'subscribe');
-      f.set('custom_text[submit][message]', `You pay ${gbp(purchase.firstPayment)} today. ` +
-        `Your monthly plan (${gbp(purchase.monthly)} a month) starts on ${start} and continues until you cancel.`);
+  } else {
+    f.set('payment_intent_data[metadata][purchase]', purchase.id);
+    if (plan) {
+      f.set('customer_creation', 'always');
+      f.set('payment_intent_data[setup_future_usage]', 'off_session');
+      f.set('custom_text[submit][message]', `You pay ${gbp(purchase.firstPayment)} today. Then ${gbp(purchase.monthly)} a month, ` +
+        `taken automatically from ${longDate(monthlyStart(now))} from the card you pay with now, until you cancel.`);
     }
   }
-  else f.set('payment_intent_data[metadata][purchase]', purchase.id);
   // Klarna is for individuals only (Stripe does not allow it for business purchases). REV software is
   // sold to businesses, so any basket with a REV module hides Klarna; website-only baskets keep it.
   if (purchase.lines.some((line) => !line.kind || line.kind === 'module')) f.set('excluded_payment_method_types[0]', 'klarna');
@@ -89,22 +101,74 @@ export function checkoutForm(purchase, origin, now = Date.now()) {
   return f;
 }
 
+// The monthly plan for an order paid today. Safe to repeat: the database records the plan once it
+// exists, and Stripe's idempotency key stops a second plan if a retry races the first.
+export async function ensureMonthlyPlan(purchaseId, deps) {
+  const { db, alert } = deps; const now = deps.nowMs ?? Date.now();
+  const info = await db.planInfo(purchaseId);
+  if (!info || info.planStatus === 'not_needed' || info.planStatus === 'created') return { plan: info?.planStatus ?? 'none' };
+  try {
+    if (!info.paymentIntent || !info.items?.length) throw new Error('plan_missing_payment');
+    const stripe = deps.stripe;
+    const pi = await stripe.getPaymentIntent(info.paymentIntent);
+    const customer = (pi.customer && typeof pi.customer === 'object' ? pi.customer.id : pi.customer) || info.customer;
+    const card = pi.payment_method && typeof pi.payment_method === 'object' ? pi.payment_method.id : pi.payment_method;
+    if (pi.status !== 'succeeded' || !customer || !card || pi.metadata?.purchase !== purchaseId) throw new Error('plan_payment_not_usable');
+    const start = monthlyStart(Date.parse(info.paidAt) || now);
+    if (start <= now) throw new Error('plan_start_passed');
+    const form = new URLSearchParams();
+    form.set('customer', customer);
+    form.set('default_payment_method', card);
+    form.set('billing_cycle_anchor', String(Math.floor(start / 1000)));
+    form.set('proration_behavior', 'none');
+    form.set('metadata[purchase]', purchaseId);
+    let i = 0;
+    for (const item of info.items) {
+      const product = `rev_${item.product}`;
+      await stripe.ensureProduct(product, item.label);
+      form.set(`items[${i}][price_data][currency]`, 'gbp');
+      form.set(`items[${i}][price_data][product]`, product);
+      form.set(`items[${i}][price_data][unit_amount]`, String(item.monthly));
+      form.set(`items[${i}][price_data][recurring][interval]`, 'month');
+      i++;
+    }
+    const sub = await stripe.createSubscription(form, `rev-plan-${purchaseId}`);
+    if (!/^sub_[A-Za-z0-9]+$/.test(String(sub?.id)) || sub.metadata?.purchase !== purchaseId) throw new Error('plan_unexpected');
+    await db.planResult(purchaseId, sub.id, new Date(start).toISOString(), null);
+    return { plan: 'created' };
+  } catch (error) {
+    // Another delivery of the same event is creating this plan right now: let Stripe retry later.
+    if (error?.code === 'idempotency_key_in_use') throw error;
+    const code = String(error?.code || error?.message || 'plan_failed').slice(0, 80);
+    const r = await db.planResult(purchaseId, null, null, code).catch(() => null);
+    // Tell Mike once, the first time it fails; Stripe keeps retrying the webhook meanwhile.
+    if (r?.firstFailure && alert) await alert(`REV order ${purchaseId}: paid, but its monthly plan could not be set up in Stripe (${code}). It will retry; if it keeps failing, set the plan up in Stripe by hand.`).catch(() => {});
+    throw error;
+  }
+}
+
 export function makeStripe(key, fetchImpl = fetch, live = false) {
   assertKey(key, live);
-  const call = async (method, path, form, idempotencyKey, version) => {
+  const call = async (method, path, form, idempotencyKey, version = '2025-09-30.clover') => {
     const headers = { Authorization: `Bearer ${key}` };
     if (version) headers['Stripe-Version'] = version;
     if (form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     const r = await fetchImpl(`https://api.stripe.com/v1/${path}`, { method, headers, body: form ? form.toString() : undefined });
     const data = await r.json().catch(() => null);
-    if (!r.ok || !data) { const e = new Error('stripe_error'); e.status = r.status; throw e; }
+    if (!r.ok || !data) { const e = new Error('stripe_error'); e.status = r.status; e.code = data?.error?.code; throw e; }
     return data;
   };
   return {
-    // Pinned so excluded_payment_method_types (added in 2025-08-27.basil) is understood whatever the account's default version is.
-    createSession: (form, idempotencyKey) => call('POST', 'checkout/sessions', form, idempotencyKey, '2025-09-30.clover'),
+    // Every call is pinned to one API version (excluded_payment_method_types needs 2025-08-27.basil or later).
+    createSession: (form, idempotencyKey) => call('POST', 'checkout/sessions', form, idempotencyKey),
     getSession: (id) => call('GET', `checkout/sessions/${encodeURIComponent(id)}`),
+    getPaymentIntent: (id) => call('GET', `payment_intents/${encodeURIComponent(id)}`),
+    async ensureProduct(id, name) {
+      try { await call('POST', 'products', new URLSearchParams({ id, name }), `rev-product-${id}`); }
+      catch (e) { if (e.code !== 'resource_already_exists') throw e; }
+    },
+    createSubscription: (form, idempotencyKey) => call('POST', 'subscriptions', form, idempotencyKey),
   };
 }
 
@@ -196,8 +260,13 @@ export async function handleStripeEvent(event, deps) {
     });
     if (!r) return { action: 'ignored', reason: 'not_a_rev_purchase' }; // e.g. another Stripe link on the account
     if (o.client_reference_id !== r.purchase || o.metadata?.purchase !== r.purchase) throw new Error('purchase_mismatch');
-    if (r.action === 'provision') return { ...r, provisioned: await provisionPurchase(r.purchase, deps) };
-    return r;
+    let out = r;
+    if (r.action === 'provision') out = { ...r, provisioned: await provisionPurchase(r.purchase, deps) };
+    // Paid today with a monthly plan to follow: start the plan (also on a retry after a failure).
+    if ((r.status === 'paid' || r.status === 'provisioned') && deps.db.planInfo) {
+      out = { ...out, ...(await ensureMonthlyPlan(r.purchase, deps)) };
+    }
+    return out;
   }
   if (event.type === 'charge.refunded') {
     if (!(o.amount > 0 && o.amount_refunded === o.amount)) return { action: 'none', reason: 'partial_refund' };

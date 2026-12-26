@@ -13,3 +13,14 @@ const client = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'
 });
 export const db = makePurchaseDb(client);
 export const auth = makePurchaseAuth(client, env('REV_APP_URL'));
+
+// Alerts Mike in the existing REV Telegram chat (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Never throws.
+export async function alert(text: string) {
+  const token = env('TELEGRAM_BOT_TOKEN').trim(), chat = env('TELEGRAM_CHAT_ID').trim();
+  if (!token || !chat) { console.error('rev-purchase alert not sent: Telegram not configured'); return; }
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text }) });
+    if (!r.ok) console.error('rev-purchase alert failed', r.status);
+  } catch { console.error('rev-purchase alert failed', 'network'); }
+}

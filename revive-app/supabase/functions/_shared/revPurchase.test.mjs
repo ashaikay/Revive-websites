@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  assertTestKey, parsePurchaseInput, checkoutForm, startCheckout, verifyStripeEvent, stripeSignature,
+  assertTestKey, parsePurchaseInput, checkoutForm, monthlyStart, ensureMonthlyPlan, startCheckout, verifyStripeEvent, stripeSignature,
   handleStripeEvent, handleCheckoutHttp, handleWebhookHttp, InputError,
 } from './revPurchase.mjs';
 
@@ -34,28 +34,67 @@ test('purchase input: browser sends products only, never prices', () => {
   assert.throws(() => parsePurchaseInput({ ...input, requestKey: 'x' }), InputError);
 });
 
-test('checkout form: setup fees one-off, modules monthly, Klarna only for website-only baskets', () => {
-  const f = checkoutForm(purchase(), 'https://revivementors.com');
-  assert.equal(f.get('mode'), 'subscription');
+test('checkout form: pay today + monthly plan later (no trial), Taster as subscription, Klarna only for website-only baskets', () => {
+  const f = checkoutForm(purchase(), 'https://revivementors.com', Date.UTC(2026, 11, 26, 12));
+  assert.equal(f.get('mode'), 'payment');
   assert.equal(f.get('client_reference_id'), 'p1');
+  assert.equal(f.get('customer_creation'), 'always');
+  assert.equal(f.get('payment_intent_data[setup_future_usage]'), 'off_session');
+  assert.equal(f.get('payment_intent_data[metadata][purchase]'), 'p1');
+  assert.equal([...f.keys()].some(k => k.includes('trial') || k.includes('[recurring]') || k === 'submit_type'), false);
   assert.equal(f.get('line_items[0][price_data][unit_amount]'), '9900');
-  assert.equal(f.get('line_items[0][price_data][recurring][interval]'), null);
-  assert.equal(f.get('line_items[1][price_data][recurring][interval]'), 'month');
-  assert.equal(f.get('line_items[3][price_data][unit_amount]'), '4900');
   assert.equal([...f.keys()].some(k => k.startsWith('payment_method_types')), false);
+  assert.equal(f.get('excluded_payment_method_types[0]'), 'klarna');
   const web = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test');
   assert.equal(web.get('line_items[0][price_data][product_data][name]'), 'Business website - 50% deposit');
   assert.equal(web.get('mode'), 'payment');
-  assert.equal(f.get('excluded_payment_method_types[0]'), 'klarna');
   assert.equal(web.get('excluded_payment_method_types[0]'), null);
+  assert.equal(web.get('payment_intent_data[setup_future_usage]'), null);
   const care = checkoutForm(purchase({ monthly: 7900, setup: 17450, firstPayment: 17450, trialDays: 30, lines: [{ kind: 'website', label: 'Starter website - 50% deposit', setup: 17450, monthly: 0 }, { kind: 'care', label: 'Care Growth', setup: 0, monthly: 7900 }] }), 'https://a.test', Date.UTC(2026, 11, 26, 12));
-  assert.equal(care.get('submit_type'), 'subscribe');
-  assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Your monthly plan (£79 a month) starts on 25 January 2027 and continues until you cancel.');
-  const realTrial = checkoutForm(purchase({ monthly: 14900, setup: 0, firstPayment: 0, trialDays: 9, lines: [{ kind: 'module', label: 'Trial', setup: 0, monthly: 14900 }] }), 'https://a.test');
-  assert.equal(realTrial.get('custom_text[submit][message]'), null);
-  assert.equal(realTrial.get('submit_type'), null);
+  assert.equal(care.get('mode'), 'payment');
+  assert.equal(care.get('excluded_payment_method_types[0]'), null);
+  assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Then £79 a month, taken automatically from 26 January 2027 from the card you pay with now, until you cancel.');
+  const taster = checkoutForm(purchase({ monthly: 2900, setup: 0, firstPayment: 2900, trialDays: 0, lines: [{ kind: 'module', label: 'Taster', setup: 0, monthly: 2900 }] }), 'https://a.test');
+  assert.equal(taster.get('mode'), 'subscription');
+  assert.equal(taster.get('line_items[0][price_data][recurring][interval]'), 'month');
+  assert.equal(taster.has('subscription_data[trial_period_days]'), false);
   const once = checkoutForm(purchase({ monthly: 0, firstPayment: 29800, lines: [{ label: 'X', setup: 29800, monthly: 0 }] }), 'https://a.test');
   assert.equal(once.get('mode'), 'payment');
+});
+
+test('monthly plan starts the same day next month (last day for short months)', () => {
+  assert.equal(new Date(monthlyStart(Date.UTC(2026, 11, 26, 12))).toISOString(), '2027-01-26T11:59:00.000Z');
+  assert.equal(new Date(monthlyStart(Date.UTC(2027, 0, 31, 9))).toISOString(), '2027-02-28T08:59:00.000Z');
+  assert.equal(new Date(monthlyStart(Date.UTC(2027, 11, 15, 0))).toISOString(), '2028-01-14T23:59:00.000Z');
+});
+
+test('monthly plan: created once from the saved card, never twice; failure alerts once and retries', async () => {
+  const state = { planStatus: 'pending', calls: [], alerts: [] };
+  const db = {
+    planInfo: async () => ({ planStatus: state.planStatus, paymentIntent: 'pi_1', customer: 'cus_1', paidAt: '2026-12-26T12:00:00Z',
+      items: [{ product: 'care_growth', label: 'Care Growth', monthly: 7900 }] }),
+    planResult: async (id, sub, start, err) => { const first = !!err && state.planStatus !== 'failed';
+      state.planStatus = sub ? 'created' : 'failed'; state.calls.push(['result', sub, start, err]); return { firstFailure: first }; },
+  };
+  let fail = true;
+  const stripe = {
+    getPaymentIntent: async () => ({ status: 'succeeded', customer: 'cus_1', payment_method: 'pm_1', metadata: { purchase: 'p1' } }),
+    ensureProduct: async (id) => state.calls.push(['product', id]),
+    createSubscription: async (form, key) => { state.calls.push(['sub', form.get('billing_cycle_anchor'), form.get('proration_behavior'), form.get('default_payment_method'), key]);
+      if (fail) { const e = new Error('stripe_error'); e.code = 'card_declined'; throw e; } return { id: 'sub_1', metadata: { purchase: 'p1' } }; },
+  };
+  const alert = async (t) => state.alerts.push(t);
+  const now = Date.UTC(2026, 11, 26, 13);
+  await assert.rejects(ensureMonthlyPlan('p1', { db, stripe, alert, nowMs: now }));
+  await assert.rejects(ensureMonthlyPlan('p1', { db, stripe, alert, nowMs: now }));
+  assert.equal(state.alerts.length, 1);
+  fail = false;
+  assert.equal((await ensureMonthlyPlan('p1', { db, stripe, alert, nowMs: now })).plan, 'created');
+  assert.equal((await ensureMonthlyPlan('p1', { db, stripe, alert, nowMs: now })).plan, 'created');
+  const subs = state.calls.filter(c => c[0] === 'sub');
+  assert.equal(subs.length, 3);
+  assert.deepEqual(subs[2], ['sub', String(Date.UTC(2027, 0, 26, 11, 59) / 1000), 'none', 'pm_1', 'rev-plan-p1']);
+  assert.deepEqual(state.calls.at(-1), ['result', 'sub_1', '2027-01-26T11:59:00.000Z', null]);
 });
 
 test('startCheckout binds one session; a double tap reuses the open session', async () => {
@@ -189,14 +228,6 @@ test('live mode: needs a live key, live session and live event; never mixes with
   assert.equal(r.url, liveSession.url);
   await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => session() }, origin: 'https://a.test', live: true }));
   await assert.rejects(startCheckout(input, { db, stripe: { createSession: async () => liveSession }, origin: 'https://a.test' }));
-});
-
-test('trial length comes from the server: 9-day trial, Taster charged today, 30 days after a setup fee', () => {
-  assert.equal(checkoutForm(purchase({ trialDays: 9, setup: 0, firstPayment: 0, lines: [{ label: 'Trial', setup: 0, monthly: 14900 }] }), 'https://a.test')
-    .get('subscription_data[trial_period_days]'), '9');
-  assert.equal(checkoutForm(purchase({ trialDays: 0, setup: 0, firstPayment: 2900, lines: [{ label: 'Taster', setup: 0, monthly: 2900 }] }), 'https://a.test')
-    .has('subscription_data[trial_period_days]'), false);
-  assert.equal(checkoutForm(purchase({ trialDays: 30 }), 'https://a.test').get('subscription_data[trial_period_days]'), '30');
 });
 
 test('trial converted to paid raises the lead allowance once; other subscription updates ignored', async () => {

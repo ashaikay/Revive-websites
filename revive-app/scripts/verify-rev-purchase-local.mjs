@@ -36,15 +36,29 @@ const stripe = {
       .reduce((s, [, v]) => s + Number(v), 0);
     const s = { id: 'cs_test_' + randomUUID().replace(/-/g, ''), livemode: false, amount_total: amount, currency: 'gbp',
       client_reference_id: form.get('client_reference_id'), metadata: { purchase: form.get('metadata[purchase]') },
-      status: 'open', url: 'https://checkout.stripe.com/c/pay/test', idem };
+      status: 'open', url: 'https://checkout.stripe.com/c/pay/test', idem, form };
+    s.pi = 'pi_' + s.id.slice(-12);
     sessions.set(s.id, s); return s;
   },
   async getSession(id) { return sessions.get(id); },
+  async getPaymentIntent(id) {
+    const s = [...sessions.values()].find((x) => x.pi === id);
+    return { id, status: 'succeeded', customer: 'cus_' + s.id.slice(-8), payment_method: 'pm_' + s.id.slice(-8), metadata: { purchase: s.metadata.purchase } };
+  },
+  products: new Set(),
+  async ensureProduct(id) { this.products.add(id); },
+  subs: new Map(), failPlans: false,
+  async createSubscription(form, idem) {
+    if (this.failPlans) { const e = new Error('stripe_error'); e.code = 'card_declined'; throw e; }
+    if (!this.subs.has(idem)) this.subs.set(idem, { id: 'sub_' + randomUUID().replace(/-/g, '').slice(0, 14), metadata: { purchase: form.get('metadata[purchase]') }, form });
+    return this.subs.get(idem);
+  },
 };
+const alerts = [];
 const ORIGIN = 'https://revivementors.com';
 const checkoutDeps = { enabled: true, allowedOrigins: new Set([ORIGIN]), origin: ORIGIN, db, stripe };
 const SECRET = 'whsec_localtest';
-const hookDeps = { webhookSecret: SECRET, db, auth, invites: { enabled: true } };
+const hookDeps = { webhookSecret: SECRET, db, auth, stripe, alert: async (t) => { alerts.push(t); }, invites: { enabled: true } };
 
 async function buy(products, email = `owner-${randomUUID().slice(0, 8)}@example.test`, requestKey = randomUUID(), carePlan) {
   const body = JSON.stringify({ requestKey, email, contactName: 'Sam Test', businessName: 'Fictional Garage Ltd', products, ...(carePlan ? { carePlan } : {}) });
@@ -54,7 +68,7 @@ async function buy(products, email = `owner-${randomUUID().slice(0, 8)}@example.
 const lastSession = () => [...sessions.values()].at(-1);
 async function send(type, s, extra = {}, eventId = 'evt_' + randomUUID().replace(/-/g, '')) {
   const event = { id: eventId, livemode: false, type, data: { object: { ...s, customer: 'cus_' + s.id.slice(-8),
-    subscription: 'sub_' + s.id.slice(-8), payment_intent: null, ...extra } } };
+    subscription: s.form?.get('mode') === 'subscription' ? 'sub_' + s.id.slice(-8) : null, payment_intent: s.pi ?? null, ...extra } } };
   const raw = JSON.stringify(event); const t = Math.floor(Date.now() / 1000);
   const r = await handleWebhookHttp(new Request('https://fn.test', { method: 'POST', body: raw,
     headers: { 'stripe-signature': `t=${t},v1=${await stripeSignature(raw, SECRET, t)}` } }), hookDeps);
@@ -105,11 +119,12 @@ await check('website rules: one package, one campaign, brand pack not with a log
   assert.equal((await buy(['scheduling'], undefined, undefined, 'care_growth')).status, 400);
 });
 let combo;
-await check('one basket: Business website + logo + Team + care plan = £349.50 + £24.50 deposit + £129 setup = £503 today', async () => {
+await check('one basket: Business website + logo + Team + care plan = £349.50 deposit + £49 logo in full + £129 setup = £527.50 today', async () => {
   const r = await buy(['web_business', 'logo', 'team'], undefined, undefined, 'care_growth');
   assert.equal(r.status, 200);
   const s = lastSession();
-  assert.equal(s.amount_total, 34950 + 2450 + 12900);
+  assert.equal(s.amount_total, 34950 + 4900 + 12900);
+  assert.equal(s.form.get('mode'), 'payment');
   await send('checkout.session.completed', s, { payment_status: 'paid' });
   combo = purchaseOf(s);
   assert.equal(combo.status, 'provisioned');
@@ -119,8 +134,39 @@ await check('one basket: Business website + logo + Team + care plan = £349.50 +
   assert.equal(combo.care_plan, 'care_growth');
   const deal = JSON.parse(sql(`select row_to_json(o) from public.opportunities o where id='${combo.website_opportunity_id}'`));
   assert.equal(deal.stage, 'won'); assert.match(deal.title, /^Website build/);
-  assert.equal(deal.metadata.balance_due_pence, 37400); assert.equal(deal.metadata.care_plan, 'care_growth');
+  assert.equal(deal.metadata.balance_due_pence, 34950); assert.equal(deal.metadata.care_plan, 'care_growth');
   assert.ok(combo.sales_opportunity_id);
+  combo.session = s;
+});
+await check('monthly plan (Team £45 + Care Growth £79) starts the same day next month, from the saved card, once only', async () => {
+  const p = purchaseOf(combo.session);
+  assert.equal(p.monthly_plan_status, 'created');
+  const sub = stripe.subs.get(`rev-plan-${p.id}`);
+  assert.equal(p.stripe_subscription, sub.id);
+  assert.equal(sub.form.get('proration_behavior'), 'none');
+  assert.equal(sub.form.get('default_payment_method'), 'pm_' + combo.session.id.slice(-8));
+  const items = [0, 1].map((i) => [sub.form.get(`items[${i}][price_data][product]`), sub.form.get(`items[${i}][price_data][unit_amount]`)]);
+  assert.deepEqual(items, [['rev_care_growth', '7900'], ['rev_team', '4500']]);
+  const days = (Number(sub.form.get('billing_cycle_anchor')) * 1000 - Date.parse(p.paid_at)) / 864e5;
+  assert.ok(days > 27 && days < 32, String(days));
+  const before = stripe.subs.size;
+  await send('checkout.session.completed', combo.session, { payment_status: 'paid' });
+  await send('checkout.session.completed', combo.session, { payment_status: 'paid' });
+  assert.equal(stripe.subs.size, before);
+});
+await check('if the monthly plan cannot be made: account still created, Mike alerted once, retried until it works', async () => {
+  stripe.failPlans = true; const a0 = alerts.length;
+  await buy(['suite']); const s = lastSession();
+  const e1 = await send('checkout.session.completed', s, { payment_status: 'paid' });
+  assert.equal(e1.status, 500);
+  let p = purchaseOf(s);
+  assert.equal(p.status, 'provisioned'); assert.equal(p.monthly_plan_status, 'failed'); assert.equal(p.monthly_plan_error, 'card_declined');
+  assert.equal((await send('checkout.session.completed', s, { payment_status: 'paid' }, e1.eventId)).status, 500);
+  assert.equal(alerts.length - a0, 1);
+  stripe.failPlans = false;
+  assert.equal((await send('checkout.session.completed', s, { payment_status: 'paid' }, e1.eventId)).status, 200);
+  p = purchaseOf(s);
+  assert.equal(p.monthly_plan_status, 'created'); assert.ok(p.stripe_subscription);
 });
 await check('website-only order (Klarna-friendly one-off payment): no REV account, build job recorded', async () => {
   const before = Number(sql(`select count(*) from auth.users`));
@@ -224,7 +270,7 @@ await check('browser roles cannot call purchase functions or read billing tables
   assert.ok(!data?.length);
 });
 
-await check('Taster £29 charged today (no trial); 9-day trial £0 today with card, once per email, on its own; lead allowance set', async () => {
+await check('Taster £29 charged today as a subscription (no trial, no extra plan); the old 9-day trial is refused; lead allowance set', async () => {
   sql(`create schema if not exists rev_leads_private; create table if not exists rev_leads_private.workspace_limits (
     workspace_id uuid primary key, monthly_leads integer not null default 100, updated_at timestamptz not null default now())`);
   await buy(['lead_taster']); const taster = lastSession();
@@ -232,21 +278,10 @@ await check('Taster £29 charged today (no trial); 9-day trial £0 today with ca
   await send('checkout.session.completed', taster, { payment_status: 'paid' });
   const tp = purchaseOf(taster);
   assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${tp.workspace_id}'`), '30');
-  const email = `trial-${randomUUID().slice(0, 8)}@example.test`;
-  assert.equal((await buy(['lead_trial', 'crm'], email)).status, 400);
-  assert.equal((await buy(['lead_trial'], email)).status, 200); const trial = lastSession();
-  assert.equal(trial.amount_total, 0);
-  await send('checkout.session.completed', trial, { payment_status: 'no_payment_required' });
-  const p = purchaseOf(trial);
-  assert.equal(p.status, 'provisioned');
-  assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${p.workspace_id}'`), '20');
-  assert.equal((await buy(['lead_trial'], email)).status, 400); // second trial refused
-  const conv = { id: 'evt_' + randomUUID().replace(/-/g, ''), livemode: false, type: 'customer.subscription.updated',
-    data: { object: { id: p.stripe_subscription, status: 'active' }, previous_attributes: { status: 'trialing' } } };
-  const raw = JSON.stringify(conv); const t = Math.floor(Date.now() / 1000);
-  for (let i = 0; i < 2; i++) await handleWebhookHttp(new Request('https://fn.test', { method: 'POST', body: raw,
-    headers: { 'stripe-signature': `t=${t},v1=${await stripeSignature(raw, SECRET, t)}` } }), hookDeps);
-  assert.equal(sql(`select monthly_leads from rev_leads_private.workspace_limits where workspace_id='${p.workspace_id}'`), '100');
+  assert.equal(taster.form.get('mode'), 'subscription');
+  assert.equal(taster.form.has('subscription_data[trial_period_days]'), false);
+  assert.equal(tp.monthly_plan_status, 'not_needed');
+  assert.equal((await buy(['lead_trial'])).status, 400);
 });
 
 for (const r of results) console.log(r.join(' | '));
