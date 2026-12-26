@@ -54,6 +54,9 @@ export function checkoutForm(purchase, origin) {
     if (days > 0) f.set('subscription_data[trial_period_days]', String(days));
   }
   else f.set('payment_intent_data[metadata][purchase]', purchase.id);
+  // Klarna is for individuals only (Stripe does not allow it for business purchases). REV software is
+  // sold to businesses, so any basket with a REV module hides Klarna; website-only baskets keep it.
+  if (purchase.lines.some((line) => !line.kind || line.kind === 'module')) f.set('excluded_payment_method_types[0]', 'klarna');
   let i = 0;
   for (const line of purchase.lines) {
     if (line.setup > 0) {
@@ -79,8 +82,9 @@ export function checkoutForm(purchase, origin) {
 
 export function makeStripe(key, fetchImpl = fetch, live = false) {
   assertKey(key, live);
-  const call = async (method, path, form, idempotencyKey) => {
+  const call = async (method, path, form, idempotencyKey, version) => {
     const headers = { Authorization: `Bearer ${key}` };
+    if (version) headers['Stripe-Version'] = version;
     if (form) headers['Content-Type'] = 'application/x-www-form-urlencoded';
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
     const r = await fetchImpl(`https://api.stripe.com/v1/${path}`, { method, headers, body: form ? form.toString() : undefined });
@@ -89,7 +93,8 @@ export function makeStripe(key, fetchImpl = fetch, live = false) {
     return data;
   };
   return {
-    createSession: (form, idempotencyKey) => call('POST', 'checkout/sessions', form, idempotencyKey),
+    // Pinned so excluded_payment_method_types (added in 2025-08-27.basil) is understood whatever the account's default version is.
+    createSession: (form, idempotencyKey) => call('POST', 'checkout/sessions', form, idempotencyKey, '2025-09-30.clover'),
     getSession: (id) => call('GET', `checkout/sessions/${encodeURIComponent(id)}`),
   };
 }

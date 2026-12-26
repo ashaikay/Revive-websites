@@ -34,7 +34,7 @@ test('purchase input: browser sends products only, never prices', () => {
   assert.throws(() => parsePurchaseInput({ ...input, requestKey: 'x' }), InputError);
 });
 
-test('checkout form: setup fees one-off, modules monthly, no fixed payment methods (Klarna allowed)', () => {
+test('checkout form: setup fees one-off, modules monthly, Klarna only for website-only baskets', () => {
   const f = checkoutForm(purchase(), 'https://revivementors.com');
   assert.equal(f.get('mode'), 'subscription');
   assert.equal(f.get('client_reference_id'), 'p1');
@@ -46,6 +46,8 @@ test('checkout form: setup fees one-off, modules monthly, no fixed payment metho
   const web = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test');
   assert.equal(web.get('line_items[0][price_data][product_data][name]'), 'Business website - 50% deposit');
   assert.equal(web.get('mode'), 'payment');
+  assert.equal(f.get('excluded_payment_method_types[0]'), 'klarna');
+  assert.equal(web.get('excluded_payment_method_types[0]'), null);
   const once = checkoutForm(purchase({ monthly: 0, firstPayment: 29800, lines: [{ label: 'X', setup: 29800, monthly: 0 }] }), 'https://a.test');
   assert.equal(once.get('mode'), 'payment');
 });
