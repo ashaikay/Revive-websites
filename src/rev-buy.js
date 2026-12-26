@@ -218,17 +218,32 @@
     if (q.get('cancelled')) return show('Payment cancelled', 'No money was taken. You can choose again whenever you are ready.', 'rev-buy.html', 'Back to REV modules');
     var session = q.get('session_id') || '';
     if (!/^cs_(test|live)_[A-Za-z0-9_]+$/.test(session) || !endpoint) return show('We could not find that payment', 'If you paid, check your email for your login link, or contact info@revivementors.com.', 'index.html', 'Back to the website');
-    var tries = 0;
+    // Only say "received" when the server has seen Stripe confirm the payment (status paid or later).
+    // If the check keeps failing, or Stripe has not confirmed yet, say so plainly instead.
+    var tries = 0, lastStatus = null;
+    var unverified = function () {
+      show('We could not confirm your payment yet', lastStatus === 'checkout' || lastStatus === 'new'
+        ? 'Stripe has not confirmed this payment yet. If you paid, you will get a receipt from Stripe and your login link by email. Nothing more is needed from you. If neither arrives within an hour, email info@revivementors.com.'
+        : 'We could not reach our system to check your payment. Please do not pay again. If you paid, you will get a receipt from Stripe and your login link by email. If not, email info@revivementors.com.',
+        'index.html', 'Back to the website');
+    };
     (function poll() {
-      fetch(endpoint + '?session_id=' + encodeURIComponent(session)).then(function (r) { return r.json(); }).then(function (s) {
+      fetch(endpoint + '?session_id=' + encodeURIComponent(session)).then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status);
+        return r.json();
+      }).then(function (s) {
+        lastStatus = s && s.status;
         if (s.status === 'provisioned') return s.hasModules
           ? show('You are all set', 'Your REV workspace is ready. We have emailed you a link to set your password. Then log in here.' + (s.hasWebsite ? ' We will also be in touch within one working day to start your website.' : ''), APP, 'Go to REV')
           : show('Deposit received, thank you', 'We will be in touch within one working day to start your website.', 'index.html', 'Back to the website');
         if (s.status === 'awaiting_payment') return show('Payment being approved', 'Klarna or your bank is confirming the payment. We will email your login link as soon as it is approved.', 'index.html', 'Back to the website');
         if (s.status === 'failed' || s.status === 'expired') return show('Payment not completed', 'No account was created and nothing was charged. Please try again.', 'rev-buy.html', 'Try again');
+        if (s.status === 'refunded' || s.status === 'cancelled') return show('This order was refunded or cancelled', 'If that is not right, email info@revivementors.com.', 'index.html', 'Back to the website');
         if (++tries < 15) return setTimeout(poll, 2000);
-        show('Payment received', 'Your workspace is being set up. Your login link will arrive by email in a few minutes.', 'index.html', 'Back to the website');
-      }).catch(function () { if (++tries < 15) setTimeout(poll, 2000); else show('Payment received', 'Your login link will arrive by email shortly.', 'index.html', 'Back to the website'); });
+        // Stripe confirmed the payment but the account is still being created.
+        if (s.status === 'paid') return show('Payment received', 'Your workspace is being set up. Your login link will arrive by email in a few minutes.', 'index.html', 'Back to the website');
+        unverified();
+      }).catch(function () { if (++tries < 15) setTimeout(poll, 2000); else unverified(); });
     })();
   }
 
