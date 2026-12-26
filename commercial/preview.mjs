@@ -28,8 +28,14 @@ assert(!/supabase|fetch\(|REV_WEB_INTAKE/i.test(script))
 assert(!/calendly/i.test(book))
 write('index.html',home)
 write('book.html',book)
-// Buy pages (linked from the homepage): shown in previews with no payment config, so they say "not open yet".
-for(const page of ['rev-buy.html','rev-purchase-return.html'])write(page,readFileSync(page,'utf8').replace(/<script src="config\.js"><\/script>\s*/,''))
+// Buy pages (linked from the homepage): previews use the STRIPE TEST MODE checkout only (test cards, no real money).
+const testCheckout='<script>window.REV_PURCHASE = { url: "https://ntbowgutwyyhhnmkadlv.supabase.co", fn: "rev-purchase-checkout-test", app: "https://rev11.netlify.app" };</script>\n'
+const testNote='<p role="note" class="rb-note"><strong>Preview: Stripe test mode.</strong> Pay with test card 4242 4242 4242 4242, any future date and any CVC. No real money is taken.</p>'
+for(const page of ['rev-buy.html','rev-purchase-return.html']){
+ const text=readFileSync(page,'utf8').replace(/<script src="config\.js"><\/script>\s*/,testCheckout).replace(/<main([^>]*)>/,'<main$1>'+testNote)
+ assert(text.includes('rev-purchase-checkout-test')&&!text.includes('config.js'))
+ write(page,text)
+}
 mkdirSync(out+'/src')
 mkdirSync(out+'/public')
 write('src/script.js',script)

@@ -2,7 +2,7 @@
 // recalculates every amount from its own price list before Stripe is called.
 (function () {
   var cfg = window.REV_PURCHASE || {};
-  var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/rev-purchase-checkout' : '';
+  var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/' + (cfg.fn || 'rev-purchase-checkout') : '';
   var APP = cfg.app || 'https://rev11.netlify.app';
   var PRODUCTS = [
     { id: 'suite', name: 'REV Complete Suite', text: 'All REV tools in one workspace, with 300 leads a month.', setup: 499, monthly: 199, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro', 'lead_taster'] },
@@ -24,22 +24,26 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   };
 
-  // Website work, as priced on the site. Deposit 50% today; care plan charged monthly by Stripe from day 30.
+  // Website work, as priced on the site. 50% deposit today on websites and bigger items; small extras
+  // (full: true) are paid in full. Monthly parts start the same day next month.
   var WEB = [
     { id: 'web_starter', name: 'Starter: 2 pages', price: 349 },
     { id: 'web_business', name: 'Business: up to 6 pages', price: 699 },
     { id: 'web_growth', name: 'Growth: up to 12 pages', price: 1299 }
   ];
   var ADDONS = [
-    { id: 'logo', name: 'Logo design', price: 49 }, { id: 'flyer', name: 'Flyer design', price: 29 },
-    { id: 'business_cards', name: 'Business cards', price: 19 }, { id: 'favicon', name: 'Custom favicon', price: 9 },
-    { id: 'brand_pack', name: 'Brand starter pack (logo, flyer, cards, favicon)', price: 89, excludes: ['logo', 'flyer', 'business_cards', 'favicon'] },
+    { id: 'logo', name: 'Logo design', price: 49, full: true }, { id: 'flyer', name: 'Flyer design', price: 29, full: true },
+    { id: 'business_cards', name: 'Business cards', price: 19, full: true }, { id: 'favicon', name: 'Custom favicon', price: 9, full: true },
+    { id: 'brand_pack', name: 'Brand starter pack (logo, flyer, cards, favicon)', price: 89, full: true, excludes: ['logo', 'flyer', 'business_cards', 'favicon'] },
     { id: 'booking', name: 'Booking integration', price: 149 }
   ];
-  var SOCIAL = [{ id: '', name: 'No social campaign', price: 0 }, { id: 'social_ad', name: 'One video advert', price: 49 },
+  var SOCIAL = [{ id: '', name: 'No social campaign', price: 0 }, { id: 'social_ad', name: 'One video advert', price: 49, full: true },
     { id: 'social_posts', name: '30 daily image posts', price: 149 }, { id: 'social_reels', name: '30 daily Reels', price: 299 }];
   var CARE = [{ id: 'none', name: 'No care plan', price: 0 }, { id: 'care_starter', name: 'Care Starter', price: 39 },
     { id: 'care_growth', name: 'Care Growth', price: 79 }, { id: 'care_pro', name: 'Care Pro', price: 149 }];
+  var due = function (x) { return x.full ? x.price : x.price / 2; };
+  // Same rule as the server: the same day next month (the last day in a shorter month).
+  var nextMonth = function () { var d = new Date(), t = new Date(d.getFullYear(), d.getMonth() + 1, 1); t.setDate(Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth() + 2, 0).getDate())); return t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
   var gbp2 = function (n) { return '£' + (Math.round(n * 100) / 100).toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 
   function buyPage() {
@@ -88,13 +92,14 @@
       var care = web ? find(CARE, (form.querySelector('input[name=care]:checked') || {}).value) : CARE[0];
       var webItems = [web].concat(addons, [social]).filter(Boolean);
       var webTotal = webItems.reduce(function (s, x) { return s + x.price; }, 0);
+      var deposit = webItems.reduce(function (s, x) { return s + due(x); }, 0);
       var trial = mods.filter(function (p) { return p.trial; })[0] || null;
       var setup = mods.reduce(function (s, p) { return s + p.setup; }, 0), monthly = mods.reduce(function (s, p) { return s + p.monthly; }, 0);
       return { mods: mods, web: web, addons: addons, social: social, care: care, webItems: webItems, webTotal: webTotal,
-        deposit: webTotal / 2, setup: setup, monthly: monthly, trial: trial,
-        // Matches the server: monthly starts after the trial, or 30 days after a setup fee/deposit; else it is paid today.
-        today: setup + webTotal / 2 + (!trial && setup + webTotal / 2 === 0 ? monthly : 0),
-        firstMonthly: trial ? trial.trial : (setup + webTotal / 2 > 0 ? 30 : 0),
+        deposit: deposit, setup: setup, monthly: monthly, trial: trial,
+        // Matches the server: with a setup fee or deposit today, monthly starts the same day next month; else the first month is paid today.
+        today: setup + deposit + (setup + deposit === 0 ? monthly : 0),
+        firstMonthly: setup + deposit > 0 ? 30 : 0,
         products: mods.map(function (p) { return p.id; }).concat(webItems.map(function (x) { return x.id; })) };
     }
     function tidy(changed) {
@@ -142,7 +147,7 @@
       if (s.mods.length && !s.web)
         out.push({ title: 'Add a professional website', text: 'A 2-page Starter site that links straight into REV. ' + gbp2(174.5) + ' deposit today, the rest on completion.', add: function () { check('web', 'web_starter'); } });
       if (s.web && s.care.id === 'none')
-        out.push({ title: 'Keep your site secure and up to date', text: 'Care Growth: hosting checks, updates and small edits for ' + gbp(79) + '/month, first payment in 30 days. Nothing extra today.', add: function () { check('care', 'care_growth'); } });
+        out.push({ title: 'Keep your site secure and up to date', text: 'Care Growth: hosting checks, updates and small edits for ' + gbp(79) + '/month, first payment one month after you order. Nothing extra today.', add: function () { check('care', 'care_growth'); } });
       return out.slice(0, 2);
     }
     function check(name, id) { var b = form.querySelector('input[name=' + name + '][value="' + id + '"]'); if (b) { b.checked = true; tidy(b); } }
@@ -163,15 +168,14 @@
         var rows = [];
         s.mods.forEach(function (p) { if (p.setup) rows.push([p.name + ' (setup)', gbp(p.setup)]); });
         if (s.today && s.firstMonthly === 0 && s.monthly) rows.push(['First month', gbp(s.monthly)]);
-        s.webItems.forEach(function (x) { rows.push([x.name + ' (50% deposit)', gbp2(x.price / 2)]); });
+        s.webItems.forEach(function (x) { rows.push([x.name + (x.full ? ' (paid in full)' : ' (50% deposit)'), gbp2(due(x))]); });
         rows.push(['Today', gbp2(s.today), 'tot']);
         if (s.monthly) {
-          var first = new Date(Date.now() + (s.firstMonthly || 30) * 864e5);
-          rows.push([(s.firstMonthly ? 'REV monthly, first payment ' : 'Then each month from ') + first.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), gbp(s.monthly) + '/month']);
+          rows.push([(s.firstMonthly ? 'REV monthly, first payment ' : 'Then each month from ') + nextMonth() + ', then monthly until you cancel', gbp(s.monthly) + '/month']);
         }
         if (s.trial) rows.push(['Free trial: card saved today, charged automatically after 9 days unless you cancel. We email you before.', '']);
-        if (s.webTotal) rows.push(['Website balance on completion', gbp2(s.webTotal / 2)]);
-        if (s.care.price) rows.push([s.care.name + ', first payment ' + new Date(Date.now() + 30 * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', then monthly until you cancel', gbp(s.care.price) + '/month']);
+        if (s.webTotal - s.deposit > 0) rows.push(['Balance on completion', gbp2(s.webTotal - s.deposit)]);
+        if (s.care.price) rows.push([s.care.name + ', first payment ' + nextMonth() + ', then monthly until you cancel', gbp(s.care.price) + '/month']);
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
         rows.forEach(function (r) { var tr = t.insertRow(); if (r[2]) tr.className = r[2]; tr.insertCell().textContent = r[0]; tr.insertCell().textContent = r[1]; });
       }
