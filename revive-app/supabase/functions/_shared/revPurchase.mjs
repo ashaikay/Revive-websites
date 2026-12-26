@@ -21,10 +21,12 @@ const sessionPattern = (live) => (live ? /^cs_live_[A-Za-z0-9_]+$/ : /^cs_test_[
 
 export function parsePurchaseInput(body) {
   const b = body ?? {};
-  const keys = Object.keys(b).filter(k => k !== 'carePlan').sort().join();
+  const keys = Object.keys(b).filter(k => k !== 'carePlan' && k !== 'buyer').sort().join();
   if (keys !== 'businessName,contactName,email,products,requestKey') throw new InputError('invalid_request');
   const carePlan = b.carePlan ?? 'none';
   if (!['none', 'care_starter', 'care_growth', 'care_pro'].includes(carePlan)) throw new InputError('invalid_request');
+  const buyer = b.buyer ?? 'individual';
+  if (buyer !== 'business' && buyer !== 'individual') throw new InputError('invalid_request');
   const email = String(b.email).trim().toLowerCase();
   const contactName = String(b.contactName).trim();
   const businessName = String(b.businessName).trim();
@@ -34,7 +36,7 @@ export function parsePurchaseInput(body) {
       !b.products.every(p => typeof p === 'string' && PRODUCT.test(p)) || new Set(b.products).size !== b.products.length) {
     throw new InputError('invalid_request');
   }
-  return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort(), carePlan };
+  return { requestKey: String(b.requestKey).toLowerCase(), email, contactName, businessName, products: [...b.products].sort(), carePlan, buyer };
 }
 
 // First monthly payment for an order paid today: the same day next month (shorter months use their
@@ -48,13 +50,16 @@ export function monthlyStart(from = Date.now()) {
 const gbp = (pence) => `£${(pence / 100).toFixed(pence % 100 ? 2 : 0)}`;
 const longDate = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
 
+export const buyerType = (purchase, buyer) =>
+  buyer === 'business' || purchase.lines.some((line) => !line.kind || line.kind === 'module') ? 'business' : 'individual';
+
 // Stripe Checkout form body.
 // - Something to pay today (setup fee, deposit) plus a monthly plan: a normal one-off payment that saves
 //   the card; the webhook then starts the monthly plan from the same day next month. No "trial" anywhere.
 // - Monthly only (the Taster): a subscription whose first month is paid today.
 // - One-off only: a payment.
 // No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
-export function checkoutForm(purchase, origin, now = Date.now()) {
+export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'individual') {
   const f = new URLSearchParams();
   const plan = purchase.monthly > 0 && purchase.setup > 0;
   const subscription = purchase.monthly > 0 && !plan;
@@ -75,9 +80,11 @@ export function checkoutForm(purchase, origin, now = Date.now()) {
         `taken automatically from ${longDate(monthlyStart(now))} from the card you pay with now, until you cancel.`);
     }
   }
-  // Klarna is for individuals only (Stripe does not allow it for business purchases). REV software is
-  // sold to businesses, so any basket with a REV module hides Klarna; website-only baskets keep it.
-  if (purchase.lines.some((line) => !line.kind || line.kind === 'module')) f.set('excluded_payment_method_types[0]', 'klarna');
+  // Pay later: Klarna is for individuals only and Billie for businesses only (Stripe rules), so each
+  // order offers at most one. REV software is sold to businesses, so a basket with a REV module always
+  // counts as a business purchase. Stripe itself also hides Billie on orders with a monthly plan.
+  if (buyerType(purchase, buyer) === 'business') f.set('excluded_payment_method_types[0]', 'klarna');
+  else f.set('excluded_payment_method_types[0]', 'billie');
   let i = 0;
   for (const line of purchase.lines) {
     if (line.setup > 0) {
@@ -188,7 +195,7 @@ export async function startCheckout(body, { db, stripe, origin, live = false }) 
     if (existing.status !== 'open' || !existing.url) throw new InputError('purchase_closed');
     return { url: existing.url };
   }
-  const session = await stripe.createSession(checkoutForm(purchase, origin), `rev-purchase-${purchase.id}`);
+  const session = await stripe.createSession(checkoutForm(purchase, origin, Date.now(), input.buyer), `rev-purchase-${purchase.id}`);
   checkSession(session, purchase, live);
   if (!String(session.url ?? '').startsWith('https://checkout.stripe.com/')) throw new Error('unexpected_session');
   await db.bind(purchase.id, session.id, session.amount_total);

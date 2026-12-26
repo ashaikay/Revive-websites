@@ -26,6 +26,9 @@ test('purchase input: browser sends products only, never prices', () => {
   assert.deepEqual(parsed.products, ['annual_leave', 'scheduling']);
   assert.equal(parsed.carePlan, 'none');
   assert.equal(parsePurchaseInput({ ...input, carePlan: 'care_growth' }).carePlan, 'care_growth');
+  assert.equal(parsePurchaseInput(input).buyer, 'individual');
+  assert.equal(parsePurchaseInput({ ...input, buyer: 'business' }).buyer, 'business');
+  assert.throws(() => parsePurchaseInput({ ...input, buyer: 'company' }), /invalid_request/);
   assert.throws(() => parsePurchaseInput({ ...input, carePlan: 'care_free' }), InputError);
   assert.throws(() => parsePurchaseInput({ ...input, total: 1 }), InputError);
   assert.throws(() => parsePurchaseInput({ ...input, products: ['scheduling', 'scheduling'] }), InputError);
@@ -48,11 +51,14 @@ test('checkout form: pay today + monthly plan later (no trial), Taster as subscr
   const web = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test');
   assert.equal(web.get('line_items[0][price_data][product_data][name]'), 'Business website - 50% deposit');
   assert.equal(web.get('mode'), 'payment');
-  assert.equal(web.get('excluded_payment_method_types[0]'), null);
+  assert.equal(web.get('excluded_payment_method_types[0]'), 'billie');
+  const webBiz = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test', Date.now(), 'business');
+  assert.equal(webBiz.get('excluded_payment_method_types[0]'), 'klarna');
+  assert.equal(webBiz.has('excluded_payment_method_types[1]'), false);
   assert.equal(web.get('payment_intent_data[setup_future_usage]'), null);
   const care = checkoutForm(purchase({ monthly: 7900, setup: 17450, firstPayment: 17450, trialDays: 30, lines: [{ kind: 'website', label: 'Starter website - 50% deposit', setup: 17450, monthly: 0 }, { kind: 'care', label: 'Care Growth', setup: 0, monthly: 7900 }] }), 'https://a.test', Date.UTC(2026, 11, 26, 12));
   assert.equal(care.get('mode'), 'payment');
-  assert.equal(care.get('excluded_payment_method_types[0]'), null);
+  assert.equal(care.get('excluded_payment_method_types[0]'), 'billie');
   assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Then £79 a month, taken automatically from 26 January 2027 from the card you pay with now, until you cancel.');
   const taster = checkoutForm(purchase({ monthly: 2900, setup: 0, firstPayment: 2900, trialDays: 0, lines: [{ kind: 'module', label: 'Taster', setup: 0, monthly: 2900 }] }), 'https://a.test');
   assert.equal(taster.get('mode'), 'subscription');
