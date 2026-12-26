@@ -48,6 +48,12 @@ test('checkout form: setup fees one-off, modules monthly, Klarna only for websit
   assert.equal(web.get('mode'), 'payment');
   assert.equal(f.get('excluded_payment_method_types[0]'), 'klarna');
   assert.equal(web.get('excluded_payment_method_types[0]'), null);
+  const care = checkoutForm(purchase({ monthly: 7900, setup: 17450, firstPayment: 17450, trialDays: 30, lines: [{ kind: 'website', label: 'Starter website - 50% deposit', setup: 17450, monthly: 0 }, { kind: 'care', label: 'Care Growth', setup: 0, monthly: 7900 }] }), 'https://a.test', Date.UTC(2026, 11, 26, 12));
+  assert.equal(care.get('submit_type'), 'subscribe');
+  assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Your monthly plan (£79 a month) starts on 25 January 2027 and continues until you cancel.');
+  const realTrial = checkoutForm(purchase({ monthly: 14900, setup: 0, firstPayment: 0, trialDays: 9, lines: [{ kind: 'module', label: 'Trial', setup: 0, monthly: 14900 }] }), 'https://a.test');
+  assert.equal(realTrial.get('custom_text[submit][message]'), null);
+  assert.equal(realTrial.get('submit_type'), null);
   const once = checkoutForm(purchase({ monthly: 0, firstPayment: 29800, lines: [{ label: 'X', setup: 29800, monthly: 0 }] }), 'https://a.test');
   assert.equal(once.get('mode'), 'payment');
 });

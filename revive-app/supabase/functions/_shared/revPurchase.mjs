@@ -39,7 +39,7 @@ export function parsePurchaseInput(body) {
 
 // Stripe Checkout form body. Monthly modules -> one subscription; setup fees and website deposits are
 // one-off items on the first invoice (website lines arrive already labelled and priced as the deposit). No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
-export function checkoutForm(purchase, origin) {
+export function checkoutForm(purchase, origin, now = Date.now()) {
   const f = new URLSearchParams();
   const subscription = purchase.monthly > 0;
   f.set('mode', subscription ? 'subscription' : 'payment');
@@ -52,6 +52,15 @@ export function checkoutForm(purchase, origin) {
     // the trial length for a free trial (card taken now, charged automatically), 0 for the Taster.
     const days = purchase.trialDays ?? 30;
     if (days > 0) f.set('subscription_data[trial_period_days]', String(days));
+    // Stripe shows any delayed first payment as a "trial". When the customer pays a setup fee or
+    // deposit today it is not a free trial, so say so plainly next to the button.
+    if (days > 0 && purchase.setup > 0) {
+      const gbp = (pence) => `£${(pence / 100).toFixed(pence % 100 ? 2 : 0)}`;
+      const start = new Date(now + days * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+      f.set('submit_type', 'subscribe');
+      f.set('custom_text[submit][message]', `You pay ${gbp(purchase.firstPayment)} today. ` +
+        `Your monthly plan (${gbp(purchase.monthly)} a month) starts on ${start} and continues until you cancel.`);
+    }
   }
   else f.set('payment_intent_data[metadata][purchase]', purchase.id);
   // Klarna is for individuals only (Stripe does not allow it for business purchases). REV software is
