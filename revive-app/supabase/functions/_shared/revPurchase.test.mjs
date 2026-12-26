@@ -52,6 +52,9 @@ test('checkout form: pay today + monthly plan later (no trial), Taster as subscr
   assert.equal(web.get('line_items[0][price_data][product_data][name]'), 'Business website - 50% deposit');
   assert.equal(web.get('mode'), 'payment');
   assert.equal(web.get('excluded_payment_method_types[0]'), 'billie');
+  assert.equal(web.get('custom_text[submit][message]'), 'Items marked deposit are half paid today; the rest is due when your website is finished.');
+  const flyer = checkoutForm(purchase({ monthly: 0, firstPayment: 2900, lines: [{ kind: 'addon', label: 'Flyer design', setup: 2900, monthly: 0 }] }), 'https://a.test');
+  assert.equal(flyer.has('custom_text[submit][message]'), false);
   const webBiz = checkoutForm(purchase({ monthly: 0, firstPayment: 34950, lines: [{ kind: 'website', label: 'Business website - 50% deposit', setup: 34950, monthly: 0 }] }), 'https://a.test', Date.now(), 'business');
   assert.equal(webBiz.get('excluded_payment_method_types[0]'), 'klarna');
   assert.equal(webBiz.has('excluded_payment_method_types[1]'), false);
@@ -59,7 +62,7 @@ test('checkout form: pay today + monthly plan later (no trial), Taster as subscr
   const care = checkoutForm(purchase({ monthly: 7900, setup: 17450, firstPayment: 17450, trialDays: 30, lines: [{ kind: 'website', label: 'Starter website - 50% deposit', setup: 17450, monthly: 0 }, { kind: 'care', label: 'Care Growth', setup: 0, monthly: 7900 }] }), 'https://a.test', Date.UTC(2026, 11, 26, 12));
   assert.equal(care.get('mode'), 'payment');
   assert.equal(care.get('excluded_payment_method_types[0]'), 'billie');
-  assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Then £79 a month, taken automatically from 26 January 2027 from the card you pay with now, until you cancel.');
+  assert.equal(care.get('custom_text[submit][message]'), 'You pay £174.50 today. Then £79 a month, taken automatically from 26 January 2027 from the card you pay with now, until you cancel. Items marked deposit are half paid today; the rest is due when your website is finished.');
   const taster = checkoutForm(purchase({ monthly: 2900, setup: 0, firstPayment: 2900, trialDays: 0, lines: [{ kind: 'module', label: 'Taster', setup: 0, monthly: 2900 }] }), 'https://a.test');
   assert.equal(taster.get('mode'), 'subscription');
   assert.equal(taster.get('line_items[0][price_data][recurring][interval]'), 'month');

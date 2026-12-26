@@ -76,10 +76,15 @@ export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'indivi
     if (plan) {
       f.set('customer_creation', 'always');
       f.set('payment_intent_data[setup_future_usage]', 'off_session');
-      f.set('custom_text[submit][message]', `You pay ${gbp(purchase.firstPayment)} today. Then ${gbp(purchase.monthly)} a month, ` +
-        `taken automatically from ${longDate(monthlyStart(now))} from the card you pay with now, until you cancel.`);
     }
   }
+  // Plain words above the Pay button: what today's payment is, any balance later, and the monthly plan.
+  const deposit = purchase.lines.some((line) => line.kind && line.kind !== 'module' && /% deposit$/.test(line.label));
+  const notes = [];
+  if (plan) notes.push(`You pay ${gbp(purchase.firstPayment)} today. Then ${gbp(purchase.monthly)} a month, ` +
+    `taken automatically from ${longDate(monthlyStart(now))} from the card you pay with now, until you cancel.`);
+  if (deposit) notes.push('Items marked deposit are half paid today; the rest is due when your website is finished.');
+  if (notes.length) f.set('custom_text[submit][message]', notes.join(' '));
   // Pay later: Klarna is for individuals only and Billie for businesses only (Stripe rules), so each
   // order offers at most one. REV software is sold to businesses, so a basket with a REV module always
   // counts as a business purchase. Stripe itself also hides Billie on orders with a monthly plan.
