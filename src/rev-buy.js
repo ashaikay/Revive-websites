@@ -178,6 +178,8 @@
         if (s.trial) rows.push(['Free trial: card saved today, charged automatically after 9 days unless you cancel. We email you before.', '']);
         if (s.webTotal - s.deposit > 0) rows.push(['Balance on completion', gbp2(s.webTotal - s.deposit)]);
         if (s.care.price) rows.push([s.care.name + ', first payment ' + nextMonth() + ', then monthly until you cancel', gbp(s.care.price) + '/month', '', pick('care', 'none')]);
+        document.getElementById('rb-buyer').hidden = !!s.mods.length;
+        document.getElementById('rb-buyer-note').hidden = !s.mods.length;
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
         rows.forEach(function (r) {
           var tr = t.insertRow(); if (r[2]) tr.className = r[2];
@@ -187,7 +189,7 @@
         });
       }
     }
-    form.addEventListener('change', function (e) { if (e.target.name) tidy(e.target); });
+    form.addEventListener('change', function (e) { if (e.target.name === 'buyer') { requestKey = null; msg.textContent = ''; } else if (e.target.name) tidy(e.target); });
     back.addEventListener('click', function () { if (step > 1) { step--; msg.textContent = ''; render(); window.scrollTo(0, 0); } });
     next.addEventListener('click', function () {
       if (step < 3) { step++; render(); window.scrollTo(0, 0); return; }
@@ -196,12 +198,15 @@
       var name = document.getElementById('rb-name').value.trim(), business = document.getElementById('rb-business').value.trim();
       var email = document.getElementById('rb-email').value.trim();
       msg.className = 'rb-msg err';
+      var picked = form.querySelector('input[name=buyer]:checked');
+      var buyer = s.mods.length ? 'business' : picked && picked.value;
+      if (!buyer) { msg.textContent = 'Please say if you are buying as a business or an individual.'; return; }
       if (!name || !business || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email)) { msg.textContent = 'Please add your name, business name and a valid email.'; return; }
       if (!endpoint) { msg.textContent = 'Online purchase is not open yet. Please request a quote instead.'; return; }
       requestKey = requestKey || uuid();
       busy = true; msg.textContent = ''; render();
       fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestKey: requestKey, email: email, contactName: name, businessName: business, products: s.products, ...(s.care.id !== 'none' ? { carePlan: s.care.id } : {}) }) })
+        body: JSON.stringify({ requestKey: requestKey, email: email, contactName: name, businessName: business, buyer: buyer, products: s.products, ...(s.care.id !== 'none' ? { carePlan: s.care.id } : {}) }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
         .then(function (r) {
           if (r.ok && r.body && /^https:\/\/checkout\.stripe\.com\//.test(r.body.url)) { window.location.assign(r.body.url); return; }
