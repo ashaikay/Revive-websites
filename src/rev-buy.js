@@ -25,7 +25,7 @@
     return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
   };
 
-  // Website work, as priced on the site. Deposit 50% today; care plan billed from launch.
+  // Website work, as priced on the site. Deposit 50% today; care plan charged monthly by Stripe from day 30.
   var WEB = [
     { id: 'web_starter', name: 'Starter: 2 pages', price: 349 },
     { id: 'web_business', name: 'Business: up to 6 pages', price: 699 },
@@ -143,7 +143,7 @@
       if (s.mods.length && !s.web)
         out.push({ title: 'Add a professional website', text: 'A 2-page Starter site that links straight into REV. ' + gbp2(174.5) + ' deposit today, the rest on completion.', add: function () { check('web', 'web_starter'); } });
       if (s.web && s.care.id === 'none')
-        out.push({ title: 'Keep your site secure and up to date', text: 'Care Growth from launch: hosting checks, updates and small edits for ' + gbp(79) + '/month. Nothing extra today.', add: function () { check('care', 'care_growth'); } });
+        out.push({ title: 'Keep your site secure and up to date', text: 'Care Growth: hosting checks, updates and small edits for ' + gbp(79) + '/month, first payment in 30 days. Nothing extra today.', add: function () { check('care', 'care_growth'); } });
       return out.slice(0, 2);
     }
     function check(name, id) { var b = form.querySelector('input[name=' + name + '][value="' + id + '"]'); if (b) { b.checked = true; tidy(b); } }
@@ -172,7 +172,7 @@
         }
         if (s.trial) rows.push(['Free trial: card saved today, charged automatically after 9 days unless you cancel. We email you before.', '']);
         if (s.webTotal) rows.push(['Website balance on completion', gbp2(s.webTotal / 2)]);
-        if (s.care.price) rows.push([s.care.name + ' from launch', gbp(s.care.price) + '/month']);
+        if (s.care.price) rows.push([s.care.name + ', first payment ' + new Date(Date.now() + 30 * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', then monthly until you cancel', gbp(s.care.price) + '/month']);
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
         rows.forEach(function (r) { var tr = t.insertRow(); if (r[2]) tr.className = r[2]; tr.insertCell().textContent = r[0]; tr.insertCell().textContent = r[1]; });
       }
