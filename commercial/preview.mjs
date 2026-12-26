@@ -47,8 +47,9 @@ for(const match of (home+book).matchAll(/(?:href|src)="([^"]+)"/g)){
  const ref=match[1].split(/[?#]/)[0]
  if(ref&&!ref.includes(':'))assert(existsSync(out+'/'+ref),ref)
 }
+// Previews may only call the Stripe TEST-mode checkout function (never the live one).
 write('_headers',`/*
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
-  Content-Security-Policy: connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'
+  Content-Security-Policy: connect-src https://ntbowgutwyyhhnmkadlv.supabase.co/functions/v1/rev-purchase-checkout-test; form-action 'none'; frame-src 'none'; object-src 'none'
 `)
