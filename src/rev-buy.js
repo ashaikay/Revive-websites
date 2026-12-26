@@ -71,7 +71,7 @@
         var row = document.createElement('label'); row.className = 'rb-opt';
         row.innerHTML = '<input><span></span><b></b>';
         var input = row.querySelector('input'); input.type = type; input.name = name; input.value = it.id;
-        if (type === 'radio' && i === 0) input.checked = true;
+        if (type === 'radio' && i === 0) input.checked = input.defaultChecked = true;
         row.querySelector('span').textContent = it.name;
         row.querySelector('b').textContent = it.price ? label(it.price) : '';
         document.getElementById(el).appendChild(row);
@@ -166,18 +166,25 @@
           d.querySelector('h3').textContent = o.title; d.querySelector('p').textContent = o.text; d.querySelector('button').onclick = o.add; box.appendChild(d);
         });
         var rows = [];
-        s.mods.forEach(function (p) { if (p.setup) rows.push([p.name + ' (setup)', gbp(p.setup)]); });
-        if (s.today && s.firstMonthly === 0 && s.monthly) rows.push(['First month', gbp(s.monthly)]);
-        s.webItems.forEach(function (x) { rows.push([x.name + (x.full ? ' (paid in full)' : ' (50% deposit)'), gbp2(due(x))]); });
+        var drop = function (name, id) { return function () { var b = form.querySelector('input[name=' + name + '][value="' + id + '"]'); if (b) { b.checked = false; tidy(b); } }; };
+        var pick = function (name, id) { return function () { check(name, id); }; };
+        s.mods.forEach(function (p) { rows.push([p.name + (p.setup ? ' (setup)' : ' (first month)'), gbp(p.setup || (s.firstMonthly === 0 ? p.monthly : 0)), '', drop('mod', p.id)]); });
+        s.webItems.forEach(function (x) { rows.push([x.name + (x.full ? ' (paid in full)' : ' (50% deposit)'), gbp2(due(x)), '',
+          x === s.web ? pick('web', '') : x === s.social ? pick('social', '') : drop('addon', x.id)]); });
         rows.push(['Today', gbp2(s.today), 'tot']);
         if (s.monthly) {
           rows.push([(s.firstMonthly ? 'REV monthly, first payment ' : 'Then each month from ') + nextMonth() + ', then monthly until you cancel', gbp(s.monthly) + '/month']);
         }
         if (s.trial) rows.push(['Free trial: card saved today, charged automatically after 9 days unless you cancel. We email you before.', '']);
         if (s.webTotal - s.deposit > 0) rows.push(['Balance on completion', gbp2(s.webTotal - s.deposit)]);
-        if (s.care.price) rows.push([s.care.name + ', first payment ' + nextMonth() + ', then monthly until you cancel', gbp(s.care.price) + '/month']);
+        if (s.care.price) rows.push([s.care.name + ', first payment ' + nextMonth() + ', then monthly until you cancel', gbp(s.care.price) + '/month', '', pick('care', 'none')]);
         var t = document.getElementById('rb-sum'); t.innerHTML = '';
-        rows.forEach(function (r) { var tr = t.insertRow(); if (r[2]) tr.className = r[2]; tr.insertCell().textContent = r[0]; tr.insertCell().textContent = r[1]; });
+        rows.forEach(function (r) {
+          var tr = t.insertRow(); if (r[2]) tr.className = r[2];
+          var name = tr.insertCell(); name.textContent = r[0];
+          if (r[3]) { var x = document.createElement('button'); x.type = 'button'; x.className = 'rb-remove'; x.textContent = 'Remove'; x.setAttribute('aria-label', 'Remove ' + r[0]); x.onclick = r[3]; name.appendChild(document.createTextNode(' ')); name.appendChild(x); }
+          tr.insertCell().textContent = r[1];
+        });
       }
     }
     form.addEventListener('change', function (e) { if (e.target.name) tidy(e.target); });
@@ -208,10 +215,18 @@
     });
     // Arriving from a "Buy" button on the homepage (rev-buy.html#scheduling) pre-ticks that product.
     // The free trial has ended: old trial links and QR codes open the Taster instead.
-    var wanted = window.location.hash.slice(1).replace(/[^a-z_]/g, '');
-    if (wanted === 'lead_trial') wanted = 'lead_taster';
-    var pre = form.querySelector('input[name=mod][value="' + wanted + '"]');
-    if (pre && window.location.hash.length > 1) { pre.checked = true; tidy(pre); } else tidy();
+    // Every visit starts with an empty basket: browsers otherwise bring back old ticks (e.g. after
+    // pressing Back on the Stripe page), which could add something the customer did not choose.
+    function fresh() {
+      form.reset(); step = 1; busy = false; requestKey = null; msg.textContent = '';
+      var wanted = window.location.hash.slice(1).replace(/[^a-z_]/g, '');
+      if (wanted === 'lead_trial') wanted = 'lead_taster';
+      var pre = wanted && form.querySelector('input[name=mod][value="' + wanted + '"]');
+      if (pre) { pre.checked = true; tidy(pre); } else tidy();
+      render();
+    }
+    fresh();
+    window.addEventListener('pageshow', function (e) { if (e.persisted) fresh(); });
     return true;
   }
 
