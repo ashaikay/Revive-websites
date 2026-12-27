@@ -68,7 +68,6 @@ describe('Sales page', () => {
     const d = draftProposal('Alpha Garage', 'you have no booking form.', 'an online booking form');
     expect(d.body).toContain('I came across Alpha Garage and noticed you have no booking form.\n'); expect(d.body).toContain("we won't contact you again.");
     expect(screen.getByLabelText('Email', { selector: 'textarea' })).toHaveValue(d.body);
-    expect(screen.getByRole('button', { name: 'APPROVE THIS EMAIL' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'SAVE' }));
     await screen.findByText('Saved.');
     expect(mocks.rpc).toHaveBeenCalledWith('save_rev_sales', { target_workspace_id: ws, target_opportunity_id: opp, expected_version: 1,
@@ -77,16 +76,46 @@ describe('Sales page', () => {
   });
 
   it('approval says what is missing, and sends nothing', async () => {
-    sales = page({ ...lead, emailSubject: 'Hi', emailBody: 'Hello' });
-    answers.approve_rev_sales = () => ({ data: null, error: { message: 'Company check needed' } });
+    sales = page({ ...lead, corporateStatus: 'company', websiteStatus: 'needs_work', emailSubject: 'Hi', emailBody: 'Hello' });
+    answers.approve_rev_sales = () => ({ data: null, error: { message: 'Opt-out line needed' } });
     await openLead();
     expect(screen.queryByRole('link', { name: 'OPEN IN YOUR EMAIL' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'APPROVE THIS EMAIL' }));
-    await screen.findByText('First check it is a limited company.');
+    await screen.findByText(/Add a line saying how to opt out/);
     cleanup();
     sales = page({ ...lead, stage: 'approved_for_outreach', approved: true, emailSubject: 'Hi & bye', emailBody: 'Line 1\nLine 2' });
     await openLead();
     expect(screen.getByRole('link', { name: 'OPEN IN YOUR EMAIL' })).toHaveAttribute('href', 'mailto:info@alpha.example?subject=Hi%20%26%20bye&body=Line%201%0D%0ALine%202');
+  });
+
+  it('Approve always answers: it lists what is missing and asks the server nothing', async () => {
+    await openLead();
+    fireEvent.click(screen.getByRole('button', { name: 'APPROVE THIS EMAIL' }));
+    await screen.findByText('Before you can approve: check it is a limited company, check their website, write the email.');
+    expect(screen.getByText('Check their website')).toBeInTheDocument(); expect(screen.getByText(/grey text is only an example/)).toBeInTheDocument();
+    expect(mocks.rpc).not.toHaveBeenCalledWith('approve_rev_sales', expect.anything());
+  });
+
+  it('Approve saves unsaved changes first, then approves that version', async () => {
+    const ready = { ...lead, corporateStatus: 'company', emailSubject: 'Hi', emailBody: 'Hello' }; sales = page(ready);
+    answers.save_rev_sales = () => ({ data: { version: 2 }, error: null });
+    answers.approve_rev_sales = () => { sales = page({ ...ready, version: 3, websiteStatus: 'works', approved: true, stage: 'approved_for_outreach' }); return { data: {}, error: null }; };
+    await openLead();
+    fireEvent.change(screen.getByLabelText('Website'), { target: { value: 'works' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE AND APPROVE' }));
+    await screen.findByText('Saved and approved. Nothing has been sent.');
+    expect(mocks.rpc).toHaveBeenCalledWith('approve_rev_sales', { target_workspace_id: ws, target_opportunity_id: opp, expected_version: 2, approve: true });
+    expect(screen.getByRole('link', { name: 'OPEN IN YOUR EMAIL' })).toBeInTheDocument();
+  });
+
+  it('a failed save never approves', async () => {
+    sales = page({ ...lead, corporateStatus: 'company', emailSubject: 'Hi', emailBody: 'Hello' });
+    answers.save_rev_sales = () => ({ data: null, error: { message: 'Lead changed' } });
+    await openLead();
+    fireEvent.change(screen.getByLabelText('Website'), { target: { value: 'works' } });
+    fireEvent.click(screen.getByRole('button', { name: 'SAVE AND APPROVE' }));
+    await screen.findByText(/This lead changed since you opened it/);
+    expect(mocks.rpc).not.toHaveBeenCalledWith('approve_rev_sales', expect.anything());
   });
 
   it('only the owner gets an Approve button', async () => {

@@ -17,6 +17,12 @@ const tel = (p: string) => `tel:${p.replace(/[^+0-9]/g, '')}`;
 const tone = (s: SalesStage) => s === 'customer_won' || s === 'approved_for_outreach' || s === 'deposit_received' ? 'bg-emerald-50 text-emerald-900'
   : s === 'do_not_contact' || s === 'customer_lost' ? 'bg-red-50 text-red-800' : s === 'verification_required' || s === 'awaiting_approval' ? 'bg-amber-50 text-amber-900' : 'bg-indigo-50 text-indigo-900';
 
+/** What the owner still has to do before the server will accept an approval. The server checks it all again. */
+const missing = (f: Form): string[] => [
+  f.corporateStatus !== 'company' && 'check it is a limited company', f.websiteStatus === 'not_checked' && 'check their website', !f.email.trim() && 'add an email address',
+  (!f.emailSubject.trim() || !f.emailBody.trim()) && 'write the email', f.onHold && 'take them off hold',
+].filter((x): x is string => Boolean(x));
+
 /** The sales pipeline: find a lead, check it, write the email, get the owner's yes. REV sends nothing from here. */
 export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: string; first: SalesPage; onChanged: () => void }) {
   const [page, setPage] = useState<SalesPage>(first);
@@ -64,14 +70,21 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
     setMessage(said); setBusy(false);
   };
   const changed = (o: { lead: SalesLead; form: Form }) => { const was = formOf(o.lead); return TEXT.some(k => was[k] !== o.form[k]) || was.onHold !== o.form.onHold; };
-  const save = async () => {
-    if (!open) return;
+  /** Saves what changed and returns the version that now holds it. */
+  const save = async (): Promise<number> => {
+    if (!open) return 0;
     const { lead, form } = open; const was = formOf(lead);
     if (CONTACT.some(k => form[k] !== was[k])) await saveContact(workspaceId, lead, { contactPerson: form.contactPerson, email: form.email, phone: form.phone, website: form.website });
     const details: Record<string, unknown> = {};
     for (const k of TEXT) if (!CONTACT.includes(k) && form[k] !== was[k]) details[k] = form[k];
     if (form.onHold !== was.onHold) details.onHold = form.onHold;
-    if (Object.keys(details).length) await saveSales(workspaceId, lead, details);
+    return Object.keys(details).length ? (await saveSales(workspaceId, lead, details)).version : lead.version;
+  };
+  // Approving saves first, so the owner approves exactly what is on screen.
+  const approve = (lead: SalesLead, form: Form) => {
+    const todo = missing(form);
+    if (todo.length) { setMessage(`Before you can approve: ${todo.join(', ')}.`); return; }
+    void run(async () => { const version = await save(); await approveSales(workspaceId, { ...lead, version }, true); return 'Saved and approved. Nothing has been sent.'; });
   };
   const set = (k: Field, v: string) => setOpen(o => o && { ...o, form: { ...o.form, [k]: v } });
   const box = (k: Field, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => open && (
@@ -115,11 +128,12 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
             <datalist id="rev-sales-packages">{PACKAGES.map(p => <option key={p} value={p} />)}</datalist>
           </fieldset>
           <fieldset className="flex flex-col gap-3"><legend className="font-semibold mb-2">3. Write the email</legend>
-            {box('observation', 'I came across them and noticed… (something you checked)', { maxLength: 500, placeholder: 'your website has no way to book online' })}
-            {box('improvement', 'We could help by introducing…', { maxLength: 500, placeholder: 'a simple online booking form' })}
+            {box('observation', 'I came across them and noticed… (something you checked)', { maxLength: 500, placeholder: 'Example: your website has no way to book online' })}
+            {box('improvement', 'We could help by introducing…', { maxLength: 500, placeholder: 'Example: a simple online booking form' })}
             <button type="button" className="btn-secondary text-sm self-start" disabled={!form.observation.trim() || !form.improvement.trim()}
               onClick={() => { const d = draftProposal(lead.business, form.observation, form.improvement); setOpen(o => o && { ...o, form: { ...o.form, emailSubject: d.subject, emailBody: d.body } }); }}>
               {form.emailBody ? 'WRITE IT AGAIN' : 'WRITE THE DRAFT'}</button>
+            {(!form.observation.trim() || !form.improvement.trim()) && !form.emailBody && <p className="text-sm text-neutral-700">Fill in both boxes to write the draft. The grey text is only an example.</p>}
             {(form.emailBody || form.emailSubject) && <>
               {box('emailSubject', 'Subject', { maxLength: 150 })}
               <label className="text-sm flex flex-col">Email<textarea className={INPUT} rows={14} maxLength={5000} value={form.emailBody} onChange={e => set('emailBody', e.target.value)} /></label>
@@ -131,11 +145,12 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
         <section aria-label="Approval" className="rounded-xl bg-neutral-50 border border-neutral-200 p-4 flex flex-col gap-3">
           <h3 className="font-semibold">4. Approve</h3>
           <p className="text-sm">{lead.approved ? `Approved${lead.approvedAt ? ` ${when(lead.approvedAt)}` : ''}. REV hasn’t sent anything.` : 'Not approved. REV won’t email them.'}</p>
+          {!lead.approved && !closed && page.canApprove && missing(form).length > 0 && <div className="text-sm"><p>Still to do:</p><ul className="list-disc pl-5">{missing(form).map(m => <li key={m}>{m[0].toUpperCase() + m.slice(1)}</li>)}</ul></div>}
           <div className="flex flex-wrap gap-2">
             {!lead.approved && lead.stage !== 'awaiting_approval' && !closed && !page.canApprove && <button type="button" className="btn-secondary text-sm" disabled={busy || dirty || !lead.emailBody}
               onClick={() => void run(async () => { await moveSales(workspaceId, lead.opportunityId, 'awaiting_approval'); return 'Sent to the owner to approve.'; })}>ASK FOR APPROVAL</button>}
-            {!lead.approved && !closed && page.canApprove && <button type="button" className="btn-primary text-sm" disabled={busy || dirty || !lead.emailBody}
-              onClick={() => void run(async () => { await approveSales(workspaceId, lead, true); return 'Approved. Nothing has been sent.'; })}>APPROVE THIS EMAIL</button>}
+            {!lead.approved && !closed && page.canApprove && <button type="button" className="btn-primary text-sm" disabled={busy}
+              onClick={() => approve(lead, form)}>{dirty ? 'SAVE AND APPROVE' : 'APPROVE THIS EMAIL'}</button>}
             {lead.approved && lead.email && lead.emailBody && !dirty && <>
               <a className="btn-primary text-sm" href={`mailto:${encodeURIComponent(lead.email).replace('%40', '@')}?subject=${encodeURIComponent(lead.emailSubject ?? '')}&body=${encodeURIComponent(lead.emailBody.replace(/\n/g, '\r\n'))}`}>OPEN IN YOUR EMAIL</a>
               <button type="button" className="btn-secondary text-sm" onClick={() => void copy(`${lead.emailSubject ?? ''}\n\n${lead.emailBody}`)}>COPY</button>
