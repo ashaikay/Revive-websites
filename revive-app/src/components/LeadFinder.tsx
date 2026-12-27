@@ -6,9 +6,11 @@ import {
 import { LeadFindPanel } from '@/components/LeadFindPanel';
 import { DoNotContactPanel } from '@/components/DoNotContactPanel';
 import { addDoNotContact, sameCompanyText } from '@/services/doNotContact';
+import { SalesPipeline } from '@/components/SalesPipeline';
+import { loadSales, type SalesPage } from '@/services/sales';
 import '@/styles/rev-business-hub.css';
 
-type Tab = 'leads' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
+type Tab = 'leads' | 'sales' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
@@ -52,6 +54,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const [history, setHistory] = useState<{ id: string; events: TimelineEvent[] | null; failed?: boolean } | null>(null);
   const [blocking, setBlocking] = useState<string | null>(null);
   const [results, setResults] = useState<LeadResults | null>(null);
+  const [sales, setSales] = useState<SalesPage | null>(null);
   const [live, setLive] = useState<Record<string, LiveDetails>>({});
 
   const refresh = async () => {
@@ -59,6 +62,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       const [l, c] = await Promise.all([loadLeads(workspaceId), loadLeads(workspaceId, 'won')]);
       setLeads([...l].sort(byNextStep)); setCustomers(c); setLoadFailed(false);
       loadResults(workspaceId).then(setResults, () => setResults(null));
+      loadSales(workspaceId).then(setSales, () => setSales(null));
       if (emails) { const q = await loadSequenceChoices(workspaceId); setSequences(q.sequences); setOnSequence(q.onSequence); }
       if (canFind) { const [f, a] = await Promise.all([loadFoundLeads(workspaceId), loadAllowance(workspaceId)]); setFound(f); setAllowance(a); }
     } catch { setLoadFailed(true); }
@@ -137,7 +141,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       <input className="rounded-lg border border-neutral-300 bg-white px-3 py-2" type={k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'}
         maxLength={k === 'company' ? 160 : k === 'name' ? 120 : k === 'email' ? 254 : 300} value={editing.form[k]}
         onChange={e => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} /></label>);
-  const canEmail = (l: Lead) => Boolean(l.email) && !l.blocked && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
+  const canEmail = (l: Lead) => Boolean(l.email) && !l.blocked && !l.needsApproval && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
   const today = leads.filter(l => isDue(l.nextActionAt));
@@ -191,7 +195,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
       {emails && emailing?.id !== lead.opportunityId && canEmail(lead) && (sequences.length
         ? <button type="button" className="btn-secondary text-sm self-start" disabled={busy !== null} onClick={() => setEmailing({ id: lead.opportunityId, seq: sequences[0].id })}>PUT ON EMAIL SEQUENCE</button>
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
-      {emails && !lead.blocked && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
+      {emails && !lead.blocked && lead.needsApproval && <p className="text-xs text-neutral-600">REV won’t email them until you approve them. <button type="button" className="underline" onClick={() => go('sales')}>Open Sales</button></p>}
+      {emails && !lead.blocked && !lead.needsApproval && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
         <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
       {emails && !lead.email && lead.kind === 'business' && !onSequence[lead.opportunityId] && editing?.id !== lead.opportunityId &&
         <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Add an email to send follow-up emails</button>}
@@ -259,6 +264,7 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
 
       <nav className="flex flex-wrap gap-2" role="tablist" aria-label="Leads">
         <button type="button" role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('leads')}>YOUR LEADS</button>
+        {sales && <button type="button" role="tab" aria-selected={tab === 'sales'} className={tab === 'sales' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('sales')}>SALES</button>}
         <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('customers')}>CUSTOMERS</button>
         {canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>}
         {emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>FOLLOW-UP EMAILS</button>}
@@ -316,6 +322,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           ))}
         </section>
       )}
+
+      {tab === 'sales' && sales && <SalesPipeline key={workspaceId} workspaceId={workspaceId} first={sales} onChanged={() => void refresh()} />}
 
       {tab === 'emails' && emails}
 
