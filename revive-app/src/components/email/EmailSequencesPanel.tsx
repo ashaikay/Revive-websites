@@ -11,7 +11,7 @@ const MESSAGES: Record<string, string> = {
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
   mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Outlook settings at the top of this page.',
-  login_refused: 'Titan refused that email or password. Check both, and that Titan is switched on for other apps.',
+  login_refused: 'Titan refused that email or password. Check that you can sign in to Titan with them. If Titan has "Enable Titan on Other Apps" in its Settings, press it, then try again.',
   mail_unreachable: "Titan's mail servers didn't answer. Try again in a few minutes.",
   too_many_attempts: 'Too many tries. Wait an hour, then try again.',
   unavailable: 'Not saved. Try again.',
@@ -182,7 +182,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </div>}
         {state.titan !== undefined && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect a Titan mailbox</button>}
         {titanForm && <form className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Connect Titan" onSubmit={(e) => { e.preventDefault(); void connectTitan(); }}>
-          <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here.</p>
+          <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here. Can't see that button? Your Titan may not need it, for example if you bought it from 123 Reg or GoDaddy. Use your normal password.</p>
           <label className="flex flex-col text-sm">Titan email address<input type="email" required maxLength={320} autoComplete="off" value={titanForm.email} onChange={(e) => setTitanForm({ ...titanForm, email: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Titan password<input type="password" required maxLength={256} autoComplete="new-password" value={titanForm.password} onChange={(e) => setTitanForm({ ...titanForm, password: e.target.value })} /></label>
           <p className="text-sm text-neutral-600 sm:col-span-2">Your password is stored encrypted and never shown again. REV opens only messages from your leads and their companies, and delivery failure notices. Up to 50 emails a day.</p>

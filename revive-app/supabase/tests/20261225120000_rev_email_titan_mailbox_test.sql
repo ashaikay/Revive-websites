@@ -51,7 +51,7 @@ DO $$ BEGIN
   ASSERT public.load_rev_titan_sender(pg_temp.g('ws'))->>'password' = 'second-secret' AND (SELECT inbox_checked_at < now() FROM public.email_sending_settings WHERE workspace_id = pg_temp.g('ws')), 'same mailbox carries on';
   ASSERT (SELECT count(*) FROM vault.decrypted_secrets WHERE decrypted_secret IN ('first-secret','second-secret')) = 1, 'one password kept';
 END $$;
-SELECT public.save_rev_titan_mailbox(pg_temp.g('ws'), pg_temp.g('owner'), 'other@family.ttn.example', 'eu', 'second-secret');
+SELECT public.save_rev_titan_mailbox(pg_temp.g('ws'), pg_temp.g('owner'), 'other@family.ttn.example', 'godaddy', 'second-secret');
 DO $$ BEGIN ASSERT (SELECT inbox_checked_at = now() FROM public.email_sending_settings WHERE workspace_id = pg_temp.g('ws')), 'another mailbox is read from now on'; END $$;
 
 -- What members can see: the address, never the password or where it is kept. Other businesses see nothing.

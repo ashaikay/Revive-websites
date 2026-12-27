@@ -6,6 +6,7 @@ import { composeEmail } from '../rev-email-sequence-run/composeEmail.ts';
 import { buildMessage, newPart, parseMessage } from '../rev-email-sequence-run/mimeMessage.ts';
 import { MailLoginRefused, findTitanServer, openTitanSender } from '../rev-email-sequence-run/titanMailSender.ts';
 import { fakeTitan, inbox } from './fakeTitan.testkit.ts';
+import { titanMailbox } from '../rev-email-sequence-run/titanConnection.ts';
 const box = { email: 'hello@family.example', password: 'p"a\\ss', server: 'global' as const, senderName: 'Family Légacy' };
 const claim = { send_id: 's', workspace_id: 'w', enrolment_id: 'e', to: 'info@oakcare.example', subject: 'A free health day for Oak – £0', body: 'Hi there,\n\n.A dot first.\nThanks', contact_name: null, company: 'Oak', sender_name: 'Family Legacy', business_address: '1 Test St', unsubscribe_token: 'tok' };
 const composed = composeEmail(claim, { page: 'https://rev.example/', oneClick: 'https://x.example/u' });
@@ -73,6 +74,17 @@ test('a wrong password is told apart from Titan being down, on both sets of serv
   assert.equal(await findTitanServer(box.email, 'pässword', fakeTitan({ password: 'pässword' }).connect).catch((e) => e.name), 'global');
   await assert.rejects(findTitanServer(box.email, 'wrong', fakeTitan().connect), MailLoginRefused);
   await assert.rejects(findTitanServer(box.email, 'wrong', fakeTitan({ down: true }).connect), /unavailable/);
+});
+
+test('a mailbox bought from 123 Reg or GoDaddy is found on their servers, and used there', async () => {
+  const t = fakeTitan({ home: 'godaddy' }), seen: string[] = [];
+  assert.equal(await findTitanServer(box.email, box.password, t.connect, (server, result) => seen.push(`${server} ${result}`)), 'godaddy');
+  assert.deepEqual(seen, ['global read_refused', 'eu read_refused', 'godaddy ok']);
+  assert.deepEqual(t.hosts.slice(-2), ['imap.secureserver.net:993', 'smtpout.secureserver.net:465']);
+  const saved = titanMailbox({ email: box.email, password: box.password, server: 'godaddy', sender_name: 'Family', allowed: true })!;
+  const u = fakeTitan({ home: 'godaddy' }); (await openTitanSender(saved, u.connect, async () => [])).close();
+  assert.deepEqual(u.hosts, ['smtpout.secureserver.net:465']);
+  assert.equal(titanMailbox({ email: box.email, password: 'x', server: 'toString' }), null);
 });
 
 test('answering a lead stays in the same conversation', async () => {
