@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findingsOnPage, checkSite } from './siteCheck.mjs';
+import { checkCompany, nameKey, numbersOnSite, CompaniesHouseDown } from './companyCheck.mjs';
+import { checkLead, pickEmail, runSalesAuto, shortLines, writeEmail } from './salesAuto.mjs';
+
+const site = 'https://alpharoofing.co.uk/';
+const page = (body, head = '<meta name="viewport" content="width=device-width">') => `<html><head>${head}</head><body><h1>Alpha Roofing</h1><p>${'We mend roofs in Walsall and nearby towns. '.repeat(8)}</p>${body}</body></html>`;
+const kinds = body => findingsOnPage(page(body), site, 2026).map(f => f.kind);
+const web = routes => async (url, opts) => {
+  assert.equal(opts.redirect ?? 'manual', 'manual');
+  const hit = routes[url] ?? routes[url.split('?')[0]];
+  if (hit === undefined) return new Response('no', { status: 404, headers: { 'content-type': 'text/html' } });
+  if (hit instanceof Error) throw hit;
+  return typeof hit === 'string' ? new Response(hit, { headers: { 'content-type': 'text/html' } }) : hit.location ? new Response(null, { status: 301, headers: { location: hit.location } }) : new Response(JSON.stringify(hit), { status: hit.status ?? 200, headers: { 'content-type': 'application/json' } });
+};
+const CH = 'https://api.company-information.service.gov.uk';
+const active = { company_name: 'ALPHA ROOFING LTD', company_status: 'active', type: 'ltd' };
+const closing = 'I\'m Mike, from REV WEB.\n\nNot interested? Reply "no thanks"\nand I won\'t email you again.';
+
+test('phone links: only a real mismatch counts', () => {
+  assert.deepEqual(kinds('<a href="tel:01632960058">01632 960 005</a>'), ['phone_link']);
+  for (const same of ['<a href="tel:+441632960005">01632 960 005</a>', '<a href="tel:00441632960005">Call 01632 960005</a>', '<a href="tel:+44(0)1632960005">(01632) 960 005</a>', '<a href="tel:01632%20960%20005">01632 960 005</a>',
+    '<a href="tel:01632960005">Call us</a>', '<a href="tel:07700900123">01632 960 005 or 07700 900 123</a>', '<a href="tel:01632960005,,2">01632 960 005</a>', '<!-- <a href="tel:0111">01632 960 005</a> -->', '<a style="display:none" href="tel:01632960058">01632 960 005</a>'])
+    assert.deepEqual(kinds(same), [], same);
+});
+test('email, WhatsApp, social, filler and year', () => {
+  assert.deepEqual(kinds('<a href="tel:07528123456">info@alpharoofing.co.uk</a>'), ['email_rings']);
+  assert.deepEqual(kinds('<a href="mailto:web@designer.co.uk">info@alpharoofing.co.uk</a>'), ['email_link']);
+  assert.deepEqual(kinds('<a href="mailto:Info@AlphaRoofing.co.uk?subject=Hi">info@alpharoofing.co.uk</a>'), []);
+  assert.deepEqual(kinds('<a href="https://wa.me/07528123456">Chat</a>'), ['whatsapp']);
+  assert.deepEqual(kinds('<a href="https://wa.me/447528123456">Chat</a>'), []);
+  assert.deepEqual(kinds('<a href="https://www.facebook.com/">f</a>'), ['social']);
+  assert.deepEqual(kinds('<a href="https://www.facebook.com/alpharoofing">f</a><a href="https://facebook.com/?id=3">g</a>'), []);
+  assert.deepEqual(kinds('<p>Lorem ipsum dolor</p>'), ['placeholder']);
+  assert.deepEqual(kinds('<footer>&copy; 2015 - 2026 Alpha</footer>'), []);
+  assert.deepEqual(kinds('<footer>&copy; Alpha Roofing 2021</footer>'), ['old_year']);
+  assert.deepEqual(kinds('<footer>© 2025 Alpha</footer>'), []);
+  assert.deepEqual(findingsOnPage(page('', ''), site, 2026).map(f => f.kind), ['phones']);
+});
+test('a broken link is asked for twice, and padlock only counts when https fails', async () => {
+  let calls = 0; const base = web({ [site]: page('<a href="/gone">Our work</a><a href="/ok">Prices</a>'), [`${site}ok`]: page('') });
+  const flaky = async (u, o) => u === `${site}gone` && ++calls === 2 ? new Response('ok', { headers: { 'content-type': 'text/html' } }) : base(u, o);
+  assert.equal((await checkSite(site, flaky, 2026)).finding, null);
+  assert.equal((await checkSite(site, base, 2026)).finding.kind, 'broken_link');
+  const http = 'http://alpharoofing.co.uk/';
+  assert.equal((await checkSite(http, web({ [http]: page(''), [site]: page('') }), 2026)).finding, null);
+  assert.equal((await checkSite(http, web({ [http]: page(''), [site]: new Error('tls') }), 2026)).finding.kind, 'padlock');
+});
+test('a site that is down, blocked or empty is never written about, and private addresses are never fetched', async () => {
+  assert.equal(await checkSite(site, web({ [site]: new Error('x') })), null);
+  assert.equal(await checkSite(site, web({ [site]: '<html></html>' })), null);
+  const asked = []; await checkSite(site, async (u) => { asked.push(u); return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }); });
+  assert.deepEqual(asked, [site]); assert.equal(await checkSite('http://localhost/', () => assert.fail()), null);
+});
+test('company numbers and names', () => {
+  assert.equal(nameKey('Smith & Sons Ltd.'), nameKey('SMITH AND SONS LIMITED'));
+  assert.deepEqual(numbersOnSite('Registered in England. Company No: 1234567. VAT registration 123456789. Company registration number SC123456'), ['01234567', 'SC123456']);
+  assert.deepEqual(numbersOnSite('VAT Registered No 12345678'), []);
+});
+test('company check: any doubt goes to a person', async () => {
+  const ask = (lead, routes) => checkCompany({ business: 'Alpha Roofing', siteText: '', ...lead }, 'k', web(routes));
+  const said = 'Alpha Roofing Ltd. Company number 01234567';
+  assert.equal((await ask({ siteText: said }, { [`${CH}/company/01234567`]: active })).ok, true);
+  assert.equal((await ask({ siteText: said }, { [`${CH}/company/01234567`]: { ...active, company_status: 'liquidation' } })).reason, 'company_closed');
+  assert.equal((await ask({ siteText: 'Site by Webby. Company number 01234567' }, { [`${CH}/company/01234567`]: { ...active, company_name: 'BRIGHT DESIGN LTD' }, [`${CH}/search/companies`]: { items: [] } })).reason, 'no_company', 'the web designer\'s number');
+  const item = { title: 'ALPHA ROOFING LTD', company_number: '01234567', company_status: 'active', company_type: 'ltd', address: { postal_code: 'WS1 1AA' } }, search = items => ({ [`${CH}/search/companies`]: { items } });
+  assert.equal((await ask({}, search([item]))).reason, 'no_company', 'same name alone is not enough');
+  assert.equal((await ask({ siteText: 'Visit us at WS1 1AA' }, search([item]))).ok, true);
+  assert.equal((await ask({ siteText: 'Alpha Roofing Limited' }, search([item, { ...item, company_number: '07654321' }]))).reason, 'no_company', 'two with the same name');
+  assert.equal((await ask({ siteText: 'WS1 1AA' }, search([{ ...item, company_status: 'dissolved' }]))).reason, 'company_closed');
+  await assert.rejects(ask({}, { [`${CH}/search/companies`]: { status: 429 } }), CompaniesHouseDown);
+});
+test('the address must be theirs', () => {
+  const s = { host: 'alpharoofing.co.uk', emails: ['alpha@btconnect.com', 'info@alpharoofing.co.uk'] };
+  assert.equal(pickEmail('alpha@btconnect.com', s), 'alpha@btconnect.com'); assert.equal(pickEmail('office@alpharoofing.co.uk', s), 'office@alpharoofing.co.uk');
+  assert.equal(pickEmail('jane@alpharoofing.co.uk', s), null, 'a named person the site doesn\'t show'); assert.equal(pickEmail('alpha@gmail.com', s), null);
+  assert.equal(pickEmail(null, s), 'info@alpharoofing.co.uk'); assert.equal(pickEmail(null, { host: 'a.co.uk', emails: ['bob@gmail.com'] }), null);
+});
+test('emails stay short: 32 characters a line, 3 lines a paragraph', () => {
+  const lines = shortLines(['The email address on your website rings a phone number instead of opening an email when somebody presses it on a phone.']).split('\n');
+  assert.ok(lines.every(l => l.length <= 32)); assert.equal(lines[3], '');
+  const e = writeEmail(findingsOnPage(page('<a href="tel:01632960058">01632 960 005</a>'), site, 2026)[0], closing);
+  assert.equal(e.body, `Hello,\n\nWe checked your website.\n\nYour website shows\n01632 960 005.\n\nBut pressing it rings\n01632 960 058.\n\nCallers on a phone could be\ngoing astray.\n\n${closing}`);
+});
+test('a whole run: one sent on, one held, and a Companies House outage never guesses', async () => {
+  const lead = { workspaceId: 'w', opportunityId: 'o1', business: 'Alpha Roofing', website: site, email: 'info@alpharoofing.co.uk', closing };
+  const routes = { [site]: page('<a href="tel:01632960058">01632 960 005</a><p>Alpha Roofing Ltd. Company number 01234567</p>'), [`${CH}/company/01234567`]: active };
+  const done = {}; const deps = { companiesHouseKey: 'k', year: 2026, fetcher: web(routes), claim: async () => [lead, { ...lead, opportunityId: 'o2', website: null }, { ...lead, opportunityId: 'o3', notCompany: true }], finish: async (_w, o, r) => { done[o] = r; return r.reason ? 'needs_you' : 'scheduled'; } };
+  assert.deepEqual(await runSalesAuto(deps), { checked: 3, scheduled: 1, practice: 0, needsYou: 2, failed: 0 });
+  assert.equal(done.o1.companyNumber, '01234567'); assert.equal(done.o1.finding, 'phone_link'); assert.deepEqual(done.o2, { reason: 'no_website' }); assert.deepEqual(done.o3, { reason: 'no_company' });
+  await runSalesAuto({ ...deps, claim: async () => [lead], fetcher: web({ ...routes, [`${CH}/company/01234567`]: { status: 500 } }) }); assert.deepEqual(done.o1, { reason: 'companies_house_down' });
+  assert.equal((await checkLead(lead, { ...deps, fetcher: web({ ...routes, [site]: page('<p>Alpha Roofing Ltd. Company number 01234567</p>') }) })).reason, 'no_finding');
+});

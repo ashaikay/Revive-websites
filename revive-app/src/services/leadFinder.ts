@@ -347,7 +347,7 @@ export function timelineText(e: TimelineEvent): string {
     case 'lost': return 'Closed';
     case 'message_in': return `They wrote${e.subject ? `: “${e.subject}”` : ''}`;
     case 'message_out': return `You replied${e.subject ? `: “${e.subject}”` : ''}`;
-    case 'sales': return e.event === 'stage' ? `Moved to ${(e.stage ?? '').replace(/_/g, ' ')}` : e.event === 'approved' ? 'Email approved' : e.event === 'approval_removed' ? 'Approval taken back' : e.event === 'imported' ? 'Imported from research' : 'Sales details changed';
+    case 'sales': return e.event === 'stage' ? `Moved to ${(e.stage ?? '').replace(/_/g, ' ')}` : e.event === 'approved' ? 'Email approved' : e.event === 'approval_removed' ? 'Approval taken back' : e.event === 'scheduled' ? 'Email scheduled' : e.event === 'unscheduled' ? 'Scheduled email stopped' : e.event === 'imported' ? 'Imported from research' : 'Sales details changed';
   }
 }
 

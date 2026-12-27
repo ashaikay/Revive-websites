@@ -29,9 +29,10 @@ const REASONS: Record<string, string> = {
   'On hold': 'This lead is on hold.', 'On do-not-contact list': 'They are on your do-not-contact list.', 'Approval needed': 'The owner needs to approve this first.',
   'Invalid details': 'Check the dates, value, company number and links.', 'Sales unavailable': 'You need owner or admin access.',
   'Email already on another lead': 'That email is already on another lead.', 'Email or phone needed': 'Add an email or a phone number.', 'Invalid lead': 'Check the email, phone and website.',
+  'Sending is off': 'Connect your mailbox and turn on sending in Follow-up emails first.', 'Settings changed': 'These settings changed since you opened them. Try again.', 'Already in touch': 'You’ve already been in touch with them.',
   'Batch already used': 'That import was already done with a different list. Start again.', 'Too many imports': 'Too many imports this hour. Try again later.',
 };
-async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
+export async function callSales<T>(name: string, args: Record<string, unknown>): Promise<T> {
   if (!supabaseClient) throw new Error('Unavailable');
   const { data, error } = await supabaseClient.rpc(name, args);
   if (error) { const known = REASONS[error.message]; throw known ? new SalesRefused(known) : new Error('Unavailable'); }
@@ -40,19 +41,19 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
 
 /** Null when this business doesn't use the Sales page (or its database update hasn't been run). */
 export async function loadSales(workspaceId: string, f: { stage?: string; industry?: string; search?: string; offset?: number } = {}): Promise<SalesPage | null> {
-  const d = await call<(SalesPage & { enabled: boolean }) | null>('list_rev_sales', {
+  const d = await callSales<(SalesPage & { enabled: boolean }) | null>('list_rev_sales', {
     target_workspace_id: workspaceId, stage_filter: f.stage || null, industry_filter: f.industry || null, search: f.search?.trim() || null, page_offset: f.offset ?? 0, target_opportunity_id: null,
   });
   return d && d.enabled === true && Array.isArray(d.leads) ? d : null;
 }
 export const saveSales = (workspaceId: string, lead: SalesLead, details: Record<string, unknown>) =>
-  call<{ version: number }>('save_rev_sales', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, expected_version: lead.version, details });
+  callSales<{ version: number }>('save_rev_sales', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, expected_version: lead.version, details });
 export const saveContact = (workspaceId: string, lead: SalesLead, c: { contactPerson: string; email: string; phone: string; website: string }) =>
-  call('update_rev_lead', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, person_name: c.contactPerson || null, business_name: lead.business,
+  callSales('update_rev_lead', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, person_name: c.contactPerson || null, business_name: lead.business,
     lead_email: c.email, lead_phone: c.phone, lead_website: c.website, lead_note: lead.note, lead_opener: lead.opener });
-export const moveSales = (workspaceId: string, id: string, stage: SalesStage) => call('set_rev_sales_stage', { target_workspace_id: workspaceId, target_opportunity_id: id, new_stage: stage });
+export const moveSales = (workspaceId: string, id: string, stage: SalesStage) => callSales('set_rev_sales_stage', { target_workspace_id: workspaceId, target_opportunity_id: id, new_stage: stage });
 export const approveSales = (workspaceId: string, lead: SalesLead, approve: boolean) =>
-  call('approve_rev_sales', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, expected_version: lead.version, approve });
+  callSales('approve_rev_sales', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, expected_version: lead.version, approve });
 
 /** Mike's approved proposal wording. Only the checked observation and the improvement change. */
 export function draftProposal(business: string, observation: string, improvement: string): { subject: string; body: string } {
@@ -83,4 +84,4 @@ export function readLeads(text: string): ImportLead[] {
   try { return leadsFromText(text); } catch (e) { throw new SalesRefused(e instanceof ImportError ? e.message : 'That list could not be read.'); }
 }
 export const importLeads = (workspaceId: string, batchId: string, leads: ImportLead[], preview: boolean) =>
-  call<ImportResult>('import_rev_leads', { target_workspace_id: workspaceId, batch_id: batchId, leads, preview });
+  callSales<ImportResult>('import_rev_leads', { target_workspace_id: workspaceId, batch_id: batchId, leads, preview });
