@@ -52,15 +52,15 @@ export async function checkLead(lead, deps) {
   return { ...facts, subject, body, observation: site.finding.lines.filter(Boolean).join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name ?? null } };
 }
 
-export async function runSalesAuto(deps, limit = 3) {
+export async function runSalesAuto(deps, limit = 5) {
   const result = { checked: 0, scheduled: 0, practice: 0, needsYou: 0, failed: 0 };
   const leads = await deps.claim(limit);
   if (!Array.isArray(leads)) throw new Error('Invalid leads');
-  for (const lead of leads) {
+  await Promise.all(leads.map(async lead => {
     let answer;
     try { answer = await checkLead(lead, deps); } catch (e) { result.failed += 1; answer = { reason: e instanceof CompaniesHouseDown ? 'companies_house_down' : 'check_failed' }; }
     const said = await deps.finish(lead.workspaceId, lead.opportunityId, answer);
     result.checked += 1; if (said === 'scheduled') result.scheduled += 1; else if (said === 'practice') result.practice += 1; else if (said === 'needs_you') result.needsYou += 1;
-  }
+  }));
   return result;
 }
