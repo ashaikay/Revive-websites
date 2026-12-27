@@ -210,7 +210,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
           <p className="text-sm text-neutral-600 sm:col-span-2">Emails go on weekdays only, not England and Wales bank holidays.</p>
-          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Your name\nYour role, your business\nhttps://yourwebsite.co.uk'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
           <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
         </form>
       )}
@@ -225,7 +225,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </li>
         ))}
       </ul>
-      {!editing && <div className="flex flex-wrap gap-2 my-3">{TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
+      {/* The examples are only a starting point: once a business has its own emails, it sees just those. */}
+      {!editing && <div className="flex flex-wrap gap-2 my-3">{state.sequences.length > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: '', active: false, version: 0, steps: [blankStep(0)] })}>+ New sequence</button>}
+        {state.sequences.length === 0 && TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
 
       {editing && (
         <form className="mt-3 flex flex-col gap-3" aria-label="Edit sequence" onSubmit={(e) => { e.preventDefault(); void saveSequence(); }}>

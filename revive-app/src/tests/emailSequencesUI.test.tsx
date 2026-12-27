@@ -46,6 +46,15 @@ describe('Follow-up emails panel', () => {
     await screen.findByRole('status');
     expect(screen.queryByRole('button', { name: 'Connect a Titan mailbox' })).not.toBeInTheDocument();
   });
+  it('shows a business its own emails, not the built-in sales examples', async () => {
+    const own = { id: tok, name: 'Free talk: Care homes', active: false, version: 1, steps: [{ delayDays: 0, subject: 'Free talk', body: 'Hello' }] };
+    const a = api(state({ sequences: [own] })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ New sequence' }));
+    expect(screen.queryByRole('button', { name: /Get noticed|Short follow-up/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('');
+    expect(screen.getByLabelText('Active')).not.toBeChecked();
+    expect(screen.getByLabelText('Message')).toHaveValue('');
+  });
   it('saves a new sequence with the first email straight away', async () => {
     const a = api(state()); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ Short follow-up' }));
