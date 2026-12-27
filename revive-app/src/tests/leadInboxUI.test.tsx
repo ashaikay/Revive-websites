@@ -29,7 +29,12 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 describe('Leads Inbox', () => {
   it('asks for Reconnect until the mailbox lets REV read replies', async () => {
     render(<LeadInboxPanel workspaceId={ws} api={api(state({ status: 'needs_permission', conversations: [] }))} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Press Reconnect');
+    expect(await screen.findByRole('alert')).toHaveTextContent('press Reconnect for Outlook or Change password for Titan');
+  });
+  it('says a newly connected mailbox is waiting for its first check, with nothing to press', async () => {
+    render(<LeadInboxPanel workspaceId={ws} api={api(state({ status: null, conversations: [] }))} />);
+    expect(await screen.findByText(/Your mailbox is connected\. REV checks it about every 15 minutes/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
   it('shows an empty state with no replies, and a connect hint with no mailbox', async () => {
     render(<LeadInboxPanel workspaceId={ws} api={api(state({ conversations: [] }))} />);
