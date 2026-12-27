@@ -4,13 +4,15 @@ import { AUTO_REPLY, readBounce, type InboxMessage, type InboxReply, type MailBo
 import { ADDRESS, buildMessage, fromBinary, parseFrom, parseHeaders, parseMessage, toBinary } from './mimeMessage.ts';
 
 // Sends and reads mail for a business whose mailbox is with Titan: SMTP on 465 and IMAP on 993, both encrypted from
-// the first byte. The password is only ever sent to these Titan servers, and never logged or put in an error.
+// the first byte. The password is only ever sent to the servers below, and never logged or put in an error.
 // PRIVACY: the inbox is opened read-only. REV first sees only who each message is from; it opens a message only when
 // the sender is one of the business's leads (or a colleague), or it is a "could not be delivered" notice.
-export type TitanServer = 'global' | 'eu';
+// godaddy = Titan mailboxes bought from GoDaddy or 123 Reg, which are reached through GoDaddy's own servers.
+export type TitanServer = 'global' | 'eu' | 'godaddy';
 export const TITAN_SERVERS: Record<TitanServer, { imap: string; smtp: string }> = {
   global: { imap: 'imap.titan.email', smtp: 'smtp.titan.email' },
   eu: { imap: 'imap0101.titan.email', smtp: 'smtp0101.titan.email' },
+  godaddy: { imap: 'imap.secureserver.net', smtp: 'smtpout.secureserver.net' },
 };
 export interface MailConnection { read(into: Uint8Array): Promise<number | null>; write(bytes: Uint8Array): Promise<number>; close(): void; }
 export type Connect = (hostname: string, port: number) => Promise<MailConnection>;
@@ -160,15 +162,20 @@ export class ImapSession {
   close() { this.wire.close(); }
 }
 
+export type TitanCheck = 'ok' | 'read_refused' | 'read_unreachable' | 'send_refused' | 'send_unreachable';
 // Which Titan servers hold this mailbox, checked by signing in to both reading and sending. Nothing is read or sent.
-export async function findTitanServer(email: string, password: string, connect: Connect): Promise<TitanServer> {
+// report says how each server answered, never the address or password, so a failed connection can be explained.
+export async function findTitanServer(email: string, password: string, connect: Connect, report: (server: TitanServer, result: TitanCheck) => void = () => undefined): Promise<TitanServer> {
   let refused = false;
-  for (const server of ['global', 'eu'] as const) {
+  for (const server of ['global', 'eu', 'godaddy'] as const) {
+    let step: 'read' | 'send' = 'read';
     try {
       (await ImapSession.open({ email, password, server }, connect)).close();
+      step = 'send';
       (await SmtpSession.open({ email, password, server }, connect)).close();
+      report(server, 'ok');
       return server;
-    } catch (error) { if (error instanceof MailLoginRefused) refused = true; }
+    } catch (error) { const no = error instanceof MailLoginRefused; if (no) refused = true; report(server, `${step}_${no ? 'refused' : 'unreachable'}`); }
   }
   throw refused ? new MailLoginRefused() : new Error('Mail server unavailable');
 }
