@@ -48,6 +48,11 @@ describe('Email campaigns panel', () => {
     await waitFor(() => expect(a.call).toHaveBeenCalledWith(expect.objectContaining({ action: 'start', campaignId: cid, sendAfter: null, expectedVersion: 1 })));
     expect(await screen.findByText(/Sending: 128 people/)).toBeInTheDocument();
   });
+  it('drops the built-in examples once a business has its own campaigns', async () => {
+    render(<EmailCampaignsPanel workspaceId={ws} api={api(state({ campaigns: [{ ...sending, status: 'draft', startedAt: null }] }))} />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ New campaign' }));
+    expect(screen.queryByRole('button', { name: 'Offer' })).not.toBeInTheDocument();
+  });
   it('a test goes to your own mailbox', async () => {
     const a = api(state()); render(<EmailCampaignsPanel workspaceId={ws} api={a} />);
     fireEvent.click(await screen.findByRole('button', { name: '+ New campaign' }));
