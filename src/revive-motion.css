@@ -62,6 +62,7 @@
 }
 
 .revive-technology-scene {
+  touch-action: pan-y;
   position: relative;
   min-width: 0;
   height: clamp(390px, 43vw, 570px);

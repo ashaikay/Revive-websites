@@ -42,6 +42,7 @@
 
       if (!reduced) {
         scene.addEventListener("pointermove", e => {
+          if (e.pointerType === "touch") return;
           const r = scene.getBoundingClientRect();
           mx = (e.clientX-r.left-r.width/2)/r.width;
           my = (e.clientY-r.top-r.height/2)/r.height;
@@ -50,6 +51,30 @@
         scene.addEventListener("pointerleave", () => {
           mx = 0;
           my = 0;
+        });
+      }
+
+      // Phones have no mouse: swipe sideways to spin the globe.
+      let touchX = null, spin = 0;
+
+      scene.addEventListener("pointerdown", e => {
+        if (e.pointerType === "touch") {
+          touchX = e.clientX;
+          spin = 0;
+        }
+      });
+
+      scene.addEventListener("pointermove", e => {
+        if (touchX === null || e.pointerType !== "touch") return;
+        spin = (touchX - e.clientX) * .008;
+        angle += spin;
+        touchX = e.clientX;
+      });
+
+      for (const end of ["pointerup", "pointercancel"]) {
+        scene.addEventListener(end, () => {
+          touchX = null;
+          if (reduced) spin = 0;
         });
       }
 
@@ -74,8 +99,14 @@
         ctx.setTransform(d,0,0,d,0,0);
         ctx.clearRect(0,0,w,h);
 
+        // "Reduce Motion" phones get a slow, gentle turn instead of a frozen globe.
+        if (touchX === null) {
+          angle += last ? Math.min(ms-last,50)*(reduced ? .00015 : .00045) : 0;
+          angle += spin;
+          spin *= .95;
+        }
+
         if (!reduced) {
-          angle += last ? Math.min(ms-last,50)*.00045 : 0;
           sx += (mx-sx)*.06;
           sy += (my-sy)*.06;
         }
@@ -182,7 +213,7 @@
         ctx.fillText("AI",cx,cy+12);
         ctx.shadowBlur=0;
 
-        if (!reduced && visible && !document.hidden) {
+        if (visible && !document.hidden) {
           frame=requestAnimationFrame(draw);
         }
       }
