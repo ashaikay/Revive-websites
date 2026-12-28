@@ -483,3 +483,10 @@ verify_jwt = false
 
 [functions.rev-lead-inbox]
 verify_jwt = true
+
+[functions.rev-calendar-events]
+verify_jwt = true
+
+# Checks the scheduler's vault secret itself.
+[functions.rev-sales-auto]
+verify_jwt = false

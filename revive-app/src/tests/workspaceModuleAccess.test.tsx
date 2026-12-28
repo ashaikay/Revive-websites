@@ -81,3 +81,8 @@ it('lets a manager save an empty selection without deleting or changing membersh
  fireEvent.change(screen.getByLabelText('Staff member'),{target:{value:es}});fireEvent.click(await screen.findByLabelText('Outcomes'));fireEvent.click(screen.getByRole('button',{name:'Save section access'}));
  await screen.findByText('Section access saved.');const call=mocks.rpc.mock.calls.find(([name])=>name==='save_rev_workspace_module_access');expect(call?.[1].target_modules).toEqual([]);expect(call?.[1]).not.toHaveProperty('role');
 });
+it('gives Home to people who work with leads or customers, not to rota-only staff',()=>{
+ expect(accessPages(['growth'])).toEqual(['home','growth']);
+ expect(accessPages(['customers'])).toEqual(['home','customers']);
+ expect(accessPages(['scheduling','programme'])).toEqual(['scheduling','programme']);
+});

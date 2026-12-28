@@ -10,7 +10,7 @@ const MESSAGES: Record<string, string> = {
   address_required: 'Add your sender name and business address first.',
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
-  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Outlook settings at the top of this page.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Business, under Outlook settings.',
   login_refused: 'Titan refused that email or password. Check that you can sign in to Titan with them. If Titan has "Enable Titan on Other Apps" in its Settings, press it, then try again.',
   mail_unreachable: "Titan's mail servers didn't answer. Try again in a few minutes.",
   too_many_attempts: 'Too many tries. Wait an hour, then try again.',
@@ -172,7 +172,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <button type="button" className="btn-secondary" disabled={busy} title="Deletes the password from REV and turns sending off" onClick={() => void run({ action: 'disconnect' }, 'Titan disconnected. Sending is off.', 'rev-email-titan-connect')}>Disconnect</button>
         </div>}
         {state.mailboxes.length === 0
-          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Outlook settings at the top of this page to connect your mailbox.</p>
+          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Business, then Outlook settings, to connect your mailbox.</p>
           : <div className="flex flex-wrap items-center gap-2 mt-1">
             <select aria-label="Send from" value={onTitan ? '' : saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
               <option value="">{onTitan ? 'Use Outlook instead' : 'Choose a mailbox'}</option>

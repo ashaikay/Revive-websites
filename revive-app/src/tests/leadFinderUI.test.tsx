@@ -31,7 +31,7 @@ const lead = { opportunityId: opp, title: 'Sam - new lead', stage: 'new', source
   nextActionAt: '2026-12-01T09:00:00Z', name: 'Sam Example', company: null, email: 'sam@example.invalid', phone: '0113 496 0000', sourceUrl: null, kind: 'person' };
 const won = { ...lead, opportunityId: '66666666-6666-4666-8666-666666666666', name: 'Won Customer Ltd', company: 'Won Customer Ltd', kind: 'business', stage: 'won', wonAt: '2026-12-18T10:00:00Z', nextActionAt: null };
 let rpcAnswers: Record<string, (a?: unknown) => unknown> = {};
-const openFind = async () => { render(<LeadFinder workspaceId={ws} />); fireEvent.click(screen.getByRole('tab', { name: /^FIND( \(\d+\))?$/ })); };
+const openFind = async () => { const view = render(<LeadFinder workspaceId={ws} area="growth" />); fireEvent.click(screen.getByRole('tab', { name: /^FIND LEADS( \(\d+\))?$/ })); return view; };
 
 describe('Leads', () => {
   beforeEach(() => {
@@ -55,7 +55,7 @@ describe('Leads', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('your leads: call and email links, overdue follow-up, source and kind', async () => {
-    render(<LeadFinder workspaceId={ws} />);
+    render(<LeadFinder workspaceId={ws} area="customers" />);
     await screen.findByText('Sam Example');
     expect(screen.getByRole('link', { name: '0113 496 0000' })).toHaveAttribute('href', 'tel:01134960000');
     expect(screen.getByRole('link', { name: 'sam@example.invalid' })).toHaveAttribute('href', 'mailto:sam@example.invalid');
@@ -67,6 +67,20 @@ describe('Leads', () => {
     fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 'contacted' } });
     await screen.findByText('Moved to Contacted.');
     expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_stage', { target_workspace_id: ws, target_opportunity_id: opp, new_stage: 'contacted', next_step_on: null });
+  });
+
+  it('customers: the simple pipeline and the search narrow the list', async () => {
+    const other = { ...lead, opportunityId: id2, name: 'Pat Meeting', email: 'pat@example.invalid', stage: 'appointment', nextActionAt: null };
+    rpcAnswers.list_rev_leads = args => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [won] : [lead, other], error: null });
+    render(<LeadFinder workspaceId={ws} area="customers" />);
+    await screen.findByText('Sam Example');
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting 1' }));
+    expect(screen.queryByText('Sam Example')).toBeNull(); expect(screen.getByText('Pat Meeting')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting 1' }));
+    fireEvent.change(screen.getByLabelText('Search your leads'), { target: { value: 'sam@' } });
+    expect(screen.getByText('Sam Example')).toBeInTheDocument(); expect(screen.queryByText('Pat Meeting')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search your leads'), { target: { value: 'zzz' } });
+    expect(screen.getByText('No leads match.')).toBeInTheDocument();
   });
 
   it('find: saved brief in one line; each lead shows score, reasons, source and date checked', async () => {
@@ -194,7 +208,7 @@ describe('Leads', () => {
     const g = { ...row(id1, 'x', 'new', null, 'google_places'), company_name: null, phone: null, website: null, rating: null, review_count: null, address: null,
       source_url: 'https://www.google.com/maps/place/?q=place_id:ChIJ1' };
     mocks.rows = [g];
-    await openFind();
+    const { rerender } = await openFind();
     await screen.findByText('Name hidden until you press Show details');
     expect(screen.queryByText('+44 113 496 0000')).not.toBeInTheDocument();
     mocks.invoke.mockResolvedValue({ data: { details: { [id1]: { name: 'Live Roofs', phone: '+1 512 555 0100', website: 'https://live.example', address: '9 Elm St', rating: 4.7, reviewCount: 12, mapsUrl: 'https://maps.google.com/?cid=1' } } }, error: null });
@@ -202,9 +216,10 @@ describe('Leads', () => {
     await screen.findByText('Live Roofs');
     expect(mocks.invoke.mock.calls.at(-1)?.[1].body).toEqual({ workspaceId: ws, action: 'details', resultIds: [id1] });
     expect(screen.getByText('+1 512 555 0100')).toBeInTheDocument();
-    // Switching tabs keeps the details for this visit (memory only), so names don't vanish.
-    fireEvent.click(screen.getByRole('tab', { name: 'YOUR LEADS' }));
-    fireEvent.click(screen.getByRole('tab', { name: /FIND/ }));
+    // Going to Customers and back keeps the details for this visit (memory only), so names don't vanish.
+    rerender(<LeadFinder workspaceId={ws} area="customers" />);
+    expect(screen.queryByText('Live Roofs')).toBeNull();
+    rerender(<LeadFinder workspaceId={ws} area="growth" />);
     await screen.findByText('Live Roofs');
     fireEvent.click(screen.getByRole('button', { name: 'KEEP' }));
     const name = screen.getByLabelText('Business name') as HTMLInputElement;
@@ -230,7 +245,7 @@ describe('Leads', () => {
   });
 
   it('call outcomes: one tap saves and sets the next call; call back asks for a day', async () => {
-    render(<LeadFinder workspaceId={ws} />);
+    render(<LeadFinder workspaceId={ws} area="customers" />);
     await screen.findByText('Sam Example');
     fireEvent.click(screen.getByRole('button', { name: 'No answer' }));
     await screen.findByText(/Saved. Next call/);
@@ -242,7 +257,7 @@ describe('Leads', () => {
   });
 
   it('customers: won leads are listed; without Lead Generation there is no Find', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="customers" />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} view="customers" />);
     await screen.findByText('Won Customer Ltd');
     expect(screen.getByText(/Won .*18 Dec/)).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^FIND/ })).not.toBeInTheDocument();
@@ -260,15 +275,15 @@ describe('Leads', () => {
 
   it('limited company tick on business leads (needed before follow-up emails)', async () => {
     rpcAnswers.list_rev_leads = (args?: unknown) => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [] : [{ ...lead, kind: 'business', company: 'Tick Ltd', isCompany: false }], error: null });
-    render(<LeadFinder workspaceId={ws} />);
+    render(<LeadFinder workspaceId={ws} area="customers" />);
     fireEvent.click(await screen.findByLabelText('Limited company'));
     await screen.findByText('Marked as a limited company.');
     expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_company', { target_workspace_id: ws, target_opportunity_id: opp, is_company: true });
   });
 
   it('add: a person needs a name and a phone or email; a business needs its name', async () => {
-    render(<LeadFinder workspaceId={ws} />);
-    fireEvent.click(screen.getByRole('tab', { name: '+ ADD' }));
+    render(<LeadFinder workspaceId={ws} area="customers" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'ADD LEAD' }));
     const add = screen.getByRole('button', { name: 'ADD LEAD' });
     expect(add).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Pat Example' } });
@@ -276,7 +291,7 @@ describe('Leads', () => {
     fireEvent.click(add);
     await screen.findByText('Pat Example added to your leads.');
     expect(mocks.rpc).toHaveBeenCalledWith('add_rev_lead', { target_workspace_id: ws, lead_kind: 'person', person_name: 'Pat Example', business_name: null, lead_email: null, lead_phone: '07700 900000', lead_note: null });
-    fireEvent.click(screen.getByRole('tab', { name: '+ ADD' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'ADD LEAD' }));
     fireEvent.click(screen.getByLabelText('A business'));
     expect(screen.getByLabelText('Business name')).toBeRequired();
     rpcAnswers.add_rev_lead = () => ({ data: null, error: { message: 'Opted out' } });
@@ -312,7 +327,7 @@ describe('Leads to email sequences', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('puts a company lead with an email on a sequence', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} emails={<p>emails panel</p>} />);
     fireEvent.click(await screen.findByRole('button', { name: 'PUT ON EMAIL SEQUENCE' }));
     expect(screen.getByLabelText('Email sequence')).toHaveValue(seq);
     fireEvent.click(screen.getByRole('button', { name: 'START' }));
@@ -322,11 +337,11 @@ describe('Leads to email sequences', () => {
 
   it('shows who is already on a sequence and asks for the company tick first', async () => {
     mocks.enrols = [{ opportunity_id: opp, sequence_id: seq }];
-    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} emails={<p>emails panel</p>} />);
     expect(await screen.findByText('On emails: Builders intro')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'PUT ON EMAIL SEQUENCE' })).not.toBeInTheDocument();
     cleanup(); mocks.enrols = []; biz.isCompany = false;
-    render(<LeadFinder workspaceId={ws} canFind={false} emails={<p>emails panel</p>} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} emails={<p>emails panel</p>} />);
     expect(await screen.findByText(/Tick Limited company to send follow-up emails/)).toBeInTheDocument();
     biz.isCompany = true;
   });
@@ -343,7 +358,7 @@ describe('Edit a lead and find its email', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('finds the email on their website, adds an opening line and saves', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit lead' }));
     expect(screen.getByLabelText('Person to speak to')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'FIND EMAIL ON WEBSITE' }));
@@ -377,7 +392,7 @@ describe('Lead history and this month', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('shows this month against last month, and one lead’s calls and emails in order', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} />);
     const month = await screen.findByRole('region', { name: 'This month' });
     expect(month).toHaveTextContent('New leads7last month 2');
     expect(month).toHaveTextContent('Replies1');

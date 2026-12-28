@@ -4,7 +4,6 @@ import { Navigation } from '@/components/Navigation';
 import { HomeDashboard } from '@/components/HomeDashboard';
 import { REVInterface } from '@/components/REVInterface';
 import { CustomersModule } from '@/components/CustomersModule';
-import { LeadFinder } from '@/components/LeadFinder';
 import { GrowthArea } from '@/components/GrowthArea';
 import { BusinessModule } from '@/components/BusinessModule';
 import { SchedulingModule } from '@/components/SchedulingModule';
@@ -15,6 +14,8 @@ import '@/styles/index.css';
 import { OutlookConnectionPanel } from '@/components/OutlookConnectionPanel';
 import { AppFooter } from '@/components/AppFooter';
 import { calendarOAuthReturn } from '@/services/calendarOAuthBrowser';
+import { BusinessMore } from '@/components/BusinessMore';
+import { listedPages, underBusiness } from '@/domain/workspaceNavigation';
 import { WorkspaceModuleGate } from '@/components/WorkspaceModuleGate';
 import { WorkspaceInvitationPanel } from '@/components/WorkspaceInvitationPanel';
 import { invitationFromLocation } from '@/services/workspaceTeam';
@@ -39,6 +40,7 @@ function selectAcceptedWorkspace(workspaces: Array<{ id: string }>, select: (id:
 function App() {
   const { currentWorkspaceId, isInitializing, initializationError, setLiveContext, setInitialization, clearTenantState, switchWorkspace } = useAppStore();
   const [currentPage, setCurrentPage] = useState<Page>('home');
+  const [currentView, setCurrentView] = useState<string | undefined>();
   const [liveSession, setLiveSession] = useState(authProvider.getSession());
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
@@ -105,9 +107,11 @@ function App() {
   // Handle hash-based navigation
   React.useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.slice(1) || 'home';
+      // "#customers/sales" opens the Sales tab of Customers.
+      const [hash, view] = (window.location.hash.slice(1) || 'home').split('/');
       if (['home', 'rev', 'customers', 'growth', 'business', 'scheduling', 'programme'].includes(hash)) {
         setCurrentPage(hash as Page);
+        setCurrentView(view);
       }
     };
 
@@ -149,25 +153,23 @@ function App() {
 
   const renderWorkspace = (allowedPages?: string[], allowedPage: Page = currentPage) => (
     <div className="rev-app-shell">
-      <Navigation activePage={allowedPage === 'customers' && hasLeads(allowedPages) ? 'growth' : allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={navPages(allowedPages)} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
+      <Navigation activePage={allowedPages && underBusiness(allowedPage, allowedPages) ? 'business' : allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={navPages(allowedPages)} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
 
       <div className="rev-app-body">
       {/* Main Content */}
       <main id="rev-main-content" className="rev-app-content" tabIndex={-1}>
         {dataProviderMode === 'supabase' && allowedPage === 'rev' && liveSession && <OutlookConnectionPanel key={currentWorkspaceId} workspaceId={currentWorkspaceId} userId={liveSession.userId} />}
-        {allowedPage === 'home' && <HomeDashboard workspaceId={currentWorkspaceId} />}
+        {allowedPage === 'home' && <HomeDashboard key={currentWorkspaceId} workspaceId={currentWorkspaceId} pages={allowedPages} user={liveSession ?? undefined} />}
         {allowedPage === 'rev' && <REVInterface workspaceId={currentWorkspaceId} />}
-        {allowedPage === 'customers' && (dataProviderMode === 'supabase'
-          ? <LeadFinder key={currentWorkspaceId} workspaceId={currentWorkspaceId} canFind={hasLeads(allowedPages)} initialTab="customers" />
-          : <CustomersModule workspaceId={currentWorkspaceId} />)}
-        {dataProviderMode === 'supabase' && allowedPage === 'growth' && liveSession && (
-          <details className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-            <summary className="cursor-pointer text-sm font-semibold text-neutral-700">Outlook settings</summary>
-            <OutlookConnectionPanel key={currentWorkspaceId} workspaceId={currentWorkspaceId} userId={liveSession.userId} returnHref="/#growth" />
-          </details>
+        {/* Growth and Customers are one screen with different tabs, so moving between them keeps your place. */}
+        {(allowedPage === 'growth' || (allowedPage === 'customers' && dataProviderMode === 'supabase')) && (
+          <GrowthArea key={currentWorkspaceId} workspaceId={currentWorkspaceId} area={allowedPage} view={currentView} canFind={hasLeads(allowedPages)} />
         )}
-        {allowedPage === 'growth' && <GrowthArea workspaceId={currentWorkspaceId} />}
+        {allowedPage === 'customers' && dataProviderMode !== 'supabase' && <CustomersModule workspaceId={currentWorkspaceId} />}
         {allowedPage === 'business' && <BusinessModule workspaceId={currentWorkspaceId} />}
+        {dataProviderMode === 'supabase' && liveSession && allowedPages && (allowedPage === 'business' || (allowedPage === 'growth' && !allowedPages.includes('business'))) && (
+          <BusinessMore key={`more:${currentWorkspaceId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} pages={allowedPages} />
+        )}
         {allowedPage === 'scheduling' && (dataProviderMode === 'supabase' && liveSession
           ? <SchedulingModule key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} />
           : <div className="p-6">Scheduling requires a signed-in business workspace.</div>)}
@@ -180,15 +182,12 @@ function App() {
       </div>
     </div>
   );
-  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page) => calendarOAuthReturn ? (pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={pages.includes('growth') ? '/#growth' : '/#rev'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page)}</WorkspaceModuleGate>;
+  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page) => calendarOAuthReturn ? (pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={!pages.includes('growth') ? '/#rev' : pages.includes('business') ? '/#business' : '/#growth'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page)}</WorkspaceModuleGate>;
   return renderWorkspace();
 }
 
-// Leads and Customers are one list (won leads are customers). With Lead Generation the Leads page
-// holds both, so the separate Customers item is hidden; with only Customers (CRM) it stays.
 const hasLeads = (pages?: string[]) => dataProviderMode === 'supabase' && (!pages || pages.includes('growth'));
-// With Leads, its Inbox, emails and Outlook settings replace the separate Customers and REV pages in the menu.
-const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages?.includes('growth') ? pages.filter(p => p !== 'customers' && p !== 'rev') : pages);
+const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages ? listedPages(pages) : pages);
 
 function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: string) => Promise<void>; error: LoginError | null }) {
   const [email, setEmail] = useState('');

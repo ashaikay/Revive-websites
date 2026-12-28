@@ -28,7 +28,7 @@ describe('Do not contact', () => {
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it('a lead goes on the list only after a second press', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Do not contact' }));
     expect(mocks.rpc).not.toHaveBeenCalledWith('add_rev_do_not_contact', expect.anything());
     answers.list_rev_leads = [];
@@ -39,7 +39,7 @@ describe('Do not contact', () => {
   });
 
   it('the list says how each person got there; only a mistake can be undone', async () => {
-    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} view="blocked" />);
     const list = await screen.findByRole('region', { name: 'Do not contact' });
     expect(await within(list).findByText(/Replied “no thanks” · 24 Dec 2026/)).toBeInTheDocument();
     expect(within(list).getByText('“No thanks”')).toBeInTheDocument();
@@ -54,15 +54,15 @@ describe('Do not contact', () => {
 
   it('explains a refusal, an empty list and a failed load', async () => {
     answers.remove_rev_do_not_contact = new Error('Owner or admin required');
-    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} view="blocked" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Added by mistake: Bravo Ltd' }));
     fireEvent.click(screen.getByRole('button', { name: 'YES, TAKE OFF' }));
     expect(await screen.findByText('Only an owner or admin can take someone off the list.')).toBeInTheDocument();
     cleanup(); answers.list_rev_do_not_contact = [];
-    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} view="blocked" />);
     expect(await screen.findByText('Nobody is on the list.')).toBeInTheDocument();
     cleanup(); answers.list_rev_do_not_contact = new Error('down');
-    render(<LeadFinder workspaceId={ws} canFind={false} initialTab="blocked" />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} view="blocked" />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The list could not be loaded.'));
   });
 
@@ -70,7 +70,7 @@ describe('Do not contact', () => {
     const match = { on: 'phone', name: 'Bravo Ltd', email: 'jo@bravo.test' };
     answers.list_rev_leads = [{ ...lead, isCompany: true, blocked: { source: 'match', match } }];
     answers.list_rev_do_not_contact = [...people, { contactId: c(4), name: 'Acme Ltd', company: 'Acme Ltd', email: 'info@acme.test', phone: null, source: 'match', at: '2026-12-24T10:00:00Z', said: null, match }];
-    render(<LeadFinder workspaceId={ws} canFind={false} />);
+    render(<LeadFinder workspaceId={ws} area="customers" canFind={false} />);
     expect(await screen.findByText(/REV won’t email them\. Same phone number as Bravo Ltd \(jo@bravo\.test\), who opted out\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Different company?' }));
     const list = await screen.findByRole('region', { name: 'Do not contact' });

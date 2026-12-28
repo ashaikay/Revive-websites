@@ -166,7 +166,7 @@ describe('Send from mailbox', () => {
   const box = { connectionId: tok, email: 'info@revivementors.com' };
   it('asks to connect Outlook when there is no mailbox', async () => {
     render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
-    expect(await screen.findByText('Open Outlook settings at the top of this page to connect your mailbox.')).toBeInTheDocument();
+    expect(await screen.findByText('Open Business, then Outlook settings, to connect your mailbox.')).toBeInTheDocument();
   });
   it('saves the chosen mailbox', async () => {
     const a = api(state({ mailboxes: [box] })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);

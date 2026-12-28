@@ -11,6 +11,12 @@ import { loadSales, type SalesPage } from '@/services/sales';
 import '@/styles/rev-business-hub.css';
 
 type Tab = 'leads' | 'sales' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
+export type LeadArea = 'growth' | 'customers';
+const AREA_TABS: Record<LeadArea, Tab[]> = { growth: ['find', 'emails'], customers: ['leads', 'sales', 'customers', 'add', 'blocked'] };
+/** The simple pipeline. Won has its own tab, and Lost is in Sales. */
+export const PIPELINE: [string, string[]][] = [['New', ['new', 'qualified']], ['Contacted', ['contacted', 'follow_up', 'dormant']], ['Qualified', ['conversation']], ['Meeting', ['appointment']], ['Quote', ['quote']]];
+export const pipelineOf = (stage: string) => PIPELINE.find(([, stages]) => stages.includes(stage))?.[0] ?? 'New';
+const FIRST = 10;
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const endOfToday = () => { const d = new Date(`${londonDate()}T23:59:59Z`); return d.getTime(); };
@@ -18,7 +24,7 @@ const EDIT_LABEL = { name: 'Person to speak to', company: 'Business', email: 'Em
 const EMPTY: NewLead = { kind: 'person', name: '', business: '', email: '', phone: '', note: '' };
 const STAGES: LeadStage[] = ['new', 'contacted', 'quote', 'won', 'lost'];
 
-const dayLabel = (iso: string) => {
+export const dayLabel = (iso: string) => {
   const day = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
   if (day === londonDate()) return 'today';
   if (day === londonDate(1)) return 'tomorrow';
@@ -26,17 +32,23 @@ const dayLabel = (iso: string) => {
 };
 const whenLabel = (iso: string) => `${dayLabel(iso)} ${new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}`;
 const RESULT_TILES = [['added', 'New leads'], ['calls', 'Calls'], ['interested', 'Interested'], ['emailsSent', 'Emails sent'], ['replies', 'Replies'], ['won', 'Won']] as const;
-const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= endOfToday();
-const isLate = (iso: string | null) => iso !== null && new Date(iso).getTime() < new Date(`${londonDate()}T00:00:00Z`).getTime();
+export const isDue = (iso: string | null) => iso !== null && new Date(iso).getTime() <= endOfToday();
+export const isLate = (iso: string | null) => iso !== null && new Date(iso).getTime() < new Date(`${londonDate()}T00:00:00Z`).getTime();
 const byNextStep = (a: Lead, b: Lead) => (a.nextActionAt ?? '9999').localeCompare(b.nextActionAt ?? '9999');
 
 /**
- * REV Lead Generation and Customers. Your leads (all sources, "Call today" first, one-tap call
- * outcomes), Customers (won), Find (brief + scored search + weekly auto-find; Lead Generation
- * only), Add (person or business). canFind = the business has Lead Generation.
+ * Growth and Customers. Growth: Find (brief + scored search + weekly auto-find) and the inbox and
+ * emails. Customers: your leads (all sources, "Call today" first, one-tap call outcomes), Sales,
+ * won customers, Add and Do not contact. canFind = the business has Lead Generation.
  */
-export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', emails }: { workspaceId: string; canFind?: boolean; initialTab?: Tab; emails?: ReactNode }) {
-  const [tab, setTab] = useState<Tab>(initialTab);
+export function LeadFinder({ workspaceId, area, view, canFind = true, emails }: { workspaceId: string; area: LeadArea; view?: string; canFind?: boolean; emails?: ReactNode }) {
+  const wanted = AREA_TABS[area].find(t => t === view) ?? AREA_TABS[area][0];
+  const [chosen, setTab] = useState<Tab>(wanted);
+  const tab = AREA_TABS[area].includes(chosen) ? chosen : wanted;
+  useEffect(() => { setTab(wanted); }, [area, wanted]);
+  const [search, setSearch] = useState('');
+  const [step, setStep] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [customers, setCustomers] = useState<Lead[]>([]);
   const [callBack, setCallBack] = useState<{ id: string; on: string } | null>(null);
@@ -68,7 +80,11 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
     } catch { setLoadFailed(true); }
   };
   useEffect(() => { void refresh(); }, [workspaceId]);
-  const go = (t: Tab) => { setTab(t); setMessage(''); };
+  const go = (t: Tab) => {
+    setMessage('');
+    if (AREA_TABS[area].includes(t)) setTab(t);
+    else window.location.hash = `#${area === 'growth' ? 'customers' : 'growth'}/${t}`;
+  };
 
   const run = async (key: string, work: () => Promise<string>, fallback: string) => {
     setBusy(key); setMessage(''); setMessageFor(key);
@@ -144,8 +160,10 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   const canEmail = (l: Lead) => Boolean(l.email) && !l.blocked && !l.needsApproval && l.kind === 'business' && (Boolean(l.companyNumber) || Boolean(l.isCompany)) && !onSequence[l.opportunityId];
   const ready = leads.filter(canEmail);
 
-  const today = leads.filter(l => isDue(l.nextActionAt));
-  const later = leads.filter(l => !isDue(l.nextActionAt));
+  const q = search.trim().toLowerCase();
+  const shown = leads.filter(l => (!step || pipelineOf(l.stage) === step) && (!q || [l.company, l.name, l.email, l.phone].some(x => x?.toLowerCase().includes(q))));
+  const today = shown.filter(l => isDue(l.nextActionAt));
+  const later = shown.filter(l => !isDue(l.nextActionAt));
   const toReview = found.filter(l => l.status === 'new' || l.status === 'held').length;
   const dueCount = leads.filter(l => isDue(l.nextActionAt)).length;
   const set = (k: keyof NewLead) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(d => ({ ...d, [k]: e.target.value }));
@@ -177,7 +195,8 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
             {lead.attempts ? ` · ${lead.attempts} ${lead.attempts === 1 ? 'try' : 'tries'}, no answer` : ''}</p>}
         </div>
         <label className="text-sm flex flex-col">Stage
-          <select value={STAGES.includes(lead.stage as LeadStage) ? lead.stage : 'new'} disabled={busy !== null} onChange={e => moveStage(lead, e.target.value as LeadStage)}>
+          <select value={['Qualified', 'Meeting'].includes(pipelineOf(lead.stage)) || STAGES.includes(lead.stage as LeadStage) ? lead.stage : pipelineOf(lead.stage) === 'Contacted' ? 'contacted' : 'new'} disabled={busy !== null} onChange={e => moveStage(lead, e.target.value as LeadStage)}>
+            {['Qualified', 'Meeting'].includes(pipelineOf(lead.stage)) && <option value={lead.stage}>{pipelineOf(lead.stage)}</option>}
             {STAGES.map(s => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
           </select>
         </label>
@@ -258,30 +277,19 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 flex flex-col gap-5 rev-leads">
       <header>
-        <h1 className="text-3xl font-bold text-neutral-900">{canFind ? 'Leads' : 'Customers'}</h1>
-        <p className="text-neutral-600">{leads.length} open · {customers.length} customer{customers.length === 1 ? '' : 's'}{dueCount > 0 ? ` · ${dueCount} to call today` : ''}</p>
+        <h1 className="text-3xl font-bold text-neutral-900">{area === 'growth' ? 'Growth' : 'Customers'}</h1>
+        <p className="text-neutral-600">{area === 'growth' ? 'Find new business, then follow up.' : <>{leads.length} open · {customers.length} customer{customers.length === 1 ? '' : 's'}{dueCount > 0 ? ` · ${dueCount} to call today` : ''}</>}</p>
       </header>
 
-      <nav className="flex flex-wrap gap-2" role="tablist" aria-label="Leads">
-        <button type="button" role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('leads')}>YOUR LEADS</button>
+      <nav className="flex flex-wrap gap-2" role="tablist" aria-label={area === 'growth' ? 'Growth' : 'Customers'}>
+        {area === 'customers' && <><button type="button" role="tab" aria-selected={tab === 'leads'} className={tab === 'leads' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('leads')}>YOUR LEADS</button>
         {sales && <button type="button" role="tab" aria-selected={tab === 'sales'} className={tab === 'sales' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('sales')}>SALES</button>}
-        <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('customers')}>CUSTOMERS</button>
-        {canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND{toReview > 0 ? ` (${toReview})` : ''}</button>}
-        {emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>FOLLOW-UP EMAILS</button>}
-        <button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>+ ADD</button>
-        <button type="button" role="tab" aria-selected={tab === 'blocked'} className={tab === 'blocked' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('blocked')}>DO NOT CONTACT</button>
+        <button type="button" role="tab" aria-selected={tab === 'customers'} className={tab === 'customers' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('customers')}>WON</button></>}
+        {area === 'growth' && canFind && <button type="button" role="tab" aria-selected={tab === 'find'} className={tab === 'find' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('find')}>FIND LEADS{toReview > 0 ? ` (${toReview})` : ''}</button>}
+        {area === 'growth' && emails && <button type="button" role="tab" aria-selected={tab === 'emails'} className={tab === 'emails' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('emails')}>INBOX AND EMAILS</button>}
+        {area === 'customers' && <><button type="button" role="tab" aria-selected={tab === 'add'} className={tab === 'add' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('add')}>ADD LEAD</button>
+        <button type="button" role="tab" aria-selected={tab === 'blocked'} className={tab === 'blocked' ? 'btn-primary' : 'btn-secondary'} onClick={() => go('blocked')}>DO NOT CONTACT</button></>}
       </nav>
-
-      {results && tab === 'leads' && <section aria-label="This month" className="rev-hub-surface">
-        <h2 className="text-sm font-semibold text-neutral-700 mb-2">This month</h2>
-        <dl className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
-          {RESULT_TILES.map(([k, label]) => <div key={k}>
-            <dt className="text-xs text-neutral-600">{label}</dt>
-            <dd className="text-2xl font-bold text-neutral-900">{results.current[k]}</dd>
-            <dd className="text-xs text-neutral-500">last month {results.previous[k]}</dd>
-          </div>)}
-        </dl>
-      </section>}
 
       {message && !leads.some(l => l.opportunityId === messageFor) && <p role="status" className="text-sm font-medium">{message}</p>}
       {loadFailed && <p role="alert" className="text-sm">Your leads could not be loaded. Refresh the page.</p>}
@@ -297,10 +305,18 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
             <button type="button" className="btn-primary" disabled={busy !== null}
               onClick={() => startEmails(ready.slice(0, 100).map(l => l.opportunityId), emailing?.id === 'all' ? emailing.seq : sequences[0].id)}>{busy === 'enrol' ? 'STARTING…' : 'START EMAILS'}</button>
           </div>}
+          {leads.length > 0 && <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Pipeline">
+              {PIPELINE.map(([name]) => <button key={name} type="button" className="rev-chip" aria-pressed={step === name} onClick={() => setStep(step === name ? null : name)}>{name} {leads.filter(l => pipelineOf(l.stage) === name).length}</button>)}
+            </div>
+            <input type="search" aria-label="Search your leads" placeholder="Search name, email or phone" maxLength={100} className="rounded-lg border border-neutral-300 bg-white px-3 py-2" value={search} onChange={e => setSearch(e.target.value)} />
+          </div>}
+          {leads.length > 0 && shown.length === 0 && <p className="text-sm text-neutral-600">No leads match.</p>}
           {today.length > 0 && <h2 className="text-lg font-semibold">Call today ({today.length})</h2>}
           {today.map(lead => card(lead))}
           {today.length > 0 && later.length > 0 && <h2 className="text-lg font-semibold mt-2">Coming up</h2>}
-          {later.map(lead => card(lead))}
+          {(showAll ? later : later.slice(0, FIRST)).map(lead => card(lead))}
+          {!showAll && later.length > FIRST && <button type="button" className="btn-secondary self-start" onClick={() => setShowAll(true)}>SHOW {later.length - FIRST} MORE</button>}
         </section>
       )}
 
@@ -345,6 +361,17 @@ export function LeadFinder({ workspaceId, canFind = true, initialTab = 'leads', 
           <button type="submit" className="btn-primary self-start" disabled={busy !== null || (!draft.phone.trim() && !draft.email.trim())}>{busy === 'add' ? 'ADDING…' : 'ADD LEAD'}</button>
         </form>
       )}
+
+      {results && (area === 'growth' ? tab === 'find' : !canFind && tab === 'leads') && <section aria-label="This month" className="rev-hub-surface">
+        <h2 className="text-sm font-semibold text-neutral-700 mb-2">This month</h2>
+        <dl className="grid grid-cols-3 sm:grid-cols-6 gap-3 text-center">
+          {RESULT_TILES.map(([k, label]) => <div key={k}>
+            <dt className="text-xs text-neutral-600">{label}</dt>
+            <dd className="text-2xl font-bold text-neutral-900">{results.current[k]}</dd>
+            <dd className="text-xs text-neutral-500">last month {results.previous[k]}</dd>
+          </div>)}
+        </dl>
+      </section>}
 
       <p className="text-xs text-neutral-500">REV only emails leads you put on a follow-up sequence.</p>
     </div>
