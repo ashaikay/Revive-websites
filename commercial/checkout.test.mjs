@@ -36,7 +36,7 @@ test('mock checkout, receipt, replay and mismatches',async()=>{
 })
 import {readFileSync} from 'node:fs'
 test('catalogue agrees with page',()=>{
- const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../websites.html',import.meta.url),'utf8')
  const items=[...html.matchAll(/data-(package|extra)="(\w+)" data-price="(\d+)"/g)]
  assert.equal(items.length,19)
  for(const [,kind,id,n] of items){

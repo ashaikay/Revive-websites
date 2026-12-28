@@ -4,6 +4,7 @@
 import {readFileSync,writeFileSync,copyFileSync,mkdirSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {publishDemos} from './publish-demos.mjs'
+import {pages,assets} from './site-files.mjs'
 const out='rev-staging'
 // Mike approved (19 Dec 2026) a switched-off test area in the live REV database, in its own
 // "REV WEB Pilot" workspace. Only then may the staging page use the live project's public key.
@@ -19,14 +20,14 @@ if(key.startsWith('eyJ'))assert.equal(JSON.parse(Buffer.from(key.split('.')[1],'
 assert(!existsSync(out),'Use a clean directory')
 for(const dir of ['','/src','/public'])mkdirSync(out+dir)
 const read=file=>readFileSync(file,'utf8')
-const home=read('index.html')
+const quote=read('quote.html')
   .replace('data-netlify="true"','')
   .replace('<form id="quote-form"','<p role="note">STAGING. Use fictional details only.</p><form id="quote-form"')
   .replace('No payment has been taken.','No payment has been taken. <span id="rev-web-reference"></span>')
-assert(home.includes('id="rev-web-reference"'))
-writeFileSync(out+'/index.html',home)
+assert(quote.includes('id="rev-web-reference"'))
+writeFileSync(out+'/quote.html',quote)
 writeFileSync(out+'/config.js',`window.REV_WEB_INTAKE = ${JSON.stringify({url,key})};\nwindow.REV_PURCHASE = ${JSON.stringify({url,app:process.env.REV_APP_URL??'https://rev11.netlify.app'})};\n`)
-for(const file of ['rev-buy.html','rev-purchase-return.html','src/rev-buy.js','src/rev-buy.css','book.html','src/script.js','src/styles.css','src/revive-commercial.css','src/revive-consultation.css','src/revive-future.css','src/revive-motion.css','src/revive-commercial.js','src/revive-motion.js','public/rev-web.webp','public/rev-marketing.webp'])copyFileSync(file,out+'/'+file)
+for(const file of [...pages.filter(page=>page!=='quote.html'),...assets,'rev-buy.html','rev-purchase-return.html','src/rev-buy.js','src/rev-buy.css'])copyFileSync(file,out+'/'+file)
 publishDemos(out)
 writeFileSync(out+'/_headers','/*\n  X-Robots-Tag: noindex, nofollow\n')
 console.log('Staging site built in '+out)
