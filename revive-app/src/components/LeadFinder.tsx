@@ -14,8 +14,8 @@ type Tab = 'leads' | 'sales' | 'customers' | 'find' | 'emails' | 'add' | 'blocke
 export type LeadArea = 'growth' | 'customers';
 const AREA_TABS: Record<LeadArea, Tab[]> = { growth: ['find', 'emails'], customers: ['leads', 'sales', 'customers', 'add', 'blocked'] };
 /** The simple pipeline. Won has its own tab, and Lost is in Sales. */
-const PIPELINE: [string, string[]][] = [['New', ['new', 'qualified']], ['Contacted', ['contacted', 'follow_up', 'dormant']], ['Qualified', ['conversation']], ['Meeting', ['appointment']], ['Quote', ['quote']]];
-const pipelineOf = (stage: string) => PIPELINE.find(([, stages]) => stages.includes(stage))?.[0] ?? 'New';
+export const PIPELINE: [string, string[]][] = [['New', ['new', 'qualified']], ['Contacted', ['contacted', 'follow_up', 'dormant']], ['Qualified', ['conversation']], ['Meeting', ['appointment']], ['Quote', ['quote']]];
+export const pipelineOf = (stage: string) => PIPELINE.find(([, stages]) => stages.includes(stage))?.[0] ?? 'New';
 const FIRST = 10;
 const OUTCOMES: Outcome[] = ['no_answer', 'call_back', 'interested', 'not_for_us'];
 const londonDate = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });

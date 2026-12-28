@@ -1,3 +1,4 @@
+import { Appointments } from '@/components/Appointments';
 import {loadSchedulingManagement} from '@/services/schedulingManagementAccess';
 import {SchedulingWeeklyPlanner} from './SchedulingWeeklyPlanner';
 import {SchedulingJobsPanel} from './SchedulingJobsPanel';
@@ -62,7 +63,8 @@ export function SchedulingModule({workspaceId,userId}:{workspaceId:string;userId
  if(access==='loading')return <div className="rev-scheduling" role="status">{message||'Loading Scheduling...'}</div>;
  if(access==='denied')return myWorkerId?<MyRotaView workspaceId={workspaceId} workerId={myWorkerId} timezone={workspaceTimezone??'Europe/London'}/>:<div className="rev-scheduling">Ask your organisation owner to enable Scheduling manager permission for your account.</div>;
  return <section className="rev-scheduling w-full max-w-none min-w-0">
- <header className="rev-hub-heading"><div><h1>Calendar</h1><p className="mt-1">Your team, rota and leave in one place.</p></div></header>
+ <header className="rev-hub-heading"><div><h1>Calendar</h1><p className="mt-1">Your appointments, rota and leave in one place.</p></div></header>
+ <Appointments workspaceId={workspaceId}/>
  {message&&<p role="status" className="rev-scheduling-feedback">{message}</p>}
  <nav aria-label="Scheduling views" className="rev-scheduling-views">{([['planner','Rota'],['team','Team'],['jobs','Jobs'],...(organisationManager?[['annual_leave','Leave']]:[])] as Array<[typeof view,string]>).map(([key,label])=><button key={key} className={view===key?'rev-tab rev-tab-active':'rev-tab'} aria-pressed={view===key} onClick={()=>setView(key)}>{label}</button>)}</nav>
  {view==='annual_leave'&&organisationManager?<><LeaveRequestsPanel workspaceId={workspaceId} workerNames={new Map(workers.map(w=>[w.workerId,w.displayName]))}/><AnnualLeaveView key={`annual-leave:${workspaceId}:${userId}`} workspaceId={workspaceId} userId={userId} workers={workers} disabled={childLock.editsBlocked} retryDisabled={childLock.retriesBlocked} parentDisabledReason={childLock.reason}/></>:

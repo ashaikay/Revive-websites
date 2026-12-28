@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { dayLabel, isDue, isLate } from '@/components/LeadFinder';
+import { Appointments } from '@/components/Appointments';
+import { dayLabel, isDue, isLate, PIPELINE, pipelineOf } from '@/components/LeadFinder';
 import { brainScore, loadBrain } from '@/services/businessBrainService';
 import { loadGoal, saveGoal, wonSince, type HomeGoal } from '@/services/homeGoal';
 import { leadInboxApi } from '@/services/leadInboxClient';
 import { loadLeads, loadResults, type Lead, type LeadResults } from '@/services/leadFinder';
 import { loadSales, PAGE, type SalesLead, type SalesPage } from '@/services/sales';
 import { loadAuto, type SalesAuto } from '@/services/salesAuto';
+import { loadWorkspaceStaffNames } from '@/services/workspaceTeam';
 import '@/styles/rev-business-hub.css';
 import '@/styles/rev-brand.css';
 
@@ -58,7 +60,20 @@ export function jobsFor(d: HomeData, pages: string[]): Job[] {
   return jobs;
 }
 
-export function LiveHome({ workspaceId, pages }: { workspaceId: string; pages: string[] }) {
+/** The name saved for them in Team, or the first part of an address like mike.smith@. Never a guess from info@. */
+export const firstName = (saved?: string, email?: string) => {
+  const word = saved?.trim().split(/\s+/)[0] || email?.match(/^([a-z]{2,20})[._]/i)?.[1];
+  return word ? word[0].toUpperCase() + word.slice(1) : '';
+};
+
+export function LiveHome({ workspaceId, pages, user }: { workspaceId: string; pages: string[]; user?: { userId: string; email?: string } }) {
+  const [savedName, setSavedName] = useState<string>();
+  useEffect(() => {
+    let current = true;
+    void loadWorkspaceStaffNames(workspaceId).then(names => { if (current) setSavedName(names.find(n => n.userId === user?.userId)?.displayName); });
+    return () => { current = false; };
+  }, [workspaceId, user?.userId]);
+  const name = firstName(savedName, user?.email);
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -70,8 +85,12 @@ export function LiveHome({ workspaceId, pages }: { workspaceId: string; pages: s
   }, [workspaceId, pages.join(), reload]);
 
   const hour = Number(new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Europe/London' }));
-  const heading = <h1 className="text-3xl font-bold">{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}</h1>;
-  const wrap = (body: React.ReactNode) => <div className="rev-dashboard rev-home">{heading}{body}</div>;
+  const wrap = (body: React.ReactNode, goal?: React.ReactNode) => <div className="rev-dashboard rev-home">
+    <header className="rev-home-hero">
+      <div><p>{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/London' })}</p>
+        <h1>{hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}{name && `, ${name}`}</h1></div>
+      {goal}
+    </header>{body}</div>;
   if (failed && !data) return wrap(<div role="alert" className="rev-hub-surface flex flex-col gap-3 items-start"><p>Today’s list could not be loaded.</p><button type="button" className="btn-primary" onClick={() => setReload(n => n + 1)}>Try again</button></div>);
   if (!data) return wrap(<p role="status">Loading today’s list…</p>);
 
@@ -82,8 +101,6 @@ export function LiveHome({ workspaceId, pages }: { workspaceId: string; pages: s
   const row = (l: Lead) => <li key={l.opportunityId}><span className="min-w-0 break-words">{nameOf(l)}</span><span className={isLate(l.nextActionAt) ? 'text-red-700 font-medium' : 'text-neutral-600'}>{l.stage === 'appointment' ? 'Meeting stage · ' : ''}{isLate(l.nextActionAt) ? 'Overdue' : dayLabel(l.nextActionAt!)}</span></li>;
 
   return wrap(<>
-    {data.goal !== 'off' && <Goal workspaceId={workspaceId} goal={data.goal} won={data.won} onSaved={() => setReload(n => n + 1)} />}
-
     <section aria-label="Do this next" className="rev-hub-surface rev-home-next">
       {first
         ? <><div><p className="text-sm text-neutral-600">Do this next</p><h2 className="text-xl font-bold">{first.text}</h2>{first.detail && <p className="text-sm text-neutral-600">{first.detail}</p>}</div><a className="btn-primary" href={first.href}>{first.button}</a></>
@@ -92,16 +109,23 @@ export function LiveHome({ workspaceId, pages }: { workspaceId: string; pages: s
     </section>
 
     <dl aria-label="Your numbers" className="rev-home-numbers">
-      {data.results && <div><dt>New leads this month</dt><dd>{data.results.current.added}</dd></div>}
-      {data.quotes && <div><dt>Quoted, waiting</dt><dd>£{priced.reduce((t, q) => t + Number(q.value), 0).toLocaleString('en-GB')}</dd>{priced.length < data.quotes.length && <dd className="text-xs text-neutral-600">{people(data.quotes.length - priced.length, 'quote has', 'quotes have')} no price</dd>}</div>}
-      {data.results && <div><dt>Won this month</dt><dd>{data.results.current.won}</dd></div>}
+      {data.results && <div className="rev-tone-indigo"><dt>New leads this month</dt><dd>{data.results.current.added}</dd></div>}
+      {data.quotes && <div className="rev-tone-amber"><dt>Quoted, waiting</dt><dd>£{priced.reduce((t, q) => t + Number(q.value), 0).toLocaleString('en-GB')}</dd>{priced.length < data.quotes.length && <dd className="text-xs text-neutral-600">{people(data.quotes.length - priced.length, 'quote has', 'quotes have')} no price</dd>}</div>}
+      {data.results && <div className="rev-tone-green"><dt>Won this month</dt><dd>{data.results.current.won}</dd></div>}
     </dl>
+
+    {data.leads.length > 0 && <section aria-label="Your pipeline" className="rev-hub-surface">
+      <div className="flex justify-between items-center gap-3"><h2>Your pipeline</h2><a className="rev-link text-sm" href="#customers">See all</a></div>
+      <ol className="rev-home-pipeline">{PIPELINE.map(([step]) => <li key={step}><strong>{data.leads.filter(l => pipelineOf(l.stage) === step).length}</strong>{step}</li>)}</ol>
+    </section>}
+
+    {pages.some(p => ['rev', 'scheduling'].includes(p)) && <Appointments workspaceId={workspaceId} limit={3} />}
 
     {(due.length > 0 || next.length > 0) && <div className="rev-home-lists">
       {due.length > 0 && <section aria-label="Follow up today" className="rev-hub-surface"><h2>Follow up today</h2><ul>{due.slice(0, 3).map(row)}</ul>{due.length > 3 && <a className="rev-link" href="#customers">See all {due.length}</a>}</section>}
-      {next.length > 0 && <section aria-label="Coming up" className="rev-hub-surface"><h2>Coming up</h2><ul>{next.slice(0, 3).map(row)}</ul></section>}
+      {next.length > 0 && <section aria-label="Next follow-ups" className="rev-hub-surface"><h2>Next follow-ups</h2><ul>{next.slice(0, 3).map(row)}</ul></section>}
     </div>}
-  </>);
+  </>, data.goal !== 'off' && <Goal workspaceId={workspaceId} goal={data.goal} won={data.won} onSaved={() => setReload(n => n + 1)} />);
 }
 
 function Goal({ workspaceId, goal, won, onSaved }: { workspaceId: string; goal: HomeGoal | null; won: Lead[]; onSaved: () => void }) {
@@ -115,15 +139,15 @@ function Goal({ workspaceId, goal, won, onSaved }: { workspaceId: string; goal: 
     try { await saveGoal(workspaceId, Number(target), goal); setEditing(false); onSaved(); } catch { setMessage('Your goal could not be saved. Try again.'); }
     setBusy(false);
   };
-  if (editing) return <form aria-label="Your goal" className="rev-hub-surface flex flex-wrap gap-3 items-end" onSubmit={e => void save(e)}>
+  if (editing) return <form aria-label="Your goal" className="rev-home-goal flex flex-wrap gap-3 items-end" onSubmit={e => void save(e)}>
     <label className="text-sm flex flex-col">New customers you want this month<input className="input-field" type="number" min={1} max={999} step={1} required value={target} onChange={e => setTarget(e.target.value)} /></label>
-    <button type="submit" className="btn-primary" disabled={busy}>Save</button><button type="button" className="text-sm underline" onClick={() => setEditing(false)}>Cancel</button>
-    {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
+    <button type="submit" className="btn-primary" disabled={busy}>Save</button><button type="button" className="rev-link text-sm" onClick={() => setEditing(false)}>Cancel</button>
+    {message && <p role="alert" className="text-sm">{message}</p>}
   </form>;
   if (!goal) return <p className="text-sm"><button type="button" className="rev-link" onClick={() => setEditing(true)}>Set this month’s goal</button></p>;
-  return <section aria-label="Your goal" className="rev-hub-surface flex flex-col gap-2">
+  return <section aria-label="Your goal" className="rev-home-goal flex flex-col gap-1">
     <div className="flex justify-between gap-3 items-baseline"><p className="font-semibold">Goal: {people(goal.target, 'new customer', 'new customers')} this month</p><button type="button" className="rev-link text-sm" onClick={() => { setTarget(String(goal.target)); setEditing(true); }}>Change</button></div>
     <div className="rev-campaign-bar" role="progressbar" aria-label="Goal progress" aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(done, goal.target)}><span style={{ width: `${Math.min(100, (done / Math.max(1, goal.target)) * 100)}%` }} /></div>
-    <p className="text-sm text-neutral-600">{done >= goal.target ? `${done} won. Goal reached.` : `${done} won, ${goal.target - done} to go.`}</p>
+    <p className="text-sm">{done >= goal.target ? `${done} won. Goal reached.` : `${done} won, ${goal.target - done} to go.`}</p>
   </section>;
 }

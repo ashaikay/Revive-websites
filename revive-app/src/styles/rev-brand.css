@@ -122,7 +122,7 @@ body a.rev-more:hover { border-color:var(--rev-indigo); color:var(--rev-indigo);
 body .rev-home { max-width:896px; display:flex; flex-direction:column; gap:20px; }
 body .rev-home .btn-primary { min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:10px 24px; }
 body .rev-home .rev-link { white-space:nowrap; flex-shrink:0; display:inline-flex; align-items:center; min-height:44px; }
-body .rev-home .rev-hub-surface > h2 { font-size:16px; letter-spacing:0; }
+body .rev-home .rev-hub-surface:not(.rev-home-next) h2 { font-size:16px; letter-spacing:0; }
 body .rev-home .rev-home-next { display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; }
 body .rev-home .rev-home-next h2 { font-size:22px; }
 body .rev-home ul { width:100%; }
@@ -134,3 +134,27 @@ body .rev-home-numbers dt { font-size:13px; color:#5b6275; }
 body .rev-home-numbers dt + dd { font-size:26px; font-weight:700; }
 body .rev-home-lists { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); align-items:start; }
 @media(max-width:767px){ body .rev-dashboard.rev-home { padding:24px 16px; } body .rev-home-numbers { gap:8px; } body .rev-home-numbers > div { padding:12px; } body .rev-home-numbers dt + dd { font-size:20px; } body .rev-home-next > .btn-primary { width:100%; } }
+body .rev-home-hero { display:grid; gap:20px; padding:28px; border-radius:20px; color:#fff; background:linear-gradient(120deg,#312e81,#4338ca 55%,#0369a1); }
+body .rev-home .rev-home-hero h1 { color:#fff; font-size:32px; line-height:1.2; }
+body .rev-home-hero p { color:#fff; }
+body .rev-home .rev-home-hero .rev-link { color:#fff; }
+body .rev-home-hero :is(button,input):focus-visible { outline-color:#fff; }
+body .rev-home-goal { padding:12px 18px 16px; border-radius:14px; background:rgba(255,255,255,.14); }
+body .rev-home-goal .rev-campaign-bar { background:rgba(255,255,255,.28); }
+body .rev-home-goal .rev-campaign-bar > span { background:#fff; }
+body .rev-home .rev-home-goal .input-field { color:#151826; background:#fff; border-radius:10px; min-height:44px; padding:8px 12px; }
+body .rev-home-numbers > .rev-tone-indigo { background:#eef0ff; border-color:#d5d9fb; }
+body .rev-home-numbers > .rev-tone-amber { background:#fff6e5; border-color:#f6e2b8; }
+body .rev-home-numbers > .rev-tone-green { background:#e9f9f0; border-color:#c4ebd5; }
+body .rev-home-numbers dt { color:#434a5e; }
+body .rev-home .rev-home-pipeline { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin-top:8px; }
+body .rev-home .rev-home-pipeline li { display:block; border:0; padding:12px 4px; border-radius:12px; background:#f5f6fb; text-align:center; font-size:13px; color:#434a5e; }
+body .rev-home-pipeline strong { display:block; font-size:22px; color:#151826; }
+body .rev-appointments h2 { font-size:16px; letter-spacing:0; }
+body .rev-appointments li { display:flex; justify-content:space-between; gap:16px; padding:10px 0; border-top:1px solid #e6e8f0; }
+body .rev-appointments li:first-child { border-top:0; }
+body .rev-appointments li > span:last-child { color:#5b6275; text-align:right; }
+body .rev-appointments small { display:block; color:#5b6275; }
+body .rev-appointments .rev-link { min-height:44px; }
+body .rev-scheduling .rev-appointments { margin-bottom:24px; padding:20px 24px; }
+@media(max-width:767px){ body .rev-home-hero { padding:20px; } body .rev-home .rev-home-hero h1 { font-size:26px; } body .rev-home .rev-home-pipeline { gap:4px; } body .rev-home .rev-home-pipeline li { font-size:11px; padding:10px 0; } body .rev-appointments li > span:last-child { flex:0 0 45%; } }

@@ -14,6 +14,7 @@ import { Lead } from '@/types';
 interface HomeDashboardProps {
   workspaceId: string;
   pages?: string[];
+  user?: { userId: string; email?: string };
 }
 
 const currency = (value: number) =>
@@ -30,9 +31,9 @@ export function computeRevenueSnapshot(leads: Lead[]) {
   return { won: sum(won), pipeline: sum(pipeline), atRisk: sum(atRisk), recoverable: sum(recoverable) };
 }
 
-export const HomeDashboard: React.FC<HomeDashboardProps> = ({ workspaceId, pages }) => {
+export const HomeDashboard: React.FC<HomeDashboardProps> = ({ workspaceId, pages, user }) => {
   const { currentUser } = useAppStore();
-  if (dataProviderMode === 'supabase') return <LiveHome workspaceId={workspaceId} pages={pages ?? []} />;
+  if (dataProviderMode === 'supabase') return <LiveHome workspaceId={workspaceId} pages={pages ?? []} user={user} />;
   const model = buildOwnerControlCentre({
     provider: WorkspaceService.getDataProvider(),
     workspaceId,

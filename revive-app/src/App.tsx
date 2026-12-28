@@ -159,7 +159,7 @@ function App() {
       {/* Main Content */}
       <main id="rev-main-content" className="rev-app-content" tabIndex={-1}>
         {dataProviderMode === 'supabase' && allowedPage === 'rev' && liveSession && <OutlookConnectionPanel key={currentWorkspaceId} workspaceId={currentWorkspaceId} userId={liveSession.userId} />}
-        {allowedPage === 'home' && <HomeDashboard key={currentWorkspaceId} workspaceId={currentWorkspaceId} pages={allowedPages} />}
+        {allowedPage === 'home' && <HomeDashboard key={currentWorkspaceId} workspaceId={currentWorkspaceId} pages={allowedPages} user={liveSession ?? undefined} />}
         {allowedPage === 'rev' && <REVInterface workspaceId={currentWorkspaceId} />}
         {/* Growth and Customers are one screen with different tabs, so moving between them keeps your place. */}
         {(allowedPage === 'growth' || (allowedPage === 'customers' && dataProviderMode === 'supabase')) && (
