@@ -122,3 +122,10 @@ Mike asked for a clean, easy homepage with the detail on its own pages. Prices, 
 - src/site-links.js sends old homepage links (#quote, #pricing, #leads and so on) to the new pages and keeps utm tags.
 - commercial/site-files.mjs is the one list of pages and files used by all three builds. Add new pages there.
 Do not publish until Mike approves the preview.
+
+## 28 December 2026: consultations reach REV and Telegram (preview, not approved yet)
+book.html asks for name, email, business and phone before the calendar. src/rev-book.js saves the lead through the same
+enquiry route as the quote form (backup: the quotes table), then opens Calendly with name and email filled in.
+When a time is picked, submit_rev_web_call_booked sends a second alert. Calendly does not tell the page the chosen time.
+Go-live order: run commercial/sql/20261228170000_rev_web_call_booked.sql in Supabase, then merge.
+If the SQL has not been run, the lead and first alert still work and only the "Call booked" alert is missing.

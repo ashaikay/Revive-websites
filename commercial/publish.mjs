@@ -30,7 +30,7 @@ publishDemos(out)
 cpSync('public/guides',out+'/public/guides',{recursive:true})
 const html=pages.map(read).join('\n')
 assert(!/Preview only|Test request|Calendar disabled/.test(html))
-assert(html.includes('src="config.js"')&&html.includes('calendly-inline-widget'))
+assert(html.includes('src="config.js"')&&html.includes('data-url="https://calendly.com/'))
 for(const ref of localRefs(html))assert(existsSync(out+'/'+ref),ref)
 writeFileSync(out+'/_headers',`/*
   X-Content-Type-Options: nosniff
