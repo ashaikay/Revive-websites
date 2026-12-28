@@ -49,8 +49,8 @@ export async function checkLead(lead, deps) {
   return { ...facts, subject, body, observation: site.finding.lines.filter(Boolean).join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name } };
 }
 
-// 3 at a time: 5 large websites at once ran out of computing time.
-export async function runSalesAuto(deps, limit = 3) {
+// One at a time, every 5 minutes: a very large website that runs out of computing time can't take others down with it.
+export async function runSalesAuto(deps, limit = 1) {
   const result = { checked: 0, scheduled: 0, practice: 0, needsYou: 0, failed: 0 }, unread = [];
   const leads = await deps.claim(limit);
   if (!Array.isArray(leads)) throw new Error('Invalid leads');
