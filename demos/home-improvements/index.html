@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="An example home improvement website by REV WEB. Tap a room to see the job, then try booking a home visit.">
+<title>Brindle &amp; Pike | REV WEB concept</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+*{box-sizing:border-box;min-width:0}
+a{color:#1b2233}a:hover{color:#1747b8}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,.pick:focus-within{outline:3px solid #1b2233;outline-offset:3px}
+.book :focus-visible,.book .pick:focus-within{outline-color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);grid-template-areas:"say house" "job house";grid-template-rows:auto 1fr;column-gap:64px;row-gap:36px}
+.room{position:absolute;display:flex;align-items:flex-end;justify-content:center;padding:0 0 8px;border:0;background:none;cursor:pointer;font:600 15px/1 'Familjen Grotesk',sans-serif;color:#1b2233}
+.room span{background:#fff;padding:7px 9px}
+.room[aria-pressed=true] span{background:#1747b8;color:#fff}
+.pick{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px 12px;border:2px solid #fff;cursor:pointer;text-align:center}
+.pick:has(input:checked){background:#fff;color:#1747b8}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr);grid-template-areas:"say" "house" "job";grid-template-rows:none;row-gap:28px}.links{display:none!important}}
+@media(max-width:480px){.room{font-size:13px}.room span{padding:5px 6px}}
+</style>
+</head>
+<body>
+<div style="font-family: 'Familjen Grotesk', system-ui, sans-serif; font-size: 17px; line-height: 1.5; color: #1b2233; background: #ffffff">
+
+<div style="background: #1b2233; color: #ffffff; padding: 9px 20px; text-align: center; font-size: 15px">Interactive website demo by <a href="https://revivementors.com/" style="color:#ffffff">REV WEB</a>. Brindle &amp; Pike is a made-up firm and its details are samples. No actual bookings, messages or payments are made.</div>
+
+<div style="background: #f0c3b3">
+<header style="max-width: 1240px; margin: 0 auto; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px">
+<div style="font-size: 25px; font-weight: 700; letter-spacing: -0.02em">Brindle &amp; Pike</div>
+<nav class="links" aria-label="Main" style="display: flex; gap: 28px; font-weight: 500">
+<a href="#visit" style="padding: 10px 0">How it works</a>
+<a href="#questions" style="padding: 10px 0">Questions</a>
+<a href="#book" style="padding: 10px 0">Book a visit</a>
+</nav>
+<a href="tel:01214960142" style="font-weight: 700; font-size: 19px; padding: 8px 0; text-decoration: none">0121 496 0142</a>
+</header>
+
+<main class="hero" style="max-width: 1240px; margin: 0 auto; padding: 36px 20px 0">
+<div style="grid-area: say; display: flex; flex-direction: column; align-items: flex-start; gap: 22px">
+<h1 style="margin: 0; font-size: clamp(46px, 7vw, 88px); line-height: 0.96; letter-spacing: -0.04em; font-weight: 700; text-wrap: balance">Which room is next?</h1>
+<p style="margin: 0; font-size: 20px; max-width: 30em">Lofts, kitchens, bathrooms, windows and plastering across Birmingham and Walsall. We come round, measure up and put the price in writing.</p>
+<a href="#book" style="display: inline-block; background: #1747b8; color: #ffffff; font-weight: 600; font-size: 19px; padding: 16px 26px; text-decoration: none">Book a free home visit</a>
+</div>
+
+<div style="grid-area: house; position: relative; align-self: end; width: 100%; max-width: 560px; margin: 0 auto">
+<svg viewBox="0 0 600 610" aria-hidden="true" style="display: block; width: 100%; height: auto">
+<rect x="408" y="52" width="52" height="120" fill="#8d3527"></rect><rect x="400" y="44" width="68" height="16" fill="#6f281d"></rect>
+<path d="M416 44v-18h14v18zM438 44v-18h14v18z" fill="#c9674f"></path>
+<path d="M36 226L300 24L564 226Z" fill="#39455c"></path><path d="M300 24L564 226H530L300 50Z" fill="#28324a"></path>
+<rect x="72" y="224" width="456" height="386" fill="#a8432f"></rect><rect x="510" y="224" width="18" height="386" fill="#8d3527"></rect>
+<path d="M72 250h18M72 290h18M72 330h18M72 370h18M72 410h18M72 450h18M72 490h18M72 530h18M72 570h18M510 270h18M510 310h18M510 350h18M510 390h18M510 430h18M510 470h18M510 510h18M510 550h18" stroke="#e0a28f" stroke-width="2"></path>
+
+<path d="M96 216L300 60L504 216Z" fill="#fbe3a6"></path>
+<path d="M300 60L504 216H470L300 86Z" fill="#edcb7c"></path>
+<path d="M364 118L420 160L404 180L348 138Z" fill="#bfe0f2" stroke="#fff" stroke-width="6"></path>
+<rect x="196" y="172" width="112" height="24" fill="#fff"></rect><rect x="196" y="160" width="32" height="16" fill="#1747b8"></rect><rect x="190" y="194" width="124" height="22" fill="#a8764a"></rect>
+<path d="M300 60v34" stroke="#1b2233" stroke-width="3"></path><path d="M284 108l16-18l16 18z" fill="#1b2233"></path>
+
+<rect x="90" y="236" width="196" height="172" fill="#a9d5d2"></rect><rect x="90" y="318" width="196" height="90" fill="#f4fbfa"></rect>
+<path d="M90 340h196M90 362h196M90 384h196M122 318v90M154 318v90M186 318v90M218 318v90M250 318v90" stroke="#cfe6e4" stroke-width="2"></path>
+<path d="M106 336h108v20q0 34-34 34h-40q-34 0-34-34z" fill="#fff" stroke="#7fb3b0" stroke-width="3"></path><path d="M116 336v-60q0-14 14-14t14 14v8" fill="none" stroke="#39455c" stroke-width="5"></path><path d="M134 284h20l4 10h-28z" fill="#39455c"></path>
+<rect x="232" y="258" width="40" height="50" rx="20" fill="#e9f7fb" stroke="#39455c" stroke-width="3"></rect><rect x="228" y="334" width="48" height="16" fill="#fff" stroke="#7fb3b0" stroke-width="3"></rect><rect x="246" y="350" width="12" height="58" fill="#dcebea"></rect>
+
+<rect x="298" y="236" width="212" height="172" fill="#c8cfe8"></rect>
+<rect x="334" y="250" width="140" height="116" fill="#fff"></rect><rect x="342" y="258" width="124" height="46" fill="#9fd0ea"></rect><rect x="342" y="310" width="124" height="48" fill="#b9e0f3"></rect>
+<path d="M404 258v46M404 310v48" stroke="#fff" stroke-width="5"></path><path d="M342 358q30-34 62-14t62-10v24z" fill="#5d9b62"></path><rect x="326" y="364" width="156" height="10" fill="#fff"></rect>
+<path d="M312 244h26q4 70-20 124h-6zM496 244h-26q-4 70 20 124h6z" fill="#e8795f"></path><rect x="304" y="240" width="200" height="6" fill="#1b2233"></rect>
+
+<rect x="90" y="420" width="248" height="178" fill="#f7d9c4"></rect><rect x="90" y="572" width="248" height="26" fill="#b98455"></rect>
+<rect x="100" y="432" width="96" height="46" fill="#2f6b5e"></rect><path d="M148 432v46" stroke="#24564b" stroke-width="3"></path><path d="M226 420h32v24l18 24h-68l18-24z" fill="#39455c"></path>
+<rect x="100" y="516" width="184" height="58" fill="#2f6b5e"></rect><rect x="96" y="508" width="192" height="10" fill="#fff"></rect><path d="M146 518v56M192 518v56" stroke="#24564b" stroke-width="3"></path>
+<rect x="210" y="522" width="62" height="48" fill="#1b2233"></rect><rect x="219" y="534" width="44" height="26" fill="#f2b84b"></rect><path d="M226 508v-14h32v14zM258 498h14" fill="#e8795f" stroke="#e8795f" stroke-width="4"></path><path d="M124 508v-16q0-10 10-10t10 8" fill="none" stroke="#39455c" stroke-width="5"></path>
+<rect x="294" y="450" width="38" height="124" fill="#fff"></rect><path d="M294 494h38M301 464v20M301 504v24" stroke="#9aa5b8" stroke-width="3"></path>
+
+<rect x="350" y="420" width="160" height="178" fill="#e9b5a2"></rect><path d="M350 420h92l-8 26l10 24l-14 30l10 34l-12 38h-78z" fill="#8fb8e6"></path><rect x="350" y="572" width="160" height="26" fill="#b98455"></rect>
+<path d="M452 446L422 574M470 446L500 574M448 466h28M443 490h38M437 516h50M431 544h62" stroke="#1b2233" stroke-width="6" fill="none"></path><rect x="446" y="440" width="30" height="8" fill="#1b2233"></rect>
+<rect x="366" y="546" width="34" height="28" fill="#fff"></rect><rect x="363" y="542" width="40" height="8" fill="#1747b8"></rect><path d="M390 462h42v16h-42zM411 478v14h-14v22" fill="#fff" stroke="#1b2233" stroke-width="4"></path>
+
+<g fill="#1b2233"><path d="M96 216L300 60L504 216Z" data-dim="loft" opacity="0.3"></path><rect x="90" y="236" width="196" height="172" data-dim="bathroom" opacity="0.3"></rect><rect x="298" y="236" width="212" height="172" data-dim="windows" opacity="0.3"></rect><rect x="90" y="420" width="248" height="178" data-dim="kitchen" opacity="0"></rect><rect x="350" y="420" width="160" height="178" data-dim="plastering" opacity="0.3"></rect></g>
+<g fill="none" stroke="#1747b8" stroke-width="9"><path d="M96 216L300 60L504 216Z" data-tape="loft" opacity="0"></path><rect x="90" y="236" width="196" height="172" data-tape="bathroom" opacity="0"></rect><rect x="298" y="236" width="212" height="172" data-tape="windows" opacity="0"></rect><rect x="90" y="420" width="248" height="178" data-tape="kitchen" opacity="1"></rect><rect x="350" y="420" width="160" height="178" data-tape="plastering" opacity="0"></rect></g>
+</svg>
+<button type="button" class="room" data-room="loft" aria-pressed="false" style="left: 30%; top: 12%; width: 40%; height: 23.4%"><span>Loft</span></button>
+<button type="button" class="room" data-room="bathroom" aria-pressed="false" style="left: 15%; top: 38.7%; width: 32.7%; height: 28.2%"><span>Bathroom</span></button>
+<button type="button" class="room" data-room="windows" aria-pressed="false" style="left: 49.7%; top: 38.7%; width: 35.3%; height: 28.2%"><span>Windows</span></button>
+<button type="button" class="room" data-room="kitchen" aria-pressed="true" style="left: 15%; top: 68.8%; width: 41.3%; height: 29.2%"><span>Kitchen</span></button>
+<button type="button" class="room" data-room="plastering" aria-pressed="false" style="left: 58.3%; top: 68.8%; width: 26.7%; height: 29.2%"><span>Plastering</span></button>
+</div>
+
+<section id="about-job" aria-live="polite" style="grid-area: job; align-self: end; padding: 0 0 44px">
+<h2 style="margin: 0 0 8px; font-size: 28px; line-height: 1.1; letter-spacing: -0.02em">New kitchen</h2>
+<p style="margin: 0 0 10px; max-width: 32em">Units, worktops, plumbing and electrics fitted by one team. Buy your kitchen through us or anywhere else.</p>
+<p style="margin: 0; font-weight: 600">Usually 3 to 4 weeks on site</p>
+</section>
+</main>
+</div>
+
+<section id="visit" style="background: #ffffff; padding: clamp(56px, 7vw, 92px) 20px">
+<div style="max-width: 1200px; margin: 0 auto">
+<h2 style="margin: 0 0 44px; font-size: clamp(34px, 4.4vw, 52px); line-height: 1.02; letter-spacing: -0.03em">What happens after you book</h2>
+<ol style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 40px 0">
+<li style="border-top: 14px solid #1747b8; padding: 22px 28px 0 0"><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.15">We visit for 45 minutes</h3><p style="margin: 0">The person who measures up is the person who runs your job. Ask them anything.</p></li>
+<li style="border-top: 14px solid #7ea2ee; padding: 22px 28px 0 0"><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.15">You get a price in 3 working days</h3><p style="margin: 0">It lists labour, materials and what is not included, so you can compare it fairly.</p></li>
+<li style="border-top: 14px solid #f0c3b3; padding: 22px 28px 0 0"><h3 style="margin: 0 0 8px; font-size: 26px; line-height: 1.15">You choose, with no chasing</h3><p style="margin: 0">Say yes and we agree a start date. Say no and we leave you alone.</p></li>
+</ol>
+</div>
+</section>
+
+<section id="questions" style="background: #1b2233; color: #ffffff; padding: clamp(56px, 7vw, 92px) 20px">
+<div style="max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 40px 72px">
+<h2 style="margin: 0; font-size: clamp(34px, 4.4vw, 52px); line-height: 1.02; letter-spacing: -0.03em; grid-column: 1 / -1; max-width: 14em">Ask any builder these before you say yes</h2>
+<div><h3 style="margin: 0 0 6px; font-size: 22px">When do I pay?</h3><p style="margin: 0; color: #dfe4ef">In stages, as each part is finished. The stages are written into your quote.</p></div>
+<div><h3 style="margin: 0 0 6px; font-size: 22px">Can we live at home during the work?</h3><p style="margin: 0; color: #dfe4ef">Usually, yes. We seal off the room, and warn you before water or power goes off.</p></div>
+<div><h3 style="margin: 0 0 6px; font-size: 22px">Do I need planning permission?</h3><p style="margin: 0; color: #dfe4ef">Many lofts and extensions don’t need it, but some do. We check at the visit and tell you what applies.</p></div>
+<div><h3 style="margin: 0 0 6px; font-size: 22px">What if the price changes?</h3><p style="margin: 0; color: #dfe4ef">Only if you change the job, or we uncover something hidden. You approve any extra in writing first.</p></div>
+</div>
+</section>
+
+<section id="book" class="book" style="background: #1747b8; color: #ffffff; padding: clamp(56px, 7vw, 92px) 20px">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 40px 72px">
+<div style="flex: 1 1 320px">
+<h2 style="margin: 0 0 16px; font-size: clamp(38px, 5vw, 62px); line-height: 1; letter-spacing: -0.035em">Book your free home visit</h2>
+<p style="margin: 0 0 24px; font-size: 19px; max-width: 26em">Pick a day that suits you. We’ll ring to confirm the exact time.</p>
+<p style="margin: 0; font-size: 19px">Rather talk? Call <a href="tel:01214960142" style="color: #ffffff; font-weight: 700">0121 496 0142</a></p>
+</div>
+<div style="flex: 1.4 1 420px">
+<form id="form" novalidate style="display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="job" style="font-weight: 600">What do you need doing?</label>
+<select id="job" name="job" style="font: inherit; color: #1b2233; background: #ffffff; border: 0; border-radius: 0; height: 52px; padding: 0 14px; width: 100%">
+<option value="loft">Loft conversion</option><option value="bathroom">New bathroom</option><option value="windows">Windows</option><option value="kitchen" selected>New kitchen</option><option value="plastering">Plastering and decorating</option>
+</select></div>
+<fieldset style="border: 0; margin: 0; padding: 0"><legend style="font-weight: 600; padding: 0; margin-bottom: 8px">Which day?</legend>
+<div id="days" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px">
+
+</div></fieldset>
+<fieldset style="border: 0; margin: 0; padding: 0"><legend style="font-weight: 600; padding: 0; margin-bottom: 8px">What time of day?</legend>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<label class="pick"><input type="radio" name="time" value="morning" checked><span>Morning</span></label>
+<label class="pick"><input type="radio" name="time" value="afternoon"><span>Afternoon</span></label>
+<label class="pick"><input type="radio" name="time" value="evening"><span>Evening</span></label>
+</div></fieldset>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="who" style="font-weight: 600">Your name</label><input id="who" name="who" autocomplete="name" style="font: inherit; color: #1b2233; background: #ffffff; border: 0; height: 52px; padding: 0 14px; width: 100%"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="phone" style="font-weight: 600">Phone number</label><input id="phone" name="phone" type="tel" autocomplete="tel" style="font: inherit; color: #1b2233; background: #ffffff; border: 0; height: 52px; padding: 0 14px; width: 100%"></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="postcode" style="font-weight: 600">Postcode</label><input id="postcode" name="postcode" autocomplete="postal-code" style="font: inherit; color: #1b2233; background: #ffffff; border: 0; height: 52px; padding: 0 14px; width: 100%"></div>
+</div>
+<p id="error" role="alert" hidden style="margin: 0; background: #ffffff; color: #a11d12; font-weight: 600; padding: 12px 14px"></p>
+<button type="submit" style="font: inherit; font-size: 20px; font-weight: 700; color: #1b2233; background: #f0c3b3; border: 0; min-height: 60px; padding: 12px 26px; cursor: pointer">Book my visit</button>
+</form>
+<div id="done" role="status" hidden style="background: #ffffff; color: #1b2233; padding: 32px">
+<h3 style="margin: 0 0 10px; font-size: 30px; line-height: 1.1"></h3>
+<p style="margin: 0 0 14px"></p>
+<p style="margin: 0 0 20px; font-weight: 600">This is a demo. Nothing was sent or saved.</p>
+<button type="button" id="again" style="font: inherit; font-weight: 600; color: #ffffff; background: #1747b8; border: 0; min-height: 48px; padding: 10px 20px; cursor: pointer">Change the booking</button>
+</div>
+</div>
+</div>
+</section>
+
+<footer style="background: #ffffff; padding: 36px 20px">
+<div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px">
+<div><strong style="font-size: 21px">Brindle &amp; Pike</strong><br>Home improvements in Birmingham and Walsall</div>
+<div>Phones open Monday to Friday, 8am to 6pm<br><a href="tel:01214960142">0121 496 0142</a></div>
+</div>
+</footer>
+</div>
+<script>{
+const JOBS = {
+loft: { title: 'Loft conversion', text: 'A proper bedroom under the roof, with stairs, insulation, roof windows and building control sign-off.', time: 'Usually 8 to 10 weeks on site', name: 'your loft conversion' },
+bathroom: { title: 'New bathroom', text: 'Old suite out, new one in. One team does the plumbing, tiling, electrics and flooring.', time: 'Usually 2 to 3 weeks on site', name: 'your new bathroom' },
+windows: { title: 'Windows', text: 'Sash, casement or bay windows, made to measure. We make good the plaster and take the old frames away.', time: 'Usually 1 to 3 days on site', name: 'your windows' },
+kitchen: { title: 'New kitchen', text: 'Units, worktops, plumbing and electrics fitted by one team. Buy your kitchen through us or anywhere else.', time: 'Usually 3 to 4 weeks on site', name: 'your new kitchen' },
+plastering: { title: 'Plastering and decorating', text: 'Skim, repair, paint and paper. One hallway or the whole house, with the floors covered throughout.', time: 'Usually 2 to 5 days a room, with drying time', name: 'your plastering and decorating' }
+};
+const $ = (id) => document.getElementById(id), all = (q) => document.querySelectorAll(q);
+const pick = (k) => {
+  all('[data-room]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.room === k)));
+  all('[data-dim]').forEach((e) => e.setAttribute('opacity', e.dataset.dim === k ? 0 : 0.3));
+  all('[data-tape]').forEach((e) => e.setAttribute('opacity', e.dataset.tape === k ? 1 : 0));
+  const [t, x, w] = $('about-job').children;
+  t.textContent = JOBS[k].title; x.textContent = JOBS[k].text; w.textContent = JOBS[k].time;
+  $('job').value = k;
+};
+all('[data-room]').forEach((b) => b.addEventListener('click', () => pick(b.dataset.room)));
+$('job').addEventListener('change', (e) => pick(e.target.value));
+const d = new Date(), uk = (o) => d.toLocaleDateString('en-GB', o).replace(',', '');
+d.setDate(d.getDate() + 1);
+for (let n = 0; n < 5;) {
+  d.setDate(d.getDate() + 1);
+  if (!(d.getDay() % 6) || ['0-1', '11-25', '11-26'].includes(d.getMonth() + '-' + d.getDate())) continue;
+  const l = document.createElement('label'), i = document.createElement('input'), t = document.createElement('span');
+  l.className = 'pick'; i.type = 'radio'; i.name = 'day'; i.value = uk({ weekday: 'long', day: 'numeric', month: 'long' }); i.checked = !n++;
+  t.textContent = uk({ weekday: 'short', day: 'numeric', month: 'short' }); l.append(i, t); $('days').append(l);
+}
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target), v = (n) => String(f.get(n) || '').trim();
+  const miss = [['who', 'your name'], ['phone', 'a phone number'], ['postcode', 'your postcode']].filter((x) => !v(x[0])).map((x) => x[1]);
+  const err = miss.length ? 'Add ' + miss.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' to book your visit.'
+    : v('phone').replace(/\D/g, '').length < 10 ? 'Check the phone number. It looks too short.' : '';
+  $('error').textContent = err; $('error').hidden = !err;
+  if (err) return;
+  const [h, p] = $('done').children;
+  h.textContent = 'Thanks, ' + v('who') + '. You\u2019re booked in.';
+  p.textContent = 'We\u2019ll visit ' + v('postcode').toUpperCase() + ' on ' + v('day') + ' in the ' + v('time') + ' to talk about ' + JOBS[v('job')].name + '. We\u2019ll ring ' + v('phone') + ' to confirm the time.';
+  $('form').style.display = 'none'; $('done').hidden = false; $('done').scrollIntoView({ block: 'center' });
+});
+$('again').addEventListener('click', () => { $('done').hidden = true; $('form').style.display = 'flex'; });
+}</script>
+</body>
+</html>
