@@ -2,7 +2,7 @@
 import {copyFileSync,mkdirSync,readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 export function publishDemos(out){
- const paths=['assets/demo.js','assets/demo.css','assets/THIRD-PARTY-NOTICES.txt',...['roofing','garage','dental','aesthetics','care'].map(name=>name+'/index.html')];
+ const paths=['assets/demo.js','assets/demo.css','assets/THIRD-PARTY-NOTICES.txt',...['roofing','garage','dental','aesthetics','care','home-improvements'].map(name=>name+'/index.html')];
  for(const rel of paths){
   const input='demos/'+rel, target=out+'/'+input;
   mkdirSync(target.slice(0,target.lastIndexOf('/')),{recursive:true});
