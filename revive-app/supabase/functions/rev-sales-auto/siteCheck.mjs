@@ -2,7 +2,7 @@
 // No AI: every finding is a fact taken from the page, so an email can never claim something REV didn't see.
 import { emailsFromHtml, safeWebsite } from '../rev-lead-find-email/findEmail.mjs';
 
-const MAX_BYTES = 600000, TIMEOUT = 8000;
+const MAX_BYTES = 1500000, TIMEOUT = 8000;
 const AGENT = 'Mozilla/5.0 (compatible; REV website check)';
 
 export function decode(s) {
@@ -11,7 +11,16 @@ export function decode(s) {
 }
 const point = (n, fallback) => { try { return String.fromCodePoint(n); } catch { return fallback; } };
 /** The page without code, comments and hidden templates. */
-export const visible = html => html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|template|noscript|svg|head)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+const strip = html => html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|template|noscript|svg|head)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+const seenPages = new Map();
+/** Worked out once per page: a long page read five times over is what ran REV out of computing time. */
+export function visible(html) {
+  let v = seenPages.get(html);
+  if (v === undefined) { v = strip(html); if (seenPages.size >= 12) seenPages.clear(); seenPages.set(html, v); }
+  return v;
+}
+/** Pictures and fonts pasted into the page as code. They hold nothing to read and are very slow to search. */
+export const slim = html => html.replace(/[A-Za-z0-9+/=_%.-]{1500,}/g, ' ');
 export const words = html => decode(visible(html).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 export function links(html, base) {
@@ -38,6 +47,9 @@ const unescape = s => { try { return decodeURIComponent(s); } catch { return s; 
 const pretty = d => /^02\d{9}$/.test(d) ? `${d.slice(0, 3)} ${d.slice(3, 7)} ${d.slice(7)}` : /^0(?:11|1\d1)\d{8}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : d.length >= 10 ? `${d.slice(0, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : d;
 const SOCIAL = { 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'linkedin.com': 'LinkedIn', 'x.com': 'X', 'twitter.com': 'Twitter', 'tiktok.com': 'TikTok', 'youtube.com': 'YouTube' };
 
+// Words that website builders fill in for you, which only stay on a page by mistake.
+const LEFTOVER = [/lorem ipsum/i, /click on the edit content button to edit\/add the content/i, /your content goes here\. edit or remove this text inline/i, /click (?:the )?edit button to change this text/i, /add your heading text here/i, /just another wordpress site/i, /(?<!e\.?g\.?:? ?|example:? ?|such as |like )\bemail@email\.com\b/i];
+
 /** Faults visible in one page, surest and most useful first. `year` is this year. */
 export function findingsOnPage(html, pageUrl, year) {
   const base = new URL(pageUrl), all = links(html, base), found = [];
@@ -56,7 +68,8 @@ export function findingsOnPage(html, pageUrl, year) {
     }
   }
   const text = words(html);
-  if (/lorem ipsum/i.test(text)) add('placeholder', 'Leftover text on your website', ['Part of it still says "Lorem ipsum".', "That's the filler text designers use before the real words go in."], { says: 'Lorem ipsum' });
+  const filler = LEFTOVER.map(re => text.match(re)?.[0]).find(Boolean);
+  if (filler) add('placeholder', 'Leftover text on your website', ['We found leftover template text on it:', '', `"${filler}"`], { says: filler });
   for (const l of all) {
     const host = l.url?.hostname.replace(/^(www|m|en-gb)\./i, '').toLowerCase(), name = SOCIAL[host];
     if (name && /^https?:$/.test(l.url.protocol) && !l.url.search && (l.url.pathname === '/' || l.url.pathname === '')) add('social', `Your ${name} button`, [`The ${name} button on your website opens ${name}'s own homepage, not your page.`], { opens: l.url.href });
@@ -64,7 +77,7 @@ export function findingsOnPage(html, pageUrl, year) {
   }
   if (html.length < MAX_BYTES && /<\/head>/i.test(html) && !/<meta\b[^>]*name\s*=\s*["']?viewport/i.test(html)) add('phones', 'Your website on a phone', ["Your website isn't set up for phones.", '', 'It opens as a shrunken desktop page, so people have to zoom in to read it.'], { missing: 'viewport' });
   if (base.protocol === 'http:') add('padlock', 'The padlock on your website', ['Your website opens without the padlock.', '', 'Many browsers show "Not secure" next to your name.'], { opens: base.href });
-  const years = [...text.matchAll(/(?:©|\(c\)|copyright)[^\d]{0,40}((?:19|20)\d{2})(?:\s*[-/]\s*((?:19|20)\d{2}))?/gi)].map(m => Number(m[2] ?? m[1])), last = Math.max(0, ...years);
+  const years = [...text.matchAll(/(?:©|\(c\)|copyright)((?:(?!\b(?:est|established|since|founded|from)\b)[^\d]){0,80}?)((?:19|20)\d{2})(?:\s*[-/]\s*((?:19|20)\d{2}))?/gi)].map(m => Number(m[3] ?? m[2])), last = Math.max(0, ...years);
   if (last >= 2005 && last <= year - 2) add('old_year', 'The date on your website', [`The bottom of your website still says ${last}.`, '', "Visitors may wonder if you're still open."], { says: last });
   return found;
 }
@@ -81,7 +94,7 @@ export async function getPage(url, fetcher, wantBody = true) {
       while (size < MAX_BYTES) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length; }
       await reader.cancel().catch(() => undefined);
       const all = new Uint8Array(size); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
-      return { status: res.status, html: new TextDecoder().decode(all), url: current.href };
+      return { status: res.status, html: slim(new TextDecoder().decode(all)), url: current.href };
     }
   } catch { /* treated as unreachable */ }
   return { status: 0, html: '', url: null };
@@ -107,9 +120,10 @@ async function brokenLink(all, base, fetcher) {
 }
 
 /** Everything REV needs from the site, or null if it can't be read. */
-export async function checkSite(website, fetcher = fetch, year = new Date().getFullYear()) {
-  const home = await getPage(website, fetcher);
-  if (home.status !== 200 || words(home.html).length < 200) return null;
+export async function checkSite(website, fetcher = fetch, year = new Date().getFullYear(), unread = () => undefined) {
+  let home = await getPage(website, fetcher);
+  if (home.status === 0 || home.status >= 500) home = await getPage(website, fetcher);
+  if (home.status !== 200 || words(home.html).length < 200) { unread(home.status); return null; }
   const base = new URL(home.url), all = links(home.html, base), more = [], seen = new Set([base.href]);
   for (const re of [/contact/i, /privacy/i, /terms|legal/i, /about/i]) {
     const l = all.find(x => x.url && /^https?:$/.test(x.url.protocol) && bare(x.url.hostname) === bare(base.hostname) && re.test(`${x.url.pathname} ${x.text}`) && !seen.has(x.url.href.split('#')[0]));
