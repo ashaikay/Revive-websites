@@ -9,6 +9,10 @@ export const workspaceNavigationItems = [
   { label: 'REV', id: 'rev', hash: '#rev', symbol: 'spark' },
 ] as const;
 
-/** With Business, Outcomes opens from there. With Growth, REV does too, because Growth has the inbox and emails. */
+/** With Business and Growth, REV opens from Business, because Growth has the inbox and emails. */
 export const underBusiness = (page: string, pages: string[]) =>
-  pages.includes('business') && pages.includes(page) && (page === 'programme' || (page === 'rev' && pages.includes('growth')));
+  page === 'rev' && ['rev', 'business', 'growth'].every(p => pages.includes(p));
+
+/** Outcomes is for employment support providers, so an account with Growth and Business doesn't list it. Its records and #programme link still work. */
+export const listedPages = (pages: string[]) =>
+  pages.filter(p => !underBusiness(p, pages) && !(p === 'programme' && pages.includes('business') && pages.includes('growth')));

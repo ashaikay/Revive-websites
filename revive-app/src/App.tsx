@@ -15,7 +15,7 @@ import { OutlookConnectionPanel } from '@/components/OutlookConnectionPanel';
 import { AppFooter } from '@/components/AppFooter';
 import { calendarOAuthReturn } from '@/services/calendarOAuthBrowser';
 import { BusinessMore } from '@/components/BusinessMore';
-import { underBusiness } from '@/domain/workspaceNavigation';
+import { listedPages, underBusiness } from '@/domain/workspaceNavigation';
 import { WorkspaceModuleGate } from '@/components/WorkspaceModuleGate';
 import { WorkspaceInvitationPanel } from '@/components/WorkspaceInvitationPanel';
 import { invitationFromLocation } from '@/services/workspaceTeam';
@@ -187,7 +187,7 @@ function App() {
 }
 
 const hasLeads = (pages?: string[]) => dataProviderMode === 'supabase' && (!pages || pages.includes('growth'));
-const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages ? pages.filter(p => !underBusiness(p, pages)) : pages);
+const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages ? listedPages(pages) : pages);
 
 function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: string) => Promise<void>; error: LoginError | null }) {
   const [email, setEmail] = useState('');

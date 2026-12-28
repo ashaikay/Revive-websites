@@ -12,7 +12,7 @@ vi.mock('@/services/leadInboxClient', () => ({ leadInboxApi: { load: m.inbox } }
 vi.mock('@/services/businessBrainService', async o => ({ ...(await o<object>()), loadBrain: m.loadBrain }));
 vi.mock('@/services/homeGoal', async o => ({ ...(await o<object>()), loadGoal: m.loadGoal, saveGoal: m.saveGoal }));
 import { LiveHome } from '@/components/LiveHome';
-import { underBusiness } from '@/domain/workspaceNavigation';
+import { listedPages, underBusiness } from '@/domain/workspaceNavigation';
 import { SALES_GROUPS, SALES_STAGES } from '@/services/sales';
 
 const all = ['home', 'programme', 'scheduling', 'rev', 'customers', 'growth', 'business'];
@@ -73,8 +73,9 @@ it('sets this month’s goal and shows progress from won customers', async () =>
 it('keeps every sales stage in exactly one simple group', () => {
   expect(SALES_GROUPS.flatMap(([, s]) => s).sort()).toEqual(SALES_STAGES.map(([v]) => v).sort());
 });
-it('moves Outcomes and REV under Business only when they stay reachable there', () => {
-  expect(all.filter(p => !underBusiness(p, all))).toEqual(['home', 'scheduling', 'customers', 'growth', 'business']);
-  expect(underBusiness('programme', ['programme', 'scheduling'])).toBe(false);
+it('lists five pages for a business, and keeps Outcomes for support providers and their staff', () => {
+  expect(listedPages(all)).toEqual(['home', 'scheduling', 'customers', 'growth', 'business']);
+  expect(listedPages(['programme', 'scheduling'])).toEqual(['programme', 'scheduling']);
+  expect(listedPages(['programme', 'business'])).toEqual(['programme', 'business']);
   expect(underBusiness('rev', ['rev', 'business'])).toBe(false);
 });
