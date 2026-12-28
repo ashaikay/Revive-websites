@@ -19,8 +19,8 @@ export function visible(html) {
   if (v === undefined) { v = strip(html); if (seenPages.size >= 12) seenPages.clear(); seenPages.set(html, v); }
   return v;
 }
-/** Pictures and fonts pasted into the page as code. They hold nothing to read and are very slow to search. */
-export const slim = html => html.replace(/[A-Za-z0-9+/=_%.-]{1500,}/g, ' ');
+/** Without pictures and fonts pasted in as code, or long gaps. They hold nothing to read and are very slow to search. */
+export const slim = html => html.replace(/[A-Za-z0-9+/=_%.-]{300,}/g, ' ').replace(/\s{2,}/g, ' ');
 export const words = html => decode(visible(html).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 export function links(html, base) {

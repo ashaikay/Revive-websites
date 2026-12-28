@@ -88,9 +88,11 @@ test('emails stay short: 32 characters a line, 3 lines a paragraph', () => {
   assert.equal(e.body, `Hello,\n\nWe checked your website.\n\nYour website shows\n01632 960 005.\n\nBut pressing it rings\n01632 960 058.\n\nCallers on a phone could be\ngoing astray.\n\n${closing}`);
 });
 test('a page full of pictures pasted in as code is read quickly', async () => {
-  const start = Date.now(), heavy = page(`<img src="data:image/png;base64,${'aB3'.repeat(300000)}"><a href="tel:01632960058">01632 960 005</a>`);
-  assert.equal((await checkSite(site, web({ [site]: heavy }), 2026)).finding.kind, 'phone_link');
-  assert.ok(Date.now() - start < 1500);
+  for (const junk of [`<img src="data:image/png;base64,${'aB3'.repeat(300000)}">`, ' '.repeat(400000), `${'a'.repeat(1400)}, `.repeat(700)]) {
+    const start = Date.now();
+    assert.equal((await checkSite(site, web({ [site]: page(`${junk}<a href="tel:01632960058">01632 960 005</a>`) }), 2026)).finding.kind, 'phone_link');
+    assert.ok(Date.now() - start < 700, `${Date.now() - start} ms`);
+  }
 });
 test('a lead marked as a company in an imported list is still checked, and an unread site says why', async () => {
   const lead = { business: 'Alpha Roofing', website: site, email: 'info@alpharoofing.co.uk', closing, companyConfirmed: true };
