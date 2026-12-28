@@ -67,7 +67,8 @@ DO $$ DECLARE w uuid := pg_temp.g('ws'); r jsonb; tz text; h int; s uuid; k text
   PERFORM pg_temp.mode('off'); INSERT INTO quiet VALUES ((now() AT TIME ZONE tz)::date);
   PERFORM pg_temp.mode('practice', 2); r := public.claim_rev_sales_auto(5); DELETE FROM quiet;
   ASSERT jsonb_array_length(r) = 5, 'practice runs on a quiet day, past the daily number: ' || r;
-  ASSERT pg_temp.good((SELECT key FROM sp WHERE id = (r->0->>'opportunityId')::uuid)) = 'practice' AND NOT EXISTS (SELECT 1 FROM public.email_sequence_enrolments WHERE workspace_id = w), 'practice schedules nothing';
+  -- Leads come back in random order. Never pick f: a pass here confirms its company, and f is the failed check below.
+  ASSERT pg_temp.good((SELECT key FROM sp JOIN jsonb_array_elements(r) x ON sp.id = (x->>'opportunityId')::uuid WHERE key <> 'f' LIMIT 1)) = 'practice' AND NOT EXISTS (SELECT 1 FROM public.email_sequence_enrolments WHERE workspace_id = w), 'practice schedules nothing';
   PERFORM pg_temp.mode('off'); PERFORM pg_temp.mode('on', 20); ASSERT (pg_temp.auto()->>'waiting')::int = 10, 'practice leads and unfinished checks start again';
 
   -- On: checked, written, scheduled for the next working morning, not today.
