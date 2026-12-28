@@ -33,34 +33,33 @@ export function pickEmail(email, site) {
 export async function checkLead(lead, deps) {
   if (lead.notCompany) return { reason: 'no_company' };
   if (!lead.website) return { reason: 'no_website' };
-  const site = await checkSite(lead.website, deps.fetcher, deps.year);
+  const site = await checkSite(lead.website, deps.fetcher, deps.year, deps.unread);
   if (!site) return { reason: 'site_down' };
   const facts = { websiteStatus: site.finding ? 'needs_work' : 'works' };
-  let company;
-  if (lead.companyConfirmed) company = {};
-  else {
-    company = await checkCompany({ business: lead.business, companyNumber: lead.companyNumber, siteText: site.text }, deps.companiesHouseKey, deps.fetcher);
-    if (!company.ok) return { ...facts, reason: company.reason };
-    Object.assign(facts, { companyOk: 'true', companyNumber: company.number });
-  }
+  // Always asked, even when the lead came in marked as a company: an imported list isn't proof.
+  const company = await checkCompany({ business: lead.business, companyNumber: lead.companyNumber, siteText: site.text }, deps.companiesHouseKey, deps.fetcher);
+  if (!company.ok) return { ...facts, reason: company.reason };
+  Object.assign(facts, { companyOk: 'true', companyNumber: company.number });
   const email = pickEmail(lead.email, site);
   if (!email) return { ...facts, reason: lead.email ? 'email_unsure' : 'no_email' };
   facts.email = email;
   if (!site.finding) return { ...facts, reason: 'no_finding' };
   const { subject, body } = writeEmail(site.finding, lead.closing);
   if (/[[\]{}]/.test(subject + body)) return { ...facts, reason: 'check_failed' };
-  return { ...facts, subject, body, observation: site.finding.lines.filter(Boolean).join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name ?? null } };
+  return { ...facts, subject, body, observation: site.finding.lines.filter(Boolean).join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name } };
 }
 
-export async function runSalesAuto(deps, limit = 5) {
-  const result = { checked: 0, scheduled: 0, practice: 0, needsYou: 0, failed: 0 };
+// 3 at a time: 5 large websites at once ran out of computing time.
+export async function runSalesAuto(deps, limit = 3) {
+  const result = { checked: 0, scheduled: 0, practice: 0, needsYou: 0, failed: 0 }, unread = [];
   const leads = await deps.claim(limit);
   if (!Array.isArray(leads)) throw new Error('Invalid leads');
   await Promise.all(leads.map(async lead => {
     let answer;
-    try { answer = await checkLead(lead, deps); } catch (e) { result.failed += 1; answer = { reason: e instanceof CompaniesHouseDown ? 'companies_house_down' : 'check_failed' }; }
+    try { answer = await checkLead(lead, { ...deps, unread: status => unread.push(status) }); } catch (e) { result.failed += 1; answer = { reason: e instanceof CompaniesHouseDown ? 'companies_house_down' : 'check_failed' }; }
     const said = await deps.finish(lead.workspaceId, lead.opportunityId, answer);
     result.checked += 1; if (said === 'scheduled') result.scheduled += 1; else if (said === 'practice') result.practice += 1; else if (said === 'needs_you') result.needsYou += 1;
   }));
-  return result;
+  // The website's own answers (403 = it blocks checkers, 0 = no answer), so a refusal can be explained. No names.
+  return unread.length ? { ...result, unread } : result;
 }
