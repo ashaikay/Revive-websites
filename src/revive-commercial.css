@@ -481,10 +481,23 @@
 .rv-hero-tile strong,.rv-hero-tile small{display:block}
 .rv-hero-tile small{margin-top:3px;color:#b9c6df;font-size:.88rem}
 .rv-leads-cta{justify-content:center;margin-top:30px}
-@media(max-width:900px){#hero .revive-hero-copy h1{font-size:clamp(1.8rem,9.6vw,3.8rem)}.revive-technology-scene{order:3}.rv-hero-tiles{gap:10px;width:100%;max-width:600px;margin:auto;grid-template-columns:1fr}}
+@media(max-width:900px){#hero .revive-hero-copy h1{font-size:clamp(1.8rem,9.6vw,3.8rem)}.revive-technology-scene{order:-1}.rv-hero-tiles{gap:10px;width:100%;max-width:600px;margin:auto;grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.rv-hero-tile{transition:none}.rv-hero-tile:hover{transform:none}}
 .nav-menu a{white-space:nowrap}
 @media(min-width:901px) and (max-width:1240px){.nav-menu{gap:18px}.nav-menu a{font-size:.875rem}}
+
+/* Hero hook: one sentence per line; globe first on phones and tablets */
+#hero .revive-hero-copy h1{font-size:clamp(2.4rem,3.7vw,3.7rem)}
+#hero .revive-hero-copy h1 .rv-hook-line{display:block}
+#hero .revive-hero-copy h1 .rv-hook-line.text-gradient{font-size:1em;line-height:inherit}
+@media(max-width:900px){
+  #hero .revive-hero-copy h1{font-size:clamp(1.6rem,8vw,3.6rem);margin:14px 0 16px}
+  #hero .revive-technology-scene{height:340px}
+}
+@media(max-width:480px){
+  #hero{padding-top:88px}
+  #hero .revive-technology-scene{height:250px}
+}
 
 /* Tidy package builder: larger, calmer type and collapsed extras */
 .rv-tidy .rv-section-heading{margin-bottom:36px}

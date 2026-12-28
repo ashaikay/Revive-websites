@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Get a Free Quote | REV WEB</title>
+  <meta name="description" content="Tell us what you need and get a clear, no-obligation quote within 24 hours.">
+  <link rel="canonical" href="https://revivementors.com/quote">
+  <meta property="og:title" content="Get a Free Quote | REV WEB">
+  <meta property="og:description" content="Tell us what you need and get a clear, no-obligation quote within 24 hours.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://revivementors.com/quote">
+  <meta property="og:image" content="https://revivementors.com/public/rev-marketing.webp">
+  <link rel="icon" type="image/webp" href="public/rev-web.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="src/styles.css">
+  <link rel="stylesheet" href="src/revive-future.css">
+  <link rel="stylesheet" href="src/revive-motion.css">
+  <link rel="stylesheet" href="src/revive-commercial.css?v=20261228">
+  <link rel="stylesheet" href="src/rev-simple.css?v=20261228">
+</head>
+<body class="sv">
+  <a class="sv-skip" href="#main">Skip to content</a>
+  <div class="mobile-overlay"></div>
+
+  <nav class="navbar" aria-label="Main navigation">
+    <div class="container">
+      <a href="index.html" class="nav-logo" aria-label="REV WEB home"><img src="public/rev-web.webp" alt="REV WEB" width="64" height="64" style="display:block"></a>
+      <ul class="nav-menu">
+        <li><a href="websites.html">Websites</a></li>
+        <li><a href="automation.html">Automation</a></li>
+        <li><a href="leads.html">Leads</a></li>
+        <li><a href="index.html#portfolio">Demos</a></li>
+        <li><a href="index.html#packages">Prices</a></li>
+        <li class="sv-menu-cta"><a href="book.html" class="btn btn-primary">Get a Free Audit</a></li>
+      </ul>
+      <div class="nav-cta"><a href="book.html" class="btn btn-primary btn-sm">Get a Free Audit</a></div>
+      <button class="nav-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section class="sv-intro">
+      <div class="sv-wrap">
+        <h1>Get a free quote</h1>
+        <p>Tell us what you need. We’ll reply within 24 hours. Prefer to talk? <a href="book.html" style="color:#67e8f9;text-decoration:underline">Book a free call</a></p>
+      </div>
+    </section>
+
+    <section class="quote-form-section section" id="quote">
+      <div class="container">
+        <div class="quote-form-container">
+          <!-- Form Progress -->
+          <div class="form-progress">
+            <div class="progress-step active">
+              <div class="progress-number">1</div>
+              <span class="progress-label">You</span>
+            </div>
+            <div class="progress-step">
+              <div class="progress-number">2</div>
+              <span class="progress-label">Project</span>
+            </div>
+            <div class="progress-step">
+              <div class="progress-number">3</div>
+              <span class="progress-label">Details</span>
+            </div>
+            <div class="progress-step">
+              <div class="progress-number">4</div>
+              <span class="progress-label">Ready</span>
+            </div>
+          </div>
+          
+          <p class="sv-summary" id="quote-summary" role="status" hidden></p>
+          <form id="quote-form" name="quote-request" method="POST" data-netlify="true" novalidate>
+            
+            <!-- Step 1: Contact Info -->
+            <div class="form-step active">
+              <h3>About You</h3>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="full_name">Full Name <span class="required">*</span></label>
+                  <input type="text" id="full_name" name="full_name" class="form-input" placeholder="Your name" required>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="business_name">Business Name</label>
+                  <input type="text" id="business_name" name="business_name" class="form-input" placeholder="Your business name">
+                </div>
+              </div>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="email">Email Address <span class="required">*</span></label>
+                  <input type="email" id="email" name="email" class="form-input" placeholder="you@example.com" required>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="phone">Phone Number</label>
+                  <input type="tel" id="phone" name="phone" class="form-input" placeholder="+44 7xxx xxx xxx">
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label">Preferred Contact Method</label>
+                <div class="form-checkbox-group">
+                  <label class="form-radio">
+                    <input type="radio" name="contact_method" value="email" checked>
+                    <span class="checkmark"></span>
+                    <span>Email</span>
+                  </label>
+                  <label class="form-radio">
+                    <input type="radio" name="contact_method" value="phone">
+                    <span class="checkmark"></span>
+                    <span>Phone</span>
+                  </label>
+                  <label class="form-radio">
+                    <input type="radio" name="contact_method" value="whatsapp">
+                    <span class="checkmark"></span>
+                    <span>WhatsApp</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Step 2: Project Info -->
+            <div class="form-step">
+              <h3>Your Project</h3>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="project_type">Project Type <span class="required">*</span></label>
+                  <select id="project_type" name="project_type" class="form-select" required>
+                    <option value="">Select type...</option>
+                    <option value="lead_generation">Leads for My Business</option>
+                    <option value="new">New Website</option>
+                    <option value="redesign">Website Redesign</option>
+                    <option value="updates">Updates to Existing Site</option>
+<option value="ai_business_systems">AI Business Systems</option>
+<option value="business_automation">Business Automation</option>
+<option value="website_enhancements">Website Enhancements</option>
+<option value="rev_scheduling_interest">REV Scheduling - Register Interest</option>
+<option value="rev_annual_leave_interest">REV Annual Leave - Register Interest</option>
+<option value="design_only">Design or Social Media</option><option value="multiple_services">Multiple Services</option>
+                  </select>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="current_url">Current Website URL</label>
+                  <input type="url" id="current_url" name="current_url" class="form-input" placeholder="https://yoursite.com">
+                </div>
+              </div>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="business_type">Business Type <span class="required">*</span></label>
+                  <select id="business_type" name="business_type" class="form-select" required>
+                    <option value="">Select type...</option>
+                    <option value="individual">Individual / Personal Brand</option>
+                    <option value="startup">Startup</option>
+                    <option value="small_business">Small Business</option>
+                    <option value="medium_business">Medium Business</option>
+                    <option value="enterprise">Enterprise / Corporate</option>
+                    <option value="nonprofit">Non-Profit</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="target_audience">Target Audience</label>
+                  <input type="text" id="target_audience" name="target_audience" class="form-input" placeholder="e.g., Local homeowners, B2B tech companies">
+                </div>
+              </div>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="page_count">Estimated Website Pages (if applicable) <span class="required">*</span></label>
+                  <select id="page_count" name="page_count" class="form-select" required>
+                    <option value="">Select...</option>
+                    <option value="1">1 (Landing Page)</option>
+                    <option value="2-3">2-3 Pages</option>
+                    <option value="4-5">4-5 Pages</option>
+                    <option value="6-10">6-10 Pages</option>
+                    <option value="10+">10+ Pages</option>
+                    <option value="unsure">Not Sure Yet</option>
+                  <option value="not_applicable">Not Applicable</option></select>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="budget">Budget Range <span class="required">*</span></label>
+                  <select id="budget" name="budget" class="form-select" required>
+                    <option value="">Select budget...</option>
+                    <option value="under_500">Under £500</option>
+                    <option value="500_1000">£500 – £1,000</option>
+                    <option value="1000_2000">£1,000 – £2,000</option>
+                    <option value="2000_5000">£2,000 – £5,000</option>
+                    <option value="5000_plus">£5,000+</option>
+                    <option value="discuss">Let's Discuss</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="selected_package">Interested In Package</label>
+                  <select id="selected_package" name="selected_package" class="form-select">
+                    <option value="">Select package...</option>
+                    <option value="starter">Starter - 2 pages (£349)</option>
+                    <option value="business">Business - up to 6 pages (£699)</option>
+                    <option value="growth">Growth - up to 12 pages (£1,299)</option>
+                    <option value="custom">Enterprise (£2,499+)</option>
+                    <option value="unsure">Not Sure Yet</option>
+                  </select>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label" for="payment_option">Payment Preference</label>
+                  <select id="payment_option" name="payment_option" class="form-select">
+                    <option value="">Select option...</option>
+                    <option value="deposit">Pay 50% Deposit Upfront</option>
+                    <option value="full">Pay in Full Upfront</option>
+                    <option value="discuss">Let's Discuss</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label" for="maintenance_plan">Interested In Website Care Plan?</label>
+                <select id="maintenance_plan" name="maintenance_plan" class="form-select">
+                  <option value="">Select care plan...</option>
+                  <option value="none">No, not right now</option>
+                  <option value="care_starter">Care Starter (£39/month)</option>
+                  <option value="care_growth">Care Growth (£79/month)</option>
+                  <option value="care_pro">Care Pro (£149/month)</option>
+                  <option value="discuss">Let's Discuss Options</option>
+                </select>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label">Extra Design Services (select all that apply)</label>
+                <div class="form-checkbox-group">
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="design_addons" value="logo">
+                    <span class="checkmark"></span>
+                    <span>Logo Design (from £49)</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="design_addons" value="flyer">
+                    <span class="checkmark"></span>
+                    <span>Flyer Design (from £29)</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="design_addons" value="business_cards">
+                    <span class="checkmark"></span>
+                    <span>Business Cards (from £19)</span>
+                  </label>
+                  <label class="form-checkbox">
+  <input type="checkbox" name="design_addons" value="favicon">
+  <span class="checkmark"></span>
+  <span>Custom Favicon (from £9)</span>
+</label><label class="form-checkbox">
+                    <input type="checkbox" name="design_addons" value="brand_pack">
+                    <span class="checkmark"></span>
+                    <span>Brand Starter Pack (from £89)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Step 3: Requirements -->
+            <div class="form-step">
+              <h3>Requirements & Features</h3>
+              
+              <div class="form-group">
+                <label class="form-label">Pages Needed (select all that apply)</label>
+                <div class="form-checkbox-group">
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="home">
+                    <span class="checkmark"></span>
+                    <span>Home</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="about">
+                    <span class="checkmark"></span>
+                    <span>About</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="services">
+                    <span class="checkmark"></span>
+                    <span>Services</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="portfolio">
+                    <span class="checkmark"></span>
+                    <span>Portfolio</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="pricing">
+                    <span class="checkmark"></span>
+                    <span>Pricing</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="blog">
+                    <span class="checkmark"></span>
+                    <span>Blog</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="contact">
+                    <span class="checkmark"></span>
+                    <span>Contact</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="pages_needed" value="faq">
+                    <span class="checkmark"></span>
+                    <span>FAQ</span>
+                  </label>
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label">Features Needed (select all that apply)</label>
+                <div class="form-checkbox-group">
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="contact_form">
+                    <span class="checkmark"></span>
+                    <span>Contact Form</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="booking">
+                    <span class="checkmark"></span>
+                    <span>Booking System</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="gallery">
+                    <span class="checkmark"></span>
+                    <span>Image Gallery</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="testimonials">
+                    <span class="checkmark"></span>
+                    <span>Testimonials</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="social">
+                    <span class="checkmark"></span>
+                    <span>Social Integration</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="newsletter">
+                    <span class="checkmark"></span>
+                    <span>Newsletter Signup</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="analytics">
+                    <span class="checkmark"></span>
+                    <span>Analytics</span>
+                  </label>
+                  <label class="form-checkbox">
+                    <input type="checkbox" name="features_needed" value="ecommerce">
+                    <span class="checkmark"></span>
+                    <span>E-commerce</span>
+                  </label>
+                </div>
+              </div>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Branding Ready?</label>
+                  <div class="form-checkbox-group">
+                    <label class="form-radio">
+                      <input type="radio" name="branding_ready" value="yes">
+                      <span class="checkmark"></span>
+                      <span>Yes</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="branding_ready" value="no">
+                      <span class="checkmark"></span>
+                      <span>No</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="branding_ready" value="partial">
+                      <span class="checkmark"></span>
+                      <span>Partially</span>
+                    </label>
+                  </div>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label">Content Ready?</label>
+                  <div class="form-checkbox-group">
+                    <label class="form-radio">
+                      <input type="radio" name="content_ready" value="yes">
+                      <span class="checkmark"></span>
+                      <span>Yes</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="content_ready" value="no">
+                      <span class="checkmark"></span>
+                      <span>No</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="content_ready" value="partial">
+                      <span class="checkmark"></span>
+                      <span>Partially</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label">Images & Assets Ready?</label>
+                <div class="form-checkbox-group">
+                  <label class="form-radio">
+                    <input type="radio" name="assets_ready" value="yes">
+                    <span class="checkmark"></span>
+                    <span>Yes</span>
+                  </label>
+                  <label class="form-radio">
+                    <input type="radio" name="assets_ready" value="no">
+                    <span class="checkmark"></span>
+                    <span>No</span>
+                  </label>
+                  <label class="form-radio">
+                    <input type="radio" name="assets_ready" value="partial">
+                    <span class="checkmark"></span>
+                    <span>Partially</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            
+            <!-- Step 4: Timeline & Final -->
+            <div class="form-step">
+              <h3>Timeline & Readiness</h3>
+              
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="launch_date">Desired Launch Date</label>
+                  <input type="date" id="launch_date" name="launch_date" class="form-input">
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label">Ready to Start Within 30 Days?</label>
+                  <div class="form-checkbox-group">
+                    <label class="form-radio">
+                      <input type="radio" name="start_soon" value="yes">
+                      <span class="checkmark"></span>
+                      <span>Yes</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="start_soon" value="no">
+                      <span class="checkmark"></span>
+                      <span>No</span>
+                    </label>
+                    <label class="form-radio">
+                      <input type="radio" name="start_soon" value="maybe">
+                      <span class="checkmark"></span>
+                      <span>Maybe</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label">Comfortable With 50% Starter Deposit?</label>
+                <div class="form-checkbox-group">
+                  <label class="form-radio">
+                    <input type="radio" name="deposit_ok" value="yes">
+                    <span class="checkmark"></span>
+                    <span>Yes</span>
+                  </label>
+                  <label class="form-radio">
+                    <input type="radio" name="deposit_ok" value="discuss">
+                    <span class="checkmark"></span>
+                    <span>Let's Discuss</span>
+                  </label>
+                </div>
+              </div>
+              
+              <div class="form-group">
+                <label class="form-label" for="project_details">Project Details & Additional Notes</label>
+                <textarea id="project_details" name="project_details" class="form-textarea" placeholder="Who do you want to reach, and where? Tell us about your goals and anything specific you need..."></textarea>
+              </div>
+            </div>
+            
+            <!-- Form Buttons -->
+            <div class="form-buttons">
+              <button type="button" id="prev-btn" class="btn btn-secondary" style="display: none;">Previous</button>
+              <button type="button" id="next-btn" class="btn btn-primary">Continue</button>
+              <button type="submit" id="submit-btn" class="btn btn-primary" style="display: none;">Submit Request</button>
+            </div>
+          </form>
+          
+          <!-- Success State -->
+          <div class="form-success" role="status" tabindex="-1">
+            <div class="success-icon">✓</div>
+            <h3>Quote Request Received!</h3>
+            <p>We’ll review your request and contact you with the next steps. No payment has been taken.</p>
+            <a href="#" class="btn btn-primary" onclick="location.reload(); return false;">Submit Another Request</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="sv-wrap">
+      <div class="sv-foot">
+        <div>
+          <img src="public/rev-web.webp" alt="REV WEB" width="72" height="72">
+          <p>Websites, automation and leads for growing businesses.</p>
+        </div>
+        <div>
+          <h2>Services</h2>
+          <ul>
+            <li><a href="websites.html">Websites</a></li>
+            <li><a href="automation.html">Automation</a></li>
+            <li><a href="leads.html">Leads</a></li>
+            <li><a href="trades.html">For trades</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Prices and help</h2>
+          <ul>
+            <li><a href="websites.html#pricing">Package builder</a></li>
+            <li><a href="websites.html#care-plans">Care plans</a></li>
+            <li><a href="rev-buy.html">Buy online</a></li>
+            <li><a href="websites.html#faq">Questions</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Contact</h2>
+          <ul>
+            <li><a href="book.html">Book a free call</a></li>
+            <li><a href="quote.html">Get a quote</a></li>
+            <li><a href="mailto:info@revivementors.com">Email us</a></li>
+            <li><a href="https://www.facebook.com/profile.php?id=100067506819439" target="_blank" rel="noopener noreferrer">Facebook</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="sv-legal">
+        <span>© 2026 Revive Websites. info@revivementors.com</span>
+        <span><a href="mailto:info@revivementors.com?subject=Privacy">Ask about privacy</a><a href="mailto:info@revivementors.com?subject=Terms">Ask for our terms</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script src="src/revive-commercial.js?v=20261228" defer></script>
+  <script src="src/script.js?v=20261228"></script>
+</body>
+</html>

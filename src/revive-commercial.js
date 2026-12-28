@@ -1,213 +1,229 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const packages = [...document.querySelectorAll(".rv-package")];
-  const extras = [...document.querySelectorAll("[data-extra]")];
-  const care = [...document.querySelectorAll('[name="rv-care"]')];
+  // The package builder and the quote form are on different pages, so choices travel in sessionStorage.
+  const STORE = "rev_web_quote";
   const form = document.getElementById("quote-form");
 
-  if (!packages.length) return;
-
-  let selected = packages[0];
-
-  const money = n => new Intl.NumberFormat("en-GB", {
-    style: "currency",
-    currency: "GBP",
-    minimumFractionDigits: Number.isInteger(n) ? 0 : 2
-  }).format(n);
-
-  function showState(name,text) {
-    const label = document.querySelector(`[data-state="${name}"]`);
-    label.textContent = text || "Optional";
-    label.classList.toggle("is-set", Boolean(text));
+  function saveForQuote(choice) {
+    try { sessionStorage.setItem(STORE, JSON.stringify(choice)); } catch { /* The form still opens, just not filled in. */ }
   }
 
-  function calculate() {
-    const chosen = extras.filter(e => e.checked);
-    const total = Number(selected.dataset.price) +
-      chosen.reduce((sum,e) => sum + Number(e.dataset.price),0);
+  if (form) initQuotePrefill();
+  initInterestLinks();
+  initBuilder();
 
-    const monthly = Number(care.find(e => e.checked)?.value || 0);
+  // =============================================
+  // QUOTE PAGE: fill in what the visitor already chose
+  // =============================================
+  function initQuotePrefill() {
+    const noWebsite = {page_count:"not_applicable",budget:"discuss",selected_package:"unsure",payment_option:"discuss",maintenance_plan:"none"};
+    const topics = {
+      website: {fields:{project_type:"new"}},
+      trades: {fields:{project_type:"new"}, note:"Came from the trades page."},
+      automation: {fields:{project_type:"business_automation"}, defaults:noWebsite},
+      leads: {fields:{project_type:"lead_generation"}, defaults:noWebsite}
+    };
 
-    document.getElementById("rv-total").textContent = money(total);
-    document.getElementById("rv-monthly").textContent = money(monthly);
-    document.getElementById("rv-deposit").textContent = money(total / 2);
+    function setField(name,value) {
+      const field = form.querySelector(`[name="${name}"]`);
 
-    // Closed groups still show what was picked.
-    const social = chosen.find(e => e.name === "rv-social");
-    const tools = chosen.filter(e => e.name !== "rv-social");
-    const added = list => list.length ? "+" + money(list.reduce((sum,e) => sum + Number(e.dataset.price),0)) : "";
-    showState("extras", added(tools));
-    showState("social", added(social ? [social] : []));
-    showState("care", monthly ? money(monthly) + "/mo" : "");
-    showState("leads", document.getElementById("rv-leads").checked ? "Added" : "");
+      if (!field) return;
 
-    return {total,monthly,chosen};
-  }
+      if (field.tagName === "SELECT" &&
+          ![...field.options].some(o => o.value === value)) return;
 
-  function selectPackage(button) {
-    selected = button;
-    packages.forEach(p => {
-      p.setAttribute("aria-pressed", String(p === button));
-    });
-
-    calculate();
-  }
-
-  function updateExtras(changed) {
-    const brand = extras.find(e => e.dataset.extra === "brand_pack");
-    const included = ["logo","flyer","business_cards","favicon"];
-
-    if (changed?.dataset.extra === "brand_pack" && brand.checked) {
-      extras.forEach(e => {
-        if (included.includes(e.dataset.extra)) e.checked = false;
-      });
-    } else if (changed?.checked && included.includes(changed.dataset.extra)) {
-      brand.checked = false;
+      field.value = value;
+      field.dispatchEvent(new Event("change",{bubbles:true}));
     }
 
-    calculate();
-  }
-
-  packages.forEach(p => p.addEventListener("click", () => selectPackage(p)));
-  extras.forEach(e => e.addEventListener("change", () => updateExtras(e)));
-  document.querySelector('[name="rv-social"]:not([data-extra])').addEventListener("change", calculate);
-  care.forEach(e => e.addEventListener("change", calculate));
-
-  document.querySelectorAll(".rv-add").forEach(button => {
-    button.addEventListener("click", () => {
-      const extra = extras.find(e => e.dataset.extra === button.dataset.add);
-
-      if (extra) {
-        extra.checked = true;
-        updateExtras(extra);
+    function apply(choice) {
+      for (const [name,value] of Object.entries(choice.fields || {})) setField(name,value);
+      for (const [name,value] of Object.entries(choice.defaults || {})) {
+        if (!form.querySelector(`[name="${name}"]`)?.value) setField(name,value);
       }
 
-      document.getElementById("pricing").scrollIntoView({
-        behavior: "smooth"
-      });
-    });
-  });
+      if (choice.addons) {
+        form.querySelectorAll('[name="design_addons"]').forEach(e => { e.checked = choice.addons.includes(e.value); });
+      }
 
-  document.getElementById("rv-leads").addEventListener("change", calculate);
+      const details = form.querySelector('[name="project_details"]');
+      if (choice.package) {
+        const existing = details.value.replace(/\[REVIVE PACKAGE\][\s\S]*?\[END PACKAGE\]\s*/g,"").trim();
+        details.value = ["[REVIVE PACKAGE]",...choice.package,"[END PACKAGE]",existing].join("\n");
+      }
+      if (choice.note && !details.value.includes(choice.note)) {
+        details.value = [choice.note, details.value.trim()].filter(Boolean).join("\n");
+      }
 
-  // Menu links such as Care Plans open the group they point to.
-  function openLinkedGroup() {
-    const target = document.getElementById(location.hash.slice(1));
-    if (target?.matches("details.rv-option-group")) target.open = true;
-  }
-  window.addEventListener("hashchange", openLinkedGroup);
-  document.querySelectorAll('a[href="#care-plans"],a[href="#social-media"],a[href="#lead-generation"]').forEach(link => {
-    link.addEventListener("click", () => { document.querySelector(link.getAttribute("href")).open = true; });
-  });
-  openLinkedGroup();
+      const summary = document.getElementById("quote-summary");
+      if (summary && choice.summary) {
+        summary.textContent = choice.summary;
+        summary.hidden = false;
+      }
+    }
 
-  function setField(name,value) {
-    const field = form?.querySelector(`[name="${name}"]`);
+    function load() {
+      let choice = null;
+      try {
+        choice = JSON.parse(sessionStorage.getItem(STORE));
+        sessionStorage.removeItem(STORE);
+      } catch { /* Nothing saved. */ }
+      choice = choice || topics[new URLSearchParams(location.search).get("for")];
+      if (choice) apply(choice);
+    }
 
-    if (!field) return;
-
-    if (field.tagName === "SELECT" &&
-        ![...field.options].some(o => o.value === value)) return;
-
-    field.value = value;
-    field.dispatchEvent(new Event("change",{bubbles:true}));
+    load();
+    // Coming back to this page with the browser's back button keeps the form, so apply any new choice.
+    window.addEventListener("pageshow", e => { if (e.persisted) load(); });
   }
 
   // Product interest only: reuse existing quote type values and never calculate a price.
-  document.querySelectorAll("[data-rev-interest]").forEach(link => {
-    link.addEventListener("click", () => {
-      if (!form) return;
-      setField("project_type", link.dataset.projectType);
-      const details = form.querySelector('[name="project_details"]');
-      if (details) {
-        const note = "REV interest: " + link.dataset.revInterest + " (" + (link.dataset.revStatus || "coming soon; no price or commitment") + ").";
-        if (!details.value.includes(note)) details.value = [note, details.value.trim()].filter(Boolean).join("\n");
+  function initInterestLinks() {
+    document.querySelectorAll("[data-rev-interest]").forEach(link => {
+      link.addEventListener("click", () => saveForQuote({
+        fields: {project_type: link.dataset.projectType},
+        defaults: {page_count:"not_applicable",budget:"discuss",selected_package:"unsure",payment_option:"discuss",maintenance_plan:"none"},
+        note: "REV interest: " + link.dataset.revInterest + " (" + link.dataset.revStatus + ")."
+      }));
+    });
+  }
+
+  // =============================================
+  // WEBSITES PAGE: package builder
+  // =============================================
+  function initBuilder() {
+    const packages = [...document.querySelectorAll(".rv-package")];
+    const extras = [...document.querySelectorAll("[data-extra]")];
+    const care = [...document.querySelectorAll('[name="rv-care"]')];
+
+    if (!packages.length) return;
+
+    const leadInterest = document.getElementById("rv-leads");
+    const interestNote = "REV lead generation: interest only, excluded from pricing.";
+    let selected = packages[0];
+
+    const money = n => new Intl.NumberFormat("en-GB", {
+      style: "currency",
+      currency: "GBP",
+      minimumFractionDigits: Number.isInteger(n) ? 0 : 2
+    }).format(n);
+
+    function showState(name,text) {
+      const label = document.querySelector(`[data-state="${name}"]`);
+      label.textContent = text || "Optional";
+      label.classList.toggle("is-set", Boolean(text));
+    }
+
+    function calculate() {
+      const chosen = extras.filter(e => e.checked);
+      const total = Number(selected.dataset.price) +
+        chosen.reduce((sum,e) => sum + Number(e.dataset.price),0);
+
+      const monthly = Number(care.find(e => e.checked)?.value || 0);
+
+      document.getElementById("rv-total").textContent = money(total);
+      document.getElementById("rv-monthly").textContent = money(monthly);
+      document.getElementById("rv-deposit").textContent = money(total / 2);
+
+      // Closed groups still show what was picked.
+      const social = chosen.find(e => e.name === "rv-social");
+      const tools = chosen.filter(e => e.name !== "rv-social");
+      const added = list => list.length ? "+" + money(list.reduce((sum,e) => sum + Number(e.dataset.price),0)) : "";
+      showState("extras", added(tools));
+      showState("social", added(social ? [social] : []));
+      showState("care", monthly ? money(monthly) + "/mo" : "");
+      showState("leads", leadInterest.checked ? "Added" : "");
+
+      return {total,monthly,chosen};
+    }
+
+    function selectPackage(button) {
+      selected = button;
+      packages.forEach(p => {
+        p.setAttribute("aria-pressed", String(p === button));
+      });
+
+      calculate();
+    }
+
+    function updateExtras(changed) {
+      const brand = extras.find(e => e.dataset.extra === "brand_pack");
+      const included = ["logo","flyer","business_cards","favicon"];
+
+      if (changed?.dataset.extra === "brand_pack" && brand.checked) {
+        extras.forEach(e => {
+          if (included.includes(e.dataset.extra)) e.checked = false;
+        });
+      } else if (changed?.checked && included.includes(changed.dataset.extra)) {
+        brand.checked = false;
       }
-      for (const [name,value] of Object.entries({page_count:"not_applicable",budget:"discuss",selected_package:"unsure",payment_option:"discuss",maintenance_plan:"none"})) {
-        if (!form.querySelector(`[name="${name}"]`)?.value) setField(name,value);
-      }
-    });
-  });
 
-  const leadInterest = document.getElementById("rv-leads");
-  const interestNote = "REV lead generation: interest only, excluded from pricing.";
-  document.getElementById("rv-leads-only").addEventListener("click", () => {
-    if (!form) return;
-    const details = form.querySelector('[name="project_details"]');
-    const notes = details.value.replace(/\[REVIVE PACKAGE\][\s\S]*?\[END PACKAGE\]\s*/g,"").trim();
-    details.value = ["[REVIVE PACKAGE]",interestNote,"[END PACKAGE]",notes].join("\n");
-    setField("project_type","lead_generation");
-    setField("selected_package","unsure");
-    setField("page_count","not_applicable");
-    setField("budget","discuss");
-    setField("payment_option","discuss");
-    setField("maintenance_plan","none");
-    form.querySelectorAll('[name="design_addons"]').forEach(e => { e.checked=false; });
-    document.getElementById("quote").scrollIntoView({behavior:"smooth"});
-  });
-
-  document.getElementById("rv-request").addEventListener("click", () => {
-    if (!form) return;
-
-    const {total,monthly,chosen} = calculate();
-
-    if (total === 0) {
-      alert("Please choose a design or social media service.");
-      return;
+      calculate();
     }
 
-    const campaign = chosen.find(e => e.name === "rv-social");
-    const type = selected.dataset.package;
-    const website = ["starter","business","growth","custom"].includes(type);
+    packages.forEach(p => p.addEventListener("click", () => selectPackage(p)));
+    extras.forEach(e => e.addEventListener("change", () => updateExtras(e)));
+    document.querySelector('[name="rv-social"]:not([data-extra])').addEventListener("change", calculate);
+    care.forEach(e => e.addEventListener("change", calculate));
+    leadInterest.addEventListener("change", calculate);
 
-    setField("selected_package", website ? type : "unsure");
-    setField("project_type", website ? "new" : type);
-
-    if (!website) setField("page_count","not_applicable");
-    if (type === "starter") setField("page_count","2-3");
-    if (type === "business") setField("page_count","6-10");
-    if (type === "growth") setField("page_count","10+");
-
-    if (type === "custom") setField("page_count","");
-    const careField = form.querySelector('[name="maintenance_plan"]');
-
-    if (careField?.tagName === "SELECT") {
-      setField("maintenance_plan", ({
-        0:"none",39:"care_starter",79:"care_growth",149:"care_pro"
-      })[monthly]);
+    // Links such as #care-plans open the group they point to.
+    function openLinkedGroup() {
+      const target = document.getElementById(location.hash.slice(1));
+      if (!target?.matches("details.rv-option-group")) return;
+      target.open = true;
+      target.scrollIntoView({block:"center"});
     }
+    window.addEventListener("hashchange", openLinkedGroup);
+    openLinkedGroup();
 
-    const chosenNames = chosen.map(e => e.dataset.extra);
-
-    form.querySelectorAll('[name="design_addons"]').forEach(e => {
-      e.checked = chosenNames.includes(e.value);
+    document.getElementById("rv-leads-only").addEventListener("click", () => {
+      saveForQuote({
+        fields: {project_type:"lead_generation",selected_package:"unsure",page_count:"not_applicable",budget:"discuss",payment_option:"discuss",maintenance_plan:"none"},
+        addons: [],
+        package: [interestNote]
+      });
+      location.href = "quote.html";
     });
 
-    const details = form.querySelector('[name="project_details"]');
+    document.getElementById("rv-request").addEventListener("click", () => {
+      const {total,monthly,chosen} = calculate();
+      const message = document.getElementById("rv-message");
 
-    if (details) {
-      const existing = details.value.replace(
-        /\[REVIVE PACKAGE\][\s\S]*?\[END PACKAGE\]\s*/g,""
-      ).trim();
+      message.hidden = total !== 0;
+      if (total === 0) return;
 
-      details.value = [
-        "[REVIVE PACKAGE]",
-        "Selection v1: " + JSON.stringify({tier:type,addons:chosenNames}),
-        "Solution: " + type,
-        ...(leadInterest.checked ? [interestNote] : []),
-        "Extras: " + (chosenNames.join(", ") || "None"),
-        ...(campaign ? ["Social campaign: " + campaign.parentElement.textContent.trim().replace(/\s+/g," ")] : []),
-        "Estimated project: " + money(total),
-        "Monthly support: " + money(monthly),
-        "Subject to final scope and approval.",
-        "[END PACKAGE]",
-        existing
-      ].join("\n");
-    }
+      const campaign = chosen.find(e => e.name === "rv-social");
+      const type = selected.dataset.package;
+      const website = ["starter","business","growth","custom"].includes(type);
+      const chosenNames = chosen.map(e => e.dataset.extra);
+      const pages = website ? {starter:"2-3",business:"6-10",growth:"10+"}[type] : "not_applicable";
 
-    document.getElementById("quote").scrollIntoView({
-      behavior:"smooth"
+      saveForQuote({
+        fields: {
+          selected_package: website ? type : "unsure",
+          project_type: website ? "new" : type,
+          page_count: pages || "",
+          maintenance_plan: ({0:"none",39:"care_starter",79:"care_growth",149:"care_pro"})[monthly]
+        },
+        addons: chosenNames,
+        summary: "Your package: " + selected.querySelector("span").textContent + (chosen.length ? " + " + chosen.length + (chosen.length === 1 ? " extra" : " extras") : "") +
+          ", estimated " + money(total) + (monthly ? " + " + money(monthly) + "/month" : "") + ".",
+        package: [
+          "Selection v1: " + JSON.stringify({tier:type,addons:chosenNames}),
+          "Solution: " + type,
+          ...(leadInterest.checked ? [interestNote] : []),
+          "Extras: " + (chosenNames.join(", ") || "None"),
+          ...(campaign ? ["Social campaign: " + campaign.parentElement.textContent.trim().replace(/\s+/g," ")] : []),
+          "Estimated project: " + money(total),
+          "Monthly support: " + money(monthly),
+          "Subject to final scope and approval."
+        ]
+      });
+      location.href = "quote.html";
     });
-  });
 
-  calculate();
+    // Homepage package buttons arrive with ?package=business.
+    const wanted = new URLSearchParams(location.search).get("package");
+    selectPackage(packages.find(p => p.dataset.package === wanted) || selected);
+  }
 });

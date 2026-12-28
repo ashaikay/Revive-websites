@@ -112,3 +112,13 @@ that code, so deploy previews still save and send nothing.
 Mike asked for less writing and better type. Extras are now collapsed rows that show what has been picked
 (e.g. "+£49"), wording is cut by about a third, and small capital labels are gone. All prices, choices,
 deposit maths and what gets sent with a quote request are unchanged. The managed packages section was removed separately in PR 52.
+
+## 28 December 2026: simpler public website (preview only, not approved yet)
+Mike asked for a clean, easy homepage with the detail on its own pages. Prices, checkout, form fields and database calls are unchanged.
+- index.html: hero, three services, how it works, five demos, packages, facts, one final action.
+- websites.html (package builder, care plans, social, video, FAQs), automation.html (REV tools, suite, done-for-you, AI),
+  leads.html (business leads; explains the difference from selling to the public), trades.html (new), quote.html (the same
+  four-step form, moved off the homepage), book.html (free Business Growth Audit = the existing 30-minute call).
+- src/site-links.js sends old homepage links (#quote, #pricing, #leads and so on) to the new pages and keeps utm tags.
+- commercial/site-files.mjs is the one list of pages and files used by all three builds. Add new pages there.
+Do not publish until Mike approves the preview.

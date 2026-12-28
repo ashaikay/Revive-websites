@@ -214,9 +214,11 @@ function initQuoteForm() {
   const formSuccess = document.querySelector('.form-success');
   
   let currentStep = 0;
+  let ready = false;
 
   // Initialize
   updateForm();
+  ready = true;
 
   // Next button
   nextBtn?.addEventListener('click', () => {
@@ -348,8 +350,8 @@ function initQuoteForm() {
     if (nextBtn) nextBtn.style.display = currentStep === steps.length - 1 ? 'none' : 'inline-flex';
     if (submitBtn) submitBtn.style.display = currentStep === steps.length - 1 ? 'inline-flex' : 'none';
     
-    // Scroll form into view
-    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Scroll to the form when the visitor changes step, never on page load
+    if (ready) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function validateStep(stepIndex) {
