@@ -7,12 +7,13 @@ import { WorkspaceService } from '@/services/workspaceService';
 import {
   OwnerControlCentreReadModel,
   buildOwnerControlCentre,
-  buildUnavailableOwnerControlCentre,
 } from '@/services/ownerControlCentreService';
+import { LiveHome } from '@/components/LiveHome';
 import { Lead } from '@/types';
 
 interface HomeDashboardProps {
   workspaceId: string;
+  pages?: string[];
 }
 
 const currency = (value: number) =>
@@ -29,15 +30,14 @@ export function computeRevenueSnapshot(leads: Lead[]) {
   return { won: sum(won), pipeline: sum(pipeline), atRisk: sum(atRisk), recoverable: sum(recoverable) };
 }
 
-export const HomeDashboard: React.FC<HomeDashboardProps> = ({ workspaceId }) => {
+export const HomeDashboard: React.FC<HomeDashboardProps> = ({ workspaceId, pages }) => {
   const { currentUser } = useAppStore();
-  const model = dataProviderMode === 'supabase'
-    ? buildUnavailableOwnerControlCentre(workspaceId)
-    : buildOwnerControlCentre({
-      provider: WorkspaceService.getDataProvider(),
-      workspaceId,
-      actorUserId: currentUser.id,
-    });
+  if (dataProviderMode === 'supabase') return <LiveHome workspaceId={workspaceId} pages={pages ?? []} />;
+  const model = buildOwnerControlCentre({
+    provider: WorkspaceService.getDataProvider(),
+    workspaceId,
+    actorUserId: currentUser.id,
+  });
 
   return <OwnerControlCentre model={model} displayName={currentUser.displayName} />;
 };

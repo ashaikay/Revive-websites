@@ -17,7 +17,7 @@ it('shows only permitted destinations, the real identity and no fabricated appro
  render(<Navigation allowedPages={['programme','scheduling']} onSignOut={vi.fn()}/>);
  const nav=screen.getByRole('navigation',{name:'Primary'});
  expect(within(nav).getByRole('button',{name:'Outcomes'})).toHaveAttribute('aria-current','page');
- expect(within(nav).queryByRole('button',{name:'Overview'})).not.toBeInTheDocument();
+ expect(within(nav).queryByRole('button',{name:'Home'})).not.toBeInTheDocument();
  expect(within(nav).queryByRole('button',{name:'Business'})).not.toBeInTheDocument();
  expect(screen.getAllByText('Robert Example').length).toBeGreaterThan(0);
  expect(screen.getAllByText('robert@example.invalid').length).toBeGreaterThan(0);
@@ -26,7 +26,7 @@ it('shows only permitted destinations, the real identity and no fabricated appro
 it('uses the gated destination for active navigation and preserves hash routing',()=>{
  render(<Navigation activePage="programme" allowedPages={['programme','scheduling']}/>);
  const nav=screen.getByRole('navigation',{name:'Primary'});
- fireEvent.click(within(nav).getByRole('button',{name:'Scheduling'}));
+ fireEvent.click(within(nav).getByRole('button',{name:'Calendar'}));
  expect(window.location.hash).toBe('#scheduling');
  expect(within(nav).getByRole('button',{name:'Outcomes'})).toHaveAttribute('aria-current','page');
 });
@@ -42,7 +42,7 @@ it('opens a modal mobile menu, focuses close, navigates and restores focus',()=>
  const dialog=screen.getByRole('dialog',{name:'Workspace navigation'});
  expect(within(dialog).getByRole('button',{name:'Close navigation'})).toHaveFocus();
  expect(menu).toHaveAttribute('aria-expanded','true');expect(document.body.style.overflow).toBe('hidden');
- fireEvent.click(within(dialog).getByRole('button',{name:'Scheduling'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Calendar'}));
  expect(window.location.hash).toBe('#scheduling');expect(menu).toHaveFocus();expect(menu).toHaveAttribute('aria-expanded','false');
  expect(document.body.style.overflow).toBe('');
 });
@@ -60,8 +60,8 @@ it('cleans up scroll lock when the shell unmounts and supports skip-to-content w
 });
 
 it.each([
-  ['Overview',''],['REV','#rev'],['Customers','#customers'],['Outcomes','#programme'],
-  ['Scheduling','#scheduling'],['Leads','#growth'],['Business','#business'],
+  ['Home',''],['REV','#rev'],['Customers','#customers'],['Outcomes','#programme'],
+  ['Calendar','#scheduling'],['Growth','#growth'],['Business','#business'],
 ])('routes %s to its existing destination', (label, hash) => {
   render(<Navigation/>);
   const nav = screen.getByRole('navigation',{name:'Primary'});

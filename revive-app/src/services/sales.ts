@@ -9,6 +9,12 @@ export const SALES_STAGES = [
   ['customer_lost', 'Customer lost'], ['do_not_contact', 'Do not contact'],
 ] as const;
 export type SalesStage = typeof SALES_STAGES[number][0];
+/** The 14 stages under the simple pipeline: New, Contacted, Qualified, Meeting, Quote, Won or Lost. */
+export const SALES_GROUPS: [string, SalesStage[]][] = [
+  ['New', ['new_lead', 'verification_required', 'qualified', 'proposal_drafted', 'awaiting_approval', 'approved_for_outreach']],
+  ['Contacted', ['contacted']], ['Qualified', ['response_received']], ['Meeting', ['consultation_booked']], ['Quote', ['quotation_sent', 'deposit_received']],
+  ['Won', ['customer_won']], ['Lost', ['customer_lost', 'do_not_contact']],
+];
 export const SALES_LABEL = Object.fromEntries(SALES_STAGES) as Record<SalesStage, string>;
 
 export interface SalesLead {

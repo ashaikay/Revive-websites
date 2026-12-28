@@ -100,3 +100,37 @@ body .rev-campaign-bar span { display: block; height: 100%; background: var(--re
 body .rev-campaign-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; color: #5b6275; }
 body .rev-campaign-stats b { color: #151826; }
 body .rev-link { color: var(--rev-indigo); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Growth, Customers and Business: the same cards, buttons and tabs as Calendar */
+body :is(.rev-leads,.rev-business-brain,.rev-home) { --rev-hub-canvas:#f5f6fb; --rev-hub-surface:#fff; --rev-hub-ink:#151826; --rev-hub-muted:#5b6275; --rev-hub-line:#e6e8f0; --rev-hub-accent:#4f46e5; }
+body :is(.rev-leads,.rev-business-brain) .btn-primary { background:var(--rev-gradient); color:#fff; font-weight:600; border-radius:10px; }
+body :is(.rev-leads,.rev-business-brain) .btn-secondary { background:#fff; box-shadow:inset 0 0 0 1px #d9dcea; color:#1f2337; font-weight:600; border-radius:10px; }
+body :is(.rev-leads,.rev-business-brain) .btn-secondary:hover:not(:disabled) { background:#f1f2fb; }
+body :is(.rev-leads,.rev-business-brain) :is(.btn-primary,.btn-secondary) { min-height:44px; }
+body :is(.rev-leads,.rev-business-brain) :is(.btn-primary,.btn-secondary):disabled { opacity:.5; cursor:not-allowed; }
+/* Buttons typed in capitals read as normal sentences. Email panels already do. */
+body :is(.rev-leads,.rev-business-brain) :is(.btn-primary,.btn-secondary):not(:is(.rev-email-sequences,.rev-campaigns,[aria-labelledby=lead-inbox-heading]) *) { text-transform:lowercase; }
+body :is(.rev-leads,.rev-business-brain) :is(.btn-primary,.btn-secondary):not(:is(.rev-email-sequences,.rev-campaigns,[aria-labelledby=lead-inbox-heading]) *)::first-letter { text-transform:uppercase; }
+body .rev-leads .rev-chip { min-height:44px; display:inline-flex; align-items:center; }
+body :is(.rev-leads,.rev-business-brain,.rev-home) .rev-hub-surface :is(select,textarea,input:not([type=checkbox],[type=radio],[type=file])) { min-height:44px; border:1px solid #cfd3e3; border-radius:10px; background:#fff; padding:8px 12px; }
+body :is(.rev-leads,.rev-business-brain,.rev-home) :is(button,a,input,select,textarea,summary):focus-visible { outline:2px solid var(--rev-indigo); outline-offset:2px; }
+body .rev-more { display:block; padding:14px 18px; background:#fff; border:1px solid #e6e8f0; border-radius:14px; font-weight:600; color:#1f2337; }
+body .rev-more > summary { cursor:pointer; }
+body a.rev-more:hover { border-color:var(--rev-indigo); color:var(--rev-indigo); }
+
+/* Home */
+body .rev-home { max-width:896px; display:flex; flex-direction:column; gap:20px; }
+body .rev-home .btn-primary { min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:10px 24px; }
+body .rev-home .rev-link { white-space:nowrap; flex-shrink:0; display:inline-flex; align-items:center; min-height:44px; }
+body .rev-home .rev-hub-surface > h2 { font-size:16px; letter-spacing:0; }
+body .rev-home .rev-home-next { display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between; }
+body .rev-home .rev-home-next h2 { font-size:22px; }
+body .rev-home ul { width:100%; }
+body .rev-home li { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:10px 0; border-top:1px solid #e6e8f0; }
+body .rev-home-lists li:first-child { border-top:0; }
+body .rev-home-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); grid-auto-flow:column; gap:12px; }
+body .rev-home-numbers > div { background:#fff; border:1px solid #e6e8f0; border-radius:16px; padding:16px; }
+body .rev-home-numbers dt { font-size:13px; color:#5b6275; }
+body .rev-home-numbers dt + dd { font-size:26px; font-weight:700; }
+body .rev-home-lists { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); align-items:start; }
+@media(max-width:767px){ body .rev-dashboard.rev-home { padding:24px 16px; } body .rev-home-numbers { gap:8px; } body .rev-home-numbers > div { padding:12px; } body .rev-home-numbers dt + dd { font-size:20px; } body .rev-home-next > .btn-primary { width:100%; } }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { loadTimeline, timelineText, type TimelineEvent } from '@/services/leadFinder';
 import {
-  approveSales, draftProposal, importLeads, IMPORT_LABEL, loadSales, moveSales, PAGE, readLeads, SALES_LABEL, SALES_STAGES, SalesRefused, saveContact, saveSales,
+  approveSales, draftProposal, importLeads, IMPORT_LABEL, loadSales, moveSales, PAGE, readLeads, SALES_GROUPS, SALES_LABEL, SalesRefused, saveContact, saveSales,
   type ImportResult, type SalesLead, type SalesPage, type SalesStage,
 } from '@/services/sales';
 import { loadAuto, sendWhen, sendSales, stopAuto, type SalesAuto } from '@/services/salesAuto';
@@ -133,7 +133,7 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
               const to = e.target.value as SalesStage;
               void run(async () => { await moveSales(workspaceId, lead.opportunityId, to); return to === 'do_not_contact' ? 'On your do-not-contact list. Emails have stopped.' : `Moved to ${SALES_LABEL[to]}.`; });
             }}>
-              {SALES_STAGES.map(([v, t]) => <option key={v} value={v} disabled={v === 'approved_for_outreach' && lead.stage !== v}>{t}</option>)}
+              {SALES_GROUPS.map(([g, stages]) => <optgroup key={g} label={g}>{stages.map(v => <option key={v} value={v} disabled={v === 'approved_for_outreach' && lead.stage !== v}>{SALES_LABEL[v]}</option>)}</optgroup>)}
             </select></label>
           {dirty && <span className="text-sm text-neutral-600">Save your changes first.</span>}
           {closed && <span className="text-sm text-neutral-600">To undo this, use the Do not contact tab.</span>}
@@ -209,7 +209,7 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
       <div className="rev-hub-surface flex flex-wrap gap-3 items-end">
         <label className="text-sm flex flex-col grow">Search<input className={INPUT} type="search" maxLength={100} placeholder="Name, email, phone or town" value={typed} onChange={e => setTyped(e.target.value)} /></label>
         <label className="text-sm flex flex-col">Stage<select className={INPUT} value={filter.stage} onChange={e => show({ stage: e.target.value })}>
-          <option value="">All stages ({all})</option>{SALES_STAGES.map(([v, t]) => <option key={v} value={v}>{t} ({page.stages[v] ?? 0})</option>)}</select></label>
+          <option value="">All stages ({all})</option>{SALES_GROUPS.map(([g, stages]) => <optgroup key={g} label={g}>{stages.map(v => <option key={v} value={v}>{SALES_LABEL[v]} ({page.stages[v] ?? 0})</option>)}</optgroup>)}</select></label>
         <label className="text-sm flex flex-col">Industry<select className={INPUT} value={filter.industry} onChange={e => show({ industry: e.target.value })}>
           <option value="">All industries</option>{page.industries.map(i => <option key={i} value={i}>{i}</option>)}</select></label>
         <button type="button" className="btn-secondary" aria-expanded={importing} onClick={() => setImporting(x => !x)}>{importing ? 'CLOSE IMPORT' : 'IMPORT LEADS'}</button>

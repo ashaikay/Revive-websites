@@ -38,5 +38,6 @@ export async function saveModuleAccess(attempt: ModuleAttempt): Promise<ModuleAc
   return result;
 }
 export function accessPages(modules: RevModule[]): string[] {
-  return modules.length===revModules.length ? ['home',...revModules] : [...modules];
+  // Home is for people who work with leads or customers. It reads only what their sections allow.
+  return modules.includes('growth')||modules.includes('customers') ? ['home',...modules] : [...modules];
 }

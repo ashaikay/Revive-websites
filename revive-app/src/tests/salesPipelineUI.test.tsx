@@ -15,7 +15,7 @@ const lead = { opportunityId: opp, version: 1, stage: 'verification_required', b
   assignedTo: null, sourceUrl: 'javascript:alert(1)', researchDate: null, researchReport: null, emailSubject: null, emailBody: null, needsApproval: true, onHold: false, approved: false, approvedAt: null, followUpOn: null, note: 'NEEDS VERIFICATION.', opener: null, createdAt: '2026-12-26T19:00:00Z' };
 let sales: Record<string, unknown>; let answers: Record<string, (a: Record<string, unknown>) => unknown>;
 const page = (l: object, extra = {}) => ({ enabled: true, canApprove: true, total: 1, stages: { verification_required: 1 }, industries: ['Garages'], leads: [l], ...extra });
-const openSales = async () => { render(<LeadFinder workspaceId={ws} emails={<p>emails</p>} />); fireEvent.click(await screen.findByRole('tab', { name: 'SALES' })); };
+const openSales = async () => { render(<LeadFinder workspaceId={ws} area="customers" emails={<p>emails</p>} />); fireEvent.click(await screen.findByRole('tab', { name: 'SALES' })); };
 const openLead = async () => { await openSales(); fireEvent.click(screen.getByRole('button', { name: 'Open Alpha Garage' })); };
 
 describe('Sales page', () => {
@@ -28,11 +28,11 @@ describe('Sales page', () => {
 
   it('stays hidden for a business that doesn’t use it, or before the database update', async () => {
     sales = { enabled: false };
-    const { unmount } = render(<LeadFinder workspaceId={ws} />);
+    const { unmount } = render(<LeadFinder workspaceId={ws} area="customers" />);
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('list_rev_sales', expect.anything()));
     expect(screen.queryByRole('tab', { name: 'SALES' })).toBeNull(); unmount();
     answers.list_rev_sales = () => ({ data: null, error: { message: 'no function' } });
-    render(<LeadFinder workspaceId={ws} />);
+    render(<LeadFinder workspaceId={ws} area="customers" />);
     await screen.findByText(/No leads yet/); expect(screen.queryByRole('tab', { name: 'SALES' })).toBeNull();
   });
 
@@ -140,7 +140,7 @@ describe('Sales page', () => {
 
   it('a lead waiting for approval has no email button in Your leads', async () => {
     answers.list_rev_leads = () => ({ data: [{ opportunityId: opp, title: 't', stage: 'new', source: 'other', createdAt: '2026-12-26T19:00:00Z', nextActionAt: null, name: 'Alpha Garage', company: 'Alpha Garage', email: 'info@alpha.example', phone: null, sourceUrl: null, kind: 'business', isCompany: true, needsApproval: true }], error: null });
-    render(<LeadFinder workspaceId={ws} emails={<p>emails</p>} />);
+    render(<LeadFinder workspaceId={ws} area="customers" emails={<p>emails</p>} />);
     expect((await screen.findAllByText(/until you approve them/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/email sequence/i)).toBeNull();
   });

@@ -113,7 +113,7 @@ export function BusinessBrainEditor({ workspaceId }: { workspaceId: string }) {
       </section>}
 
       <nav className="flex flex-wrap gap-2" role="tablist" aria-label="Your business">
-        {TABS.map(t => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab(t.id)}>{t.label.toUpperCase()}</button>)}
+        {TABS.map(t => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'btn-primary' : 'btn-secondary'} style={t.id === 'faqs' ? { textTransform: 'none' } : undefined} onClick={() => setTab(t.id)}>{t.id === 'faqs' ? t.label : t.label.toUpperCase()}</button>)}
       </nav>
 
       <section className="rev-hub-surface flex flex-col gap-4" aria-label={TABS.find(t => t.id === tab)!.label}>
@@ -150,7 +150,7 @@ export function BusinessBrainEditor({ workspaceId }: { workspaceId: string }) {
               {canEdit && <button type="button" className="btn-secondary" disabled={off} aria-label={`Remove ${s.name || 'service'}`} onClick={() => set('services', brain.services.filter((_, j) => j !== i))}>REMOVE</button>}
             </div>)}
             {canEdit && brain.services.length < 30 && <button type="button" className="btn-secondary self-start" disabled={off}
-              onClick={() => set('services', [...brain.services, { name: '', description: '', priceInformation: '' }])}>+ ADD SERVICE</button>}
+              onClick={() => set('services', [...brain.services, { name: '', description: '', priceInformation: '' }])}>ADD SERVICE</button>}
           </div>
           <label className="flex flex-col text-sm">Who you sell to
             <input type="text" maxLength={500} placeholder="e.g. busy families and small fleets in West Yorkshire" {...text('targetCustomers')} /></label>
@@ -190,13 +190,13 @@ export function BusinessBrainEditor({ workspaceId }: { workspaceId: string }) {
             <label className="flex flex-col text-sm">Answer<textarea rows={2} maxLength={1000} value={f.a} disabled={off} onChange={e => setFaq(i, { a: e.target.value })} /></label>
             {canEdit && <button type="button" className="btn-secondary self-start" disabled={off} onClick={() => set('faqs', brain.faqs.filter((_, j) => j !== i))}>REMOVE</button>}
           </div>)}
-          {canEdit && brain.faqs.length < 20 && <button type="button" className="btn-secondary self-start" disabled={off} onClick={() => set('faqs', [...brain.faqs, { q: '', a: '' }])}>+ ADD QUESTION</button>}
+          {canEdit && brain.faqs.length < 20 && <button type="button" className="btn-secondary self-start" disabled={off} onClick={() => set('faqs', [...brain.faqs, { q: '', a: '' }])}>ADD QUESTION</button>}
         </>}
       </section>
 
       {message && <p role="status" className="text-sm font-medium">{message}</p>}
 
-      {canEdit && <div className="sticky bottom-0 rev-hub-surface flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+      {canEdit && <div className={`${changed ? 'sticky bottom-0 ' : ''}rev-hub-surface flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between`}>
         <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={applyToEmail} disabled={off} onChange={e => setApplyToEmail(e.target.checked)} />
           Use my name, address and sign-off in emails</label>
         <button type="button" className="btn-primary" disabled={off || !changed || !brain.businessName.trim()} onClick={() => void save()}>{busy === 'save' ? 'SAVING…' : changed ? 'SAVE' : 'SAVED'}</button>

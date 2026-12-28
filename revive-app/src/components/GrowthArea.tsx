@@ -15,7 +15,7 @@ import {
   summarizeOpportunityAttribution,
 } from '@/services/opportunityService';
 import { dataProviderMode } from '@/data/provider';
-import { LeadFinder } from '@/components/LeadFinder';
+import { LeadFinder, type LeadArea } from '@/components/LeadFinder';
 import { EmailSequencesPanel } from '@/components/email/EmailSequencesPanel';
 import { EmailCampaignsPanel } from '@/components/email/EmailCampaignsPanel';
 import { LeadInboxPanel } from '@/components/inbox/LeadInboxPanel';
@@ -24,6 +24,9 @@ import { DiscoveryCandidate, DiscoveryRequest } from '@/domain/discovery';
 
 interface GrowthAreaProps {
   workspaceId: string;
+  area?: LeadArea;
+  view?: string;
+  canFind?: boolean;
 }
 
 const currency = (value: number) =>
@@ -37,8 +40,8 @@ const ATTRIBUTION_LABEL: Record<string, string> = {
   unattributed: 'Unattributed',
 };
 
-export const GrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId }) => {
-  if (dataProviderMode === 'supabase') return <LeadFinder workspaceId={workspaceId} emails={<div className="flex flex-col gap-6"><LeadInboxPanel workspaceId={workspaceId} /><EmailCampaignsPanel workspaceId={workspaceId} /><EmailSequencesPanel workspaceId={workspaceId} /></div>} />;
+export const GrowthArea: React.FC<GrowthAreaProps> = ({ workspaceId, area = 'growth', view, canFind = true }) => {
+  if (dataProviderMode === 'supabase') return <LeadFinder workspaceId={workspaceId} area={area} view={view} canFind={canFind} emails={canFind && <div className="flex flex-col gap-6"><LeadInboxPanel workspaceId={workspaceId} /><EmailCampaignsPanel workspaceId={workspaceId} /><EmailSequencesPanel workspaceId={workspaceId} /></div>} />;
   return <MockGrowthArea workspaceId={workspaceId} />;
 };
 
