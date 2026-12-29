@@ -57,11 +57,11 @@ export function findingsOnPage(html, pageUrl, year) {
   for (const l of all) {
     if (/^tel:/i.test(l.href)) {
       const rings = digits(unescape(l.href.slice(4)).split(/[;,pxw]/i)[0]), shown = phonesIn(l.text), mail = l.text.match(EMAIL);
-      if (shown.length === 1 && rings && digits(shown[0]) !== rings) add('phone_link', 'Your phone link rings another number', ['Your website shows', `${shown[0]}.`, '', 'But pressing it rings', `${pretty(rings)}.`, '', 'Callers on a phone could be going astray.'], { shows: shown[0], rings });
+      if (shown.length === 1 && rings && digits(shown[0]) !== rings) add('phone_link', 'Your phone link rings another number', [`Your website shows ${shown[0]}, but pressing it rings ${pretty(rings)}.`, 'Callers on a phone could be going astray.'], { shows: shown[0], rings });
       else if (!shown.length && mail?.length === 1 && rings) add('email_rings', 'The email link on your website', ['The email address on your website rings a phone number instead of opening an email.'], { shows: mail[0], rings });
     } else if (/^mailto:/i.test(l.href)) {
       const to = unescape(l.href.slice(7).split('?')[0]).trim().toLowerCase(), shown = [...new Set((l.text.match(EMAIL) ?? []).map(x => x.toLowerCase()))];
-      if (shown.length === 1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) && !to.includes(',') && shown[0] !== to) add('email_link', 'Your email link goes somewhere else', ['Your website shows', shown[0], '', 'But pressing it writes to', to], { shows: shown[0], writesTo: to });
+      if (shown.length === 1 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) && !to.includes(',') && shown[0] !== to) add('email_link', 'Your email link goes somewhere else', [`Your website shows ${shown[0]}, but pressing it writes to ${to}.`], { shows: shown[0], writesTo: to });
     } else if (l.url && /^(wa\.me|api\.whatsapp\.com)$/i.test(l.url.hostname)) {
       const n = (l.url.hostname === 'wa.me' ? l.url.pathname.slice(1) : l.url.searchParams.get('phone') ?? '').replace(/[^\d]/g, '');
       if (/^07\d{9}$/.test(n)) add('whatsapp', 'Your WhatsApp button', ['The WhatsApp button is missing the UK code.', `The number should start with 44${n.slice(1, 4)}.`], { number: n });
@@ -69,16 +69,16 @@ export function findingsOnPage(html, pageUrl, year) {
   }
   const text = words(html);
   const filler = LEFTOVER.map(re => text.match(re)?.[0]).find(Boolean);
-  if (filler) add('placeholder', 'Leftover text on your website', ['We found leftover template text on it:', '', `"${filler}"`], { says: filler });
+  if (filler) add('placeholder', 'Leftover text on your website', [`It still has leftover template text on it: "${filler}".`], { says: filler });
   for (const l of all) {
     const host = l.url?.hostname.replace(/^(www|m|en-gb)\./i, '').toLowerCase(), name = SOCIAL[host];
     if (name && /^https?:$/.test(l.url.protocol) && !l.url.search && (l.url.pathname === '/' || l.url.pathname === '')) add('social', `Your ${name} button`, [`The ${name} button on your website opens ${name}'s own homepage, not your page.`], { opens: l.url.href });
     if (name && /^\/wix\/?$/i.test(l.url.pathname)) add('social', `Your ${name} button`, [`The ${name} button on your website opens Wix's page, not yours.`], { opens: l.url.href });
   }
-  if (html.length < MAX_BYTES && /<\/head>/i.test(html) && !/<meta\b[^>]*name\s*=\s*["']?viewport/i.test(html)) add('phones', 'Your website on a phone', ["Your website isn't set up for phones.", '', 'It opens as a shrunken desktop page, so people have to zoom in to read it.'], { missing: 'viewport' });
-  if (base.protocol === 'http:') add('padlock', 'The padlock on your website', ['Your website opens without the padlock.', '', 'Many browsers show "Not secure" next to your name.'], { opens: base.href });
+  if (html.length < MAX_BYTES && /<\/head>/i.test(html) && !/<meta\b[^>]*name\s*=\s*["']?viewport/i.test(html)) add('phones', 'Your website on a phone', ["Your website isn't set up for phones.", 'It opens as a shrunken desktop page, so people have to zoom in to read it.'], { missing: 'viewport' });
+  if (base.protocol === 'http:') add('padlock', 'The padlock on your website', ['Your website opens without the padlock.', 'Many browsers show "Not secure" next to your name.'], { opens: base.href });
   const years = [...text.matchAll(/(?:©|\(c\)|copyright)((?:(?!\b(?:est|established|since|founded|from)\b)[^\d]){0,80}?)((?:19|20)\d{2})(?:\s*[-/]\s*((?:19|20)\d{2}))?/gi)].map(m => Number(m[3] ?? m[2])), last = Math.max(0, ...years);
-  if (last >= 2005 && last <= year - 2) add('old_year', 'The date on your website', [`The bottom of your website still says ${last}.`, '', "Visitors may wonder if you're still open."], { says: last });
+  if (last >= 2005 && last <= year - 2) add('old_year', 'The date on your website', [`The bottom of your website still says ${last}.`, "Visitors may wonder if you're still open."], { says: last });
   return found;
 }
 
@@ -113,7 +113,7 @@ async function brokenLink(all, base, fetcher) {
   for (let i = 0; i < own.length; i += 5) {
     const got = await Promise.all(own.slice(i, i + 5).map(async l => ({ l, s: (await getPage(l.url.href, fetcher, false)).status })));
     for (const { l, s } of got) if (gone(s) && gone((await getPage(l.url.href, fetcher, false)).status)) {
-      return { kind: 'broken_link', subject: 'A broken link on your website', lines: [`Your "${l.text}" link opens a page that isn't there.`, '', 'Visitors see an error instead.'], evidence: { link: l.text, opens: l.url.href } };
+      return { kind: 'broken_link', subject: 'A broken link on your website', lines: [`Your "${l.text}" link opens a page that isn't there.`, 'Visitors see an error instead.'], evidence: { link: l.text, opens: l.url.href } };
     }
   }
   return null;

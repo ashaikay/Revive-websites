@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findingsOnPage, checkSite } from './siteCheck.mjs';
 import { checkCompany, nameKey, numbersOnSite, CompaniesHouseDown } from './companyCheck.mjs';
-import { checkLead, pickEmail, runSalesAuto, shortLines, writeEmail } from './salesAuto.mjs';
+import { checkLead, pickEmail, runSalesAuto, writeEmail } from './salesAuto.mjs';
 
 const site = 'https://alpharoofing.co.uk/';
 const page = (body, head = '<meta name="viewport" content="width=device-width">') => `<html><head>${head}</head><body><h1>Alpha Roofing</h1><p>${'We mend roofs in Walsall and nearby towns. '.repeat(8)}</p>${body}</body></html>`;
@@ -16,7 +16,7 @@ const web = routes => async (url, opts) => {
 };
 const CH = 'https://api.company-information.service.gov.uk';
 const active = { company_name: 'ALPHA ROOFING LTD', company_status: 'active', type: 'ltd' };
-const closing = 'I\'m Mike, from REV WEB.\n\nNot interested? Reply "no thanks"\nand I won\'t email you again.';
+const closing = 'I\'m Mike, from REV WEB.\n\nNot interested? Reply "no thanks" and I won\'t email you again.';
 
 test('phone links: only a real mismatch counts', () => {
   assert.deepEqual(kinds('<a href="tel:01632960058">01632 960 005</a>'), ['phone_link']);
@@ -81,11 +81,14 @@ test('the address must be theirs', () => {
   assert.equal(pickEmail('jane@alpharoofing.co.uk', s), null, 'a named person the site doesn\'t show'); assert.equal(pickEmail('alpha@gmail.com', s), null);
   assert.equal(pickEmail(null, s), 'info@alpharoofing.co.uk'); assert.equal(pickEmail(null, { host: 'a.co.uk', emails: ['bob@gmail.com'] }), null);
 });
-test('emails stay short: 32 characters a line, 3 lines a paragraph', () => {
-  const lines = shortLines(['The email address on your website rings a phone number instead of opening an email when somebody presses it on a phone.']).split('\n');
-  assert.ok(lines.every(l => l.length <= 32)); assert.equal(lines[3], '');
-  const e = writeEmail(findingsOnPage(page('<a href="tel:01632960058">01632 960 005</a>'), site, 2026)[0], closing);
-  assert.equal(e.body, `Hello,\n\nWe checked your website.\n\nYour website shows\n01632 960 005.\n\nBut pressing it rings\n01632 960 058.\n\nCallers on a phone could be\ngoing astray.\n\n${closing}`);
+test('emails are normal sentences in short paragraphs, with no forced line breaks', () => {
+  const found = html => findingsOnPage(html, site, 2026)[0];
+  const e = writeEmail(found(page('<a href="tel:01632960058">01632 960 005</a>')), closing);
+  assert.equal(e.body, `Hello,\n\nWe checked your website and noticed something you may want to fix.\n\nYour website shows 01632 960 005, but pressing it rings 01632 960 058. Callers on a phone could be going astray.\n\n${closing}`);
+  for (const html of [page('<a href="mailto:web@designer.co.uk">info@alpharoofing.co.uk</a>'), page('<a href="tel:07528123456">info@alpharoofing.co.uk</a>'), page('<a href="https://wa.me/07528123456">Chat</a>'), page('<p>Lorem ipsum</p>'), page('<a href="https://www.facebook.com/">f</a>'), page('', ''), page('<footer>© Alpha 2021</footer>')]) {
+    const text = found(html).lines.join(' ');
+    assert.ok(/[.]$/.test(text) && !/\n| {2}|\.\./.test(text) && text.length < 220, text);
+  }
 });
 test('a page full of pictures pasted in as code is read quickly', async () => {
   for (const junk of [`<img src="data:image/png;base64,${'aB3'.repeat(300000)}">`, ' '.repeat(400000), `${'a'.repeat(1400)}, `.repeat(700)]) {

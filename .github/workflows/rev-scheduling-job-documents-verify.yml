@@ -44,7 +44,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - run: npm ci
-      - run: npx --yes supabase@2.117.0 start --exclude studio
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329 && npx --yes supabase@2.117.0 start --exclude studio
       - name: Test job-document tenant authority and retries
         shell: bash
         run: |

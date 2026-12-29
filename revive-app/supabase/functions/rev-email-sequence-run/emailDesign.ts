@@ -14,8 +14,9 @@ export const isRevMailbox = (email: unknown): boolean => typeof email === 'strin
 
 export const escapeHtml = (v: string) => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 // Escape, keep line breaks, and make web links clickable (http/https only; nothing else becomes a link).
+// Links wrap and leave out https://, so a long one never makes the email wider than a phone.
 export function toHtml(text: string): string {
-  return escapeHtml(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (url) => `<a href="${url}" style="color:#4338ca;text-decoration:underline">${url}</a>`).replace(/\r?\n/g, '<br>');
+  return escapeHtml(text).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (url) => `<a href="${url}" style="color:#4338ca;text-decoration:underline;word-break:break-word;overflow-wrap:anywhere">${url.replace(/^https?:\/\//, '')}</a>`).replace(/\r?\n/g, '<br>');
 }
 const paragraphs = (text: string) => text.split(/\r?\n[ \t]*\r?\n/).map((p) => p.trim()).filter(Boolean)
   .map((p) => `<p style="margin:0 0 18px;font:400 16px/1.65 ${SANS};color:#23283b">${toHtml(p)}</p>`).join('');

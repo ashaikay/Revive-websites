@@ -13,6 +13,7 @@ vi.mock('@/services/businessBrainService', async o => ({ ...(await o<object>()),
 vi.mock('@/services/homeGoal', async o => ({ ...(await o<object>()), loadGoal: m.loadGoal, saveGoal: m.saveGoal }));
 vi.mock('@/services/appointments', () => ({ loadAppointments: m.appointments }));
 vi.mock('@/services/workspaceTeam', () => ({ loadWorkspaceStaffNames: m.names }));
+import { useAppStore } from '@/hooks/useAppStore';
 import { firstName, LiveHome } from '@/components/LiveHome';
 import { listedPages, underBusiness } from '@/domain/workspaceNavigation';
 import { SALES_GROUPS, SALES_STAGES } from '@/services/sales';
@@ -87,9 +88,10 @@ it('shows Outlook appointments, three at most, and is honest when they fail or n
   await screen.findByText('Visit 3'); expect(screen.queryByText('Visit 4')).toBeNull();
   expect(screen.getByRole('link', { name: 'See all 4' })).toHaveAttribute('href', '#scheduling'); cleanup();
   m.appointments.mockRejectedValueOnce(new Error('x')).mockResolvedValue(null);
+  useAppStore.setState({ workspaces: [{ ...useAppStore.getState().workspaces[0], id: ws, name: 'Example Co' }] });
   render(<LiveHome workspaceId={ws} pages={all} />);
   await screen.findByText(/could not be loaded/); fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  await screen.findByText(/No Outlook calendar is chosen yet/);
+  await screen.findByText(/No Outlook calendar is chosen for Example Co yet/);
 });
 it('keeps every sales stage in exactly one simple group', () => {
   expect(SALES_GROUPS.flatMap(([, s]) => s).sort()).toEqual(SALES_STAGES.map(([v]) => v).sort());
