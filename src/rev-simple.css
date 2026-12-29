@@ -156,3 +156,16 @@
 @media(max-width:760px){.sv-foot{grid-template-columns:1fr 1fr}.sv-foot>div:first-child{grid-column:1/-1}}
 @media(max-width:480px){.sv .btn-group .btn{width:100%;padding:16px 14px;font-size:1.05rem}}
 @media(prefers-reduced-motion:reduce){.sv *{scroll-behavior:auto;transition:none!important}}
+
+/* Free audit page: details first, then the calendar */
+.sv-book{max-width:760px;margin-inline:auto;padding:clamp(22px,3.4vw,40px);border:1px solid var(--sv-line);border-radius:20px;background:var(--sv-panel)}
+.sv-book h2,#book-calendar h2{margin:0 0 24px;font-size:1.5rem;line-height:1.25;text-align:center;outline:none}
+.sv-book .btn{width:100%}
+.sv-book .sv-note{margin-top:16px}
+#book-calendar .sv-note{margin:0 0 20px}
+#book-calendar .sv-summary{max-width:760px;margin-inline:auto;text-align:center}
+#book-calendar .sv-summary:empty{display:none}
+#book-calendar .sv-calendar{height:780px}
+.sv-book .form-row{gap:0 20px}
+.sv-book .form-group{margin-bottom:20px}
+.sv [role=note]{margin-bottom:16px}

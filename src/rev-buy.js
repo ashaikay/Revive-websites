@@ -228,6 +228,7 @@
       if (wanted === 'lead_trial') wanted = 'lead_taster';
       var pre = wanted && form.querySelector('input[name=mod][value="' + wanted + '"]');
       if (pre) { pre.checked = true; tidy(pre); } else tidy();
+      if (wanted === 'website') step = 2; // Coming for a website: skip the software step.
       render();
     }
     fresh();
