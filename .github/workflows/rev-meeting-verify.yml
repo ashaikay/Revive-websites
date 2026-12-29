@@ -87,7 +87,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - name: Start isolated local Supabase and apply migrations
-        run: npx --yes supabase@2.117.0 start --exclude studio
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329 && npx --yes supabase@2.117.0 start --exclude studio
       - name: Test durable reservation and provider controls
         shell: bash
         run: |

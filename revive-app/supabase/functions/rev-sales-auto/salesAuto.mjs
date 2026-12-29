@@ -5,22 +5,9 @@ import { checkSite } from './siteCheck.mjs';
 
 const GENERIC = /^(info|hello|contact|contactus|enquir(y|ies)|office|admin|sales|bookings?|reception|mail|team|service|workshop|garage|manager|smile|appointments)$/i;
 
-/** Short lines, at most 3 to a paragraph, the way Mike wants every email to look. */
-export function shortLines(lines, max = 32) {
-  const out = [];
-  for (const part of lines) {
-    if (!part) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
-    let row = '';
-    for (const w of part.split(/\s+/)) { if (row && row.length + 1 + w.length > max) { out.push(row); row = w; } else row = row ? `${row} ${w}` : w; }
-    out.push(row);
-  }
-  const shaped = []; let run = 0;
-  for (const l of out) { if (l === '') { run = 0; shaped.push(l); continue; } if (run === 3) { shaped.push(''); run = 0; } shaped.push(l); run += 1; }
-  return shaped.join('\n');
-}
-
+/** Normal sentences in short paragraphs, with no forced line breaks: the email app wraps them to fit the screen. */
 export function writeEmail(finding, closing) {
-  return { subject: finding.subject, body: `Hello,\n\nWe checked your website.\n\n${shortLines(finding.lines)}\n\n${closing.trim()}` };
+  return { subject: finding.subject, body: `Hello,\n\nWe checked your website and noticed something you may want to fix.\n\n${finding.lines.join(' ')}\n\n${closing.trim()}` };
 }
 
 /** The address must belong to the business: on its own domain as a shared box, or printed on its own site. */
@@ -46,7 +33,7 @@ export async function checkLead(lead, deps) {
   if (!site.finding) return { ...facts, reason: 'no_finding' };
   const { subject, body } = writeEmail(site.finding, lead.closing);
   if (/[[\]{}]/.test(subject + body)) return { ...facts, reason: 'check_failed' };
-  return { ...facts, subject, body, observation: site.finding.lines.filter(Boolean).join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name } };
+  return { ...facts, subject, body, observation: site.finding.lines.join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name } };
 }
 
 // One at a time, every 5 minutes: a very large website that runs out of computing time can't take others down with it.
