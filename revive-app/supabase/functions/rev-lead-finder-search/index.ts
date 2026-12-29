@@ -44,6 +44,8 @@ Deno.serve((request) => handleLeadFinderSearch(request, {
   finishDetails: (input: Record<string, unknown>) => rpc('finish_rev_lead_details', input),
   // Weekly auto-find: the scheduler calls with x-rev-autofind-secret (32+ characters).
   autofindSecret: (Deno.env.get('REV_LEAD_AUTOFIND_SECRET') ?? '').trim(),
+  // Or the secret kept in the database vault ('rev_lead_autofind_secret'), which the scheduler sends.
+  checkAutofindSecret: async (given: string) => (await service().rpc('verify_rev_lead_autofind_secret', { candidate: given })).data === true,
   claimAutofind: () => rpc('claim_rev_lead_autofind', { max_rows: 20 }),
   finishAutofind: (input: Record<string, unknown>) => rpc('finish_rev_lead_autofind', input),
 }));
