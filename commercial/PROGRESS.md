@@ -128,4 +128,5 @@ book.html asks for name, email, business and phone before the calendar. src/rev-
 enquiry route as the quote form (backup: the quotes table), then opens Calendly with name and email filled in.
 When a time is picked, submit_rev_web_call_booked sends a second alert. Calendly does not tell the page the chosen time.
 Go-live order: run commercial/sql/20261228170000_rev_web_call_booked.sql in Supabase, then merge.
-If the SQL has not been run, the lead and first alert still work and only the "Call booked" alert is missing.
+The still-useful parts of PR 45 are included: the globe turns on phones with Reduce Motion on, and
+rev-buy.html#website opens at the website step. If the SQL has not been run, the lead and first alert still work and only the "Call booked" alert is missing.
