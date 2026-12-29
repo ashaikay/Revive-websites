@@ -1,9 +1,9 @@
 // Tests only: never imported by a function.
-import { TITAN_SERVERS, type Connect } from '../rev-email-sequence-run/titanMailSender.ts';
+import { TITAN_SERVERS, type Connect, type TitanServer } from '../rev-email-sequence-run/titanMailSender.ts';
 
 // A made-up Titan: speaks just enough SMTP and IMAP to test against. Every name and message here is invented.
 export interface Mail { uid: number; at: string; raw: string; }
-export function fakeTitan(o: { password?: string; home?: 'global' | 'eu'; mails?: Mail[]; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean } = {}) {
+export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Mail[]; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean } = {}) {
   const log: string[] = [], sent: string[] = [], copies: string[] = [], hosts: string[] = [];
   const home = TITAN_SERVERS[o.home ?? 'global'], password = o.password ?? 'p"a\\ss';
   const connect: Connect = async (host, port) => {

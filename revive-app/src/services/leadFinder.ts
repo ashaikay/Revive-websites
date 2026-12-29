@@ -188,6 +188,8 @@ export interface Lead {
   name: string; company: string | null; email: string | null; phone: string | null; sourceUrl: string | null; kind: 'person' | 'business';
   website?: string | null; qualityScore?: number | null;
   blocked?: { source: OptOutSource; match: SameCompany | null } | null;
+  /** On the Sales page and still waiting for the owner's yes. */
+  needsApproval?: boolean;
   note?: string | null; wonAt?: string | null; isCompany?: boolean; companyNumber?: string | null; lastOutcome?: Outcome | null; lastOutcomeAt?: string | null; attempts?: number; opener?: string | null;
 }
 
@@ -275,9 +277,9 @@ export async function loadSequenceChoices(workspaceId: string): Promise<{ sequen
   return { sequences, onSequence };
 }
 
-export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found';
+export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found' | 'not_approved';
 export const SKIP_LABEL: Record<SkipReason, string> = {
-  no_email: 'no email', suppressed: 'on your do-not-contact list', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found',
+  no_email: 'no email', suppressed: 'on your do-not-contact list', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found', not_approved: 'not approved in Sales yet',
 };
 /** Put leads on a follow-up email sequence. The server checks email, opt-outs and company status again. */
 export async function enrolLeads(workspaceId: string, sequenceId: string, opportunityIds: string[]): Promise<{ enrolled: number; skipped: SkipReason[] }> {
@@ -322,9 +324,9 @@ export async function findEmail(workspaceId: string, website: string): Promise<s
 }
 
 /** One lead's history, newest first: added, calls, edits, emails and replies, won or lost. Read-only. */
-export type TimelineKind = 'added' | 'call' | 'edited' | 'emails_started' | 'emails_ended' | 'email_sent' | 'won' | 'lost';
-export interface TimelineEvent { at: string; kind: TimelineKind; outcome?: Outcome; note?: string; by?: string; sequence?: string; status?: string; subject?: string; step?: number }
-const TIMELINE_KINDS: TimelineKind[] = ['added', 'call', 'edited', 'emails_started', 'emails_ended', 'email_sent', 'won', 'lost'];
+export type TimelineKind = 'added' | 'call' | 'edited' | 'emails_started' | 'emails_ended' | 'email_sent' | 'won' | 'lost' | 'sales' | 'message_in' | 'message_out';
+export interface TimelineEvent { at: string; kind: TimelineKind; outcome?: Outcome; note?: string; by?: string; sequence?: string; status?: string; subject?: string; step?: number; event?: string; stage?: string }
+const TIMELINE_KINDS: TimelineKind[] = ['added', 'call', 'edited', 'emails_started', 'emails_ended', 'email_sent', 'won', 'lost', 'sales', 'message_in', 'message_out'];
 export async function loadTimeline(workspaceId: string, opportunityId: string): Promise<TimelineEvent[]> {
   if (!supabaseClient || !uuid.test(workspaceId) || !uuid.test(opportunityId)) throw new Error('Unavailable');
   const { data, error } = await supabaseClient.rpc('get_rev_lead_timeline', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId });
@@ -343,6 +345,9 @@ export function timelineText(e: TimelineEvent): string {
     case 'email_sent': return `${e.step ? `Email ${e.step}` : 'Email'} sent${e.subject ? `: “${e.subject}”` : ''}`;
     case 'won': return 'Won. Now a customer';
     case 'lost': return 'Closed';
+    case 'message_in': return `They wrote${e.subject ? `: “${e.subject}”` : ''}`;
+    case 'message_out': return `You replied${e.subject ? `: “${e.subject}”` : ''}`;
+    case 'sales': return e.event === 'stage' ? `Moved to ${(e.stage ?? '').replace(/_/g, ' ')}` : e.event === 'approved' ? 'Email approved' : e.event === 'approval_removed' ? 'Approval taken back' : e.event === 'scheduled' ? 'Email scheduled' : e.event === 'unscheduled' ? 'Scheduled email stopped' : e.event === 'imported' ? 'Imported from research' : 'Sales details changed';
   }
 }
 

@@ -13,6 +13,6 @@ Deno.serve((request) => handleTitan(request, {
   save: (input) => {
     const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
     return saveTitan(input, async (name, args) => { const { data, error } = await service.rpc(name, args); if (error) throw refusalFromDatabase(error.message); return data; },
-      (email, password) => findTitanServer(email, password, connectTls));
+      (email, password) => findTitanServer(email, password, connectTls, (server, result) => console.log(JSON.stringify({ event: 'titan_connect_check', server, result }))));
   },
 }));

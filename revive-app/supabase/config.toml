@@ -459,6 +459,10 @@ verify_jwt = true
 [functions.rev-lead-find-email]
 verify_jwt = true
 
+# Checks its own secret key (REV_LEAD_IMPORT_KEY).
+[functions.rev-lead-import]
+verify_jwt = false
+
 [functions.rev-email-sequence-manage]
 verify_jwt = true
 
@@ -479,3 +483,10 @@ verify_jwt = false
 
 [functions.rev-lead-inbox]
 verify_jwt = true
+
+[functions.rev-calendar-events]
+verify_jwt = true
+
+# Checks the scheduler's vault secret itself.
+[functions.rev-sales-auto]
+verify_jwt = false

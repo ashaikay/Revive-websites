@@ -10,8 +10,8 @@ const MESSAGES: Record<string, string> = {
   address_required: 'Add your sender name and business address first.',
   invalid: 'Check the details and try again.',
   sequence_unavailable: 'That sequence is no longer available.',
-  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Outlook settings at the top of this page.',
-  login_refused: 'Titan refused that email or password. Check both, and that Titan is switched on for other apps.',
+  mailbox_unavailable: 'That mailbox is no longer connected. Reconnect it in Business, under Outlook settings.',
+  login_refused: 'Titan refused that email or password. Check that you can sign in to Titan with them. If Titan has "Enable Titan on Other Apps" in its Settings, press it, then try again.',
   mail_unreachable: "Titan's mail servers didn't answer. Try again in a few minutes.",
   too_many_attempts: 'Too many tries. Wait an hour, then try again.',
   unavailable: 'Not saved. Try again.',
@@ -172,7 +172,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <button type="button" className="btn-secondary" disabled={busy} title="Deletes the password from REV and turns sending off" onClick={() => void run({ action: 'disconnect' }, 'Titan disconnected. Sending is off.', 'rev-email-titan-connect')}>Disconnect</button>
         </div>}
         {state.mailboxes.length === 0
-          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Outlook settings at the top of this page to connect your mailbox.</p>
+          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Business, then Outlook settings, to connect your mailbox.</p>
           : <div className="flex flex-wrap items-center gap-2 mt-1">
             <select aria-label="Send from" value={onTitan ? '' : saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
               <option value="">{onTitan ? 'Use Outlook instead' : 'Choose a mailbox'}</option>
@@ -182,7 +182,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </div>}
         {state.titan !== undefined && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect a Titan mailbox</button>}
         {titanForm && <form className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Connect Titan" onSubmit={(e) => { e.preventDefault(); void connectTitan(); }}>
-          <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here.</p>
+          <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here. Can't see that button? Your Titan may not need it, for example if you bought it from 123 Reg or GoDaddy. Use your normal password.</p>
           <label className="flex flex-col text-sm">Titan email address<input type="email" required maxLength={320} autoComplete="off" value={titanForm.email} onChange={(e) => setTitanForm({ ...titanForm, email: e.target.value })} /></label>
           <label className="flex flex-col text-sm">Titan password<input type="password" required maxLength={256} autoComplete="new-password" value={titanForm.password} onChange={(e) => setTitanForm({ ...titanForm, password: e.target.value })} /></label>
           <p className="text-sm text-neutral-600 sm:col-span-2">Your password is stored encrypted and never shown again. REV opens only messages from your leads and their companies, and delivery failure notices. Up to 50 emails a day.</p>
@@ -210,7 +210,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <label className="flex flex-col text-sm">Send from (hour)<input type="number" min={0} max={23} value={settings.sendFromHour} onChange={(e) => setSettings({ ...settings, sendFromHour: Number(e.target.value) })} /></label>
           <label className="flex flex-col text-sm">Send until (hour)<input type="number" min={1} max={24} value={settings.sendUntilHour} onChange={(e) => setSettings({ ...settings, sendUntilHour: Number(e.target.value) })} /></label>
           <p className="text-sm text-neutral-600 sm:col-span-2">Emails go on weekdays only, not England and Wales bank holidays.</p>
-          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Mike Blackwood\nFounder, Revive Mentors\nhttps://revivementors.com'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
+          <label className="flex flex-col text-sm sm:col-span-2">Your signature (added under every email, links work)<textarea rows={4} maxLength={1000} placeholder={'Your name\nYour role, your business\nhttps://yourwebsite.co.uk'} value={settings.signature ?? ''} onChange={(e) => setSettings({ ...settings, signature: e.target.value })} /></label>
           <div className="sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy}>Save</button></div>
         </form>
       )}
@@ -225,7 +225,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           </li>
         ))}
       </ul>
-      {!editing && <div className="flex flex-wrap gap-2 my-3">{TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
+      {/* The examples are only a starting point: once a business has its own emails, it sees just those. */}
+      {!editing && <div className="flex flex-wrap gap-2 my-3">{state.sequences.length > 0 && <button type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: '', active: false, version: 0, steps: [blankStep(0)] })}>+ New sequence</button>}
+        {state.sequences.length === 0 && TEMPLATES.map((t) => <button key={t.label} type="button" className="btn-secondary" onClick={() => setEditing({ id: null, name: t.name, active: true, version: 0, steps: t.steps.map((s) => ({ ...s })) })}>+ {t.label}</button>)}</div>}
 
       {editing && (
         <form className="mt-3 flex flex-col gap-3" aria-label="Edit sequence" onSubmit={(e) => { e.preventDefault(); void saveSequence(); }}>

@@ -1,0 +1,393 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "REV lead import",
+  "version": "1.0.0",
+  "description": "Adds researched UK businesses to REV as unverified leads. It never sends emails and never returns existing leads."
+ },
+ "servers": [
+  {
+   "url": "https://ntbowgutwyyhhnmkadlv.supabase.co/functions/v1"
+  }
+ ],
+ "paths": {
+  "/rev-lead-import": {
+   "post": {
+    "operationId": "importLeads",
+    "summary": "Preview or add researched businesses to REV",
+    "description": "Call with preview true first and show the result. Call again with preview false only after the user says yes. Use the same batchId and the same list both times. Leave unknown fields out.",
+    "x-openai-isConsequential": true,
+    "security": [
+     {
+      "importKey": []
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImportRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "What happened to each business",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImportResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "The list or batchId is not valid",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The key is missing or wrong",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "That batchId was used for a different list",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Over 200 KB",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Too many imports this hour",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "500": {
+      "description": "Nothing was added. Retry with the same batchId",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Importing is switched off",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "importKey": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
+  "schemas": {
+   "ImportRequest": {
+    "type": "object",
+    "required": [
+     "batchId",
+     "preview",
+     "leads"
+    ],
+    "properties": {
+     "batchId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{2,79}$",
+      "description": "One per daily list, such as atlas-2026-12-28. Sending the same list again adds nothing."
+     },
+     "preview": {
+      "type": "boolean",
+      "description": "true checks the list and adds nothing. false adds it."
+     },
+     "leads": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "description": "20 a day are added at most.",
+      "items": {
+       "$ref": "#/components/schemas/Lead"
+      }
+     }
+    }
+   },
+   "Lead": {
+    "type": "object",
+    "required": [
+     "businessName"
+    ],
+    "description": "Needs at least one of website, email or phone.",
+    "properties": {
+     "businessName": {
+      "type": "string",
+      "maxLength": 160,
+      "description": "Trading name of the business. Required.",
+      "minLength": 1
+     },
+     "industry": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 80,
+      "description": "Such as Garages, Dental or Roofing."
+     },
+     "location": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 120,
+      "description": "Town or city."
+     },
+     "website": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 300,
+      "description": "Their own website address."
+     },
+     "email": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 254,
+      "description": "Business email published by the business. Never guess one."
+     },
+     "phone": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 20,
+      "description": "Business phone number. Never guess one."
+     },
+     "contactPerson": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 120,
+      "description": "Only if the business publishes the name."
+     },
+     "companyNumber": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 8,
+      "description": "8 character Companies House number, only if found on Companies House."
+     },
+     "observation": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 500,
+      "description": "One specific thing seen on their website today, written to follow 'I noticed'."
+     },
+     "improvement": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 500,
+      "description": "The improvement to offer, written to follow 'by introducing'."
+     },
+     "recommendedPackage": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 80,
+      "description": "The best fit from the Revive Websites packages."
+     },
+     "emailSubject": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 150,
+      "description": "Draft subject. It stays a draft."
+     },
+     "emailBody": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 5000,
+      "description": "Draft email. It stays a draft until the owner approves it."
+     },
+     "sourceUrl": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 500,
+      "description": "The page where the details were found, starting https://"
+     },
+     "researchReport": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 8000,
+      "description": "Your full research notes."
+     },
+     "potentialValue": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 10000000,
+      "description": "Possible contract value in pounds. Leave out if unknown."
+     },
+     "researchDate": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date",
+      "description": "Date of the research, YYYY-MM-DD."
+     }
+    }
+   },
+   "ImportResult": {
+    "type": "object",
+    "properties": {
+     "batchId": {
+      "type": "string"
+     },
+     "preview": {
+      "type": "boolean"
+     },
+     "repeat": {
+      "type": "boolean"
+     },
+     "received": {
+      "type": "integer"
+     },
+     "added": {
+      "type": "integer"
+     },
+     "wouldAdd": {
+      "type": "integer"
+     },
+     "duplicates": {
+      "type": "integer"
+     },
+     "doNotContact": {
+      "type": "integer"
+     },
+     "invalid": {
+      "type": "integer"
+     },
+     "overLimit": {
+      "type": "integer"
+     },
+     "needVerification": {
+      "type": "integer"
+     },
+     "emailsSent": {
+      "type": "integer"
+     },
+     "rows": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "row": {
+         "type": "integer"
+        },
+        "businessName": {
+         "type": "string"
+        },
+        "result": {
+         "type": "string",
+         "enum": [
+          "added",
+          "would_add",
+          "duplicate",
+          "do_not_contact",
+          "invalid",
+          "over_limit"
+         ]
+        },
+        "reason": {
+         "type": "string"
+        },
+        "ignoredFields": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "object",
+      "properties": {
+       "code": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

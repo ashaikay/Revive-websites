@@ -74,9 +74,12 @@ export function LeadInboxPanel({ workspaceId, api = leadInboxApi }: { workspaceI
 
       {failed && <p className="mt-3 text-sm text-red-700" role="alert">Could not load your inbox. Refresh the page.</p>}
       {state && !state.mailbox && <p className="mt-3 text-sm text-neutral-700">Connect your mailbox in Follow-up emails, and replies from your leads show here.</p>}
-      {state?.mailbox && state.status !== 'on' && (
+      {state?.mailbox && !state.status && (
+        <p className="mt-3 text-sm text-neutral-700">Your mailbox is connected. REV checks it about every 15 minutes while sending is on, and replies from your leads show here after the first check.</p>
+      )}
+      {state?.mailbox && state.status && state.status !== 'on' && (
         <p className="mt-3 text-sm rounded border border-amber-300 bg-amber-50 p-3 text-amber-950" role="alert">
-          Press <strong>Reconnect</strong> next to your mailbox in Follow-up emails, so REV can show your leads&apos; replies here.
+          REV can&apos;t read this mailbox. In Follow-up emails, press <strong>Reconnect</strong> for Outlook or <strong>Change password</strong> for Titan, so REV can show your leads&apos; replies here.
         </p>
       )}
       {state?.mailbox && state.status === 'on' && state.conversations.length === 0 && (
