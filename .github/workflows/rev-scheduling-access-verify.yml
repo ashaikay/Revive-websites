@@ -45,7 +45,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: npx --yes supabase@2.117.0 start --exclude studio
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329 && npx --yes supabase@2.117.0 start --exclude studio
       - name: Verify delegated Scheduling authority in isolated local Supabase
         shell: bash
         run: |
