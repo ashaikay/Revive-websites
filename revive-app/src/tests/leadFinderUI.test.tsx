@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ws = '11111111-1111-4111-8111-111111111111';
 const id1 = '33333333-3333-4333-8333-333333333333', id2 = '44444444-4444-4444-8444-444444444444';
-const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], seqs: [] as Record<string, unknown>[], enrols: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[], briefs: [] as Record<string, unknown>[], auto: [] as Record<string, unknown>[], seqs: [] as Record<string, unknown>[], enrols: [] as Record<string, unknown>[], invoke: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/data/supabaseClient', () => ({ supabaseClient: {
   from: (table: string) => {
-    const chain: Record<string, unknown> = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : table === 'lead_autofind' ? [] : mocks.rows, error: null }) };
+    const chain: Record<string, unknown> = { select: () => chain, eq: () => chain, order: () => chain, limit: () => chain, range: async () => ({ data: table === 'lead_briefs' ? mocks.briefs : table === 'lead_autofind' ? mocks.auto : mocks.rows, error: null }) };
     if (table.startsWith('email_')) chain.then = (ok: (v: unknown) => void) => ok({ data: table === 'email_sequences' ? mocks.seqs : mocks.enrols, error: null });
     return chain;
   },
@@ -268,7 +268,7 @@ describe('Leads', () => {
     await openFind();
     await screen.findByText('Fresh Roofs Ltd');
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: '3' } });
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_autofind', { target_workspace_id: ws, turn_on: false, run_weekday: 3, run_count: 10 }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_autofind', { target_workspace_id: ws, turn_on: false, run_weekday: 3, run_count: 10, extras: [] }));
     fireEvent.click(screen.getByLabelText('Auto-find every'));
     await screen.findByText('Auto-find is on: 10 leads every Wednesday.');
   });
@@ -299,6 +299,60 @@ describe('Leads', () => {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'hi@example.invalid' } });
     fireEvent.click(screen.getByRole('button', { name: 'ADD LEAD' }));
     await screen.findByText('They are on your do-not-contact list.');
+  });
+
+  const planned = (plan: Record<string, unknown>) => () => ({ data: { used: 0, limit: 30, left: 30, searchesToday: 0, searchLimit: 30, resetsOn: '2027-01-01',
+    plan: { maxCountries: 1, townOnly: false, autoFind: false, countriesUsed: [], townUsed: null, ...plan } }, error: null });
+
+  it('Taster: one town, no whole country, no second country, no weekly search', async () => {
+    mocks.briefs = [{ brief: { ...savedBrief, radiusKm: 25 } }];
+    rpcAnswers.get_rev_lead_finder_allowance = planned({ townOnly: true, countriesUsed: ['US'], townUsed: 'Austin' });
+    mocks.invoke.mockResolvedValue({ data: { source: 'google_places', wanted: 10, checked: 3, matched: 3, added: 3, held: 0 }, error: null });
+    await openFind();
+    expect(await screen.findByText('Your plan covers one town a month. Yours is Austin until 1 Jan.')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Auto-find every/)).toBeNull();
+    expect(screen.getByText(/Weekly search comes with Pro and Complete Suite/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'FIND 10 LEADS' }));
+    await screen.findByText(/Found 3 new leads/);
+    expect(screen.queryByRole('button', { name: /^WIDEN/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(within(screen.getByLabelText('Search area')).getAllByRole('option').map(o => o.textContent)).toEqual(['5 km', '10 km', '25 km']);
+    expect(screen.queryByLabelText('Add another country')).toBeNull();
+  });
+
+  it('Starter: one country, any area in it; extra countries saved earlier are not searched', async () => {
+    localStorage.setItem(`rev-lead-extra-countries:${ws}`, '["FR","DE"]');
+    mocks.briefs = [{ brief: { ...savedBrief, area: '', radiusKm: 0 } }];
+    rpcAnswers.get_rev_lead_finder_allowance = planned({ countriesUsed: ['US'] });
+    mocks.invoke.mockResolvedValue({ data: { source: 'google_places', wanted: 10, checked: 10, matched: 10, added: 10, held: 0 }, error: null });
+    await openFind();
+    await screen.findByText('Your plan covers one country a month. Yours is United States until 1 Jan.');
+    fireEvent.click(screen.getByRole('button', { name: 'FIND 10 LEADS' }));
+    await screen.findByText(/Found 10 new leads/);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+    localStorage.clear();
+  });
+
+  it('Pro: weekly search is there and remembers the extra countries', async () => {
+    localStorage.setItem(`rev-lead-extra-countries:${ws}`, '["FR","DE"]');
+    mocks.briefs = [{ brief: { ...savedBrief, area: '', radiusKm: 0 } }];
+    rpcAnswers.get_rev_lead_finder_allowance = planned({ maxCountries: 5, autoFind: true });
+    await openFind();
+    expect(await screen.findByText(/anywhere in United States, France, Germany/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your plan')).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Auto-find every/));
+    await screen.findByText(/Auto-find is on/);
+    expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_autofind', { target_workspace_id: ws, turn_on: true, run_weekday: 1, run_count: 10, extras: ['FR', 'DE'] });
+    localStorage.clear();
+  });
+
+  it('Pro: another device picks up the weekly search countries', async () => {
+    mocks.briefs = [{ brief: { ...savedBrief, area: '', radiusKm: 0 } }];
+    mocks.auto = [{ enabled: true, weekday: 2, lead_count: 10, extra_countries: ['IE'], last_run_on: null, last_status: null, last_added: null }];
+    rpcAnswers.get_rev_lead_finder_allowance = planned({ maxCountries: 5, autoFind: true });
+    await openFind();
+    expect(await screen.findByText(/anywhere in United States, Ireland/)).toBeInTheDocument();
+    mocks.auto = [];
   });
 });
 

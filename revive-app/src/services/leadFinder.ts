@@ -59,7 +59,12 @@ export interface FoundLead {
   qualityScore: number; qualityReasons: string[]; checkedAt: string;
   status: LeadStatus; holdReason: HoldReason | null; foundAt: string;
 }
-export interface LeadAllowance { used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string; callsUsed?: number; callsLimit?: number }
+/** What the business's lead plan covers, and what this month's searches have used of it. */
+export interface LeadPlan { maxCountries: number; townOnly: boolean; autoFind: boolean; countriesUsed: string[]; townUsed: string | null }
+export const FULL_PLAN: LeadPlan = { maxCountries: 5, townOnly: false, autoFind: true, countriesUsed: [], townUsed: null };
+/** The one-town plan searches up to this far around the town. */
+export const TOWN_RADIUS_KM = 25;
+export interface LeadAllowance { plan?: LeadPlan; used: number; limit: number; left: number; searchesToday: number; searchLimit: number; resetsOn?: string; callsUsed?: number; callsLimit?: number }
 
 export const HOLD_LABEL: Record<HoldReason, string> = {
   already_in_leads: 'Already in your leads',
@@ -206,20 +211,21 @@ export async function logOutcome(workspaceId: string, opportunityId: string, out
 }
 
 /** Weekly auto-find: the saved brief runs by itself once a week. weekday 1 = Monday. */
-export interface AutoFind { enabled: boolean; weekday: number; count: 5 | 10 | 20; lastRunOn: string | null; lastStatus: string | null; lastAdded: number | null }
+export interface AutoFind { enabled: boolean; weekday: number; count: 5 | 10 | 20; extraCountries?: string[]; lastRunOn: string | null; lastStatus: string | null; lastAdded: number | null }
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export async function loadAutoFind(workspaceId: string): Promise<AutoFind | null> {
   if (!supabaseClient) return null;
-  const { data, error } = await supabaseClient.from('lead_autofind').select('enabled,weekday,lead_count,last_run_on,last_status,last_added').eq('workspace_id', workspaceId).range(0, 0);
+  const { data, error } = await supabaseClient.from('lead_autofind').select('enabled,weekday,lead_count,extra_countries,last_run_on,last_status,last_added').eq('workspace_id', workspaceId).range(0, 0);
   if (error || !Array.isArray(data) || data.length === 0) return null;
   const r = data[0] as Record<string, unknown>;
   return { enabled: r.enabled === true, weekday: Number(r.weekday), count: Number(r.lead_count) as 5 | 10 | 20,
+    extraCountries: Array.isArray(r.extra_countries) ? r.extra_countries.filter((c): c is string => typeof c === 'string') : [],
     lastRunOn: (r.last_run_on as string | null) ?? null, lastStatus: (r.last_status as string | null) ?? null, lastAdded: (r.last_added as number | null) ?? null };
 }
-export async function saveAutoFind(workspaceId: string, enabled: boolean, weekday: number, count: 5 | 10 | 20): Promise<void> {
+export async function saveAutoFind(workspaceId: string, enabled: boolean, weekday: number, count: 5 | 10 | 20, extras: string[] = []): Promise<void> {
   if (!supabaseClient) throw new Error('Unavailable');
-  const { error } = await supabaseClient.rpc('set_rev_lead_autofind', { target_workspace_id: workspaceId, turn_on: enabled, run_weekday: weekday, run_count: count });
-  if (error) throw new LeadFinderRefused(error.message === 'Brief needed' ? 'Save your brief first.' : 'Auto-find could not be saved. Try again.');
+  const { error } = await supabaseClient.rpc('set_rev_lead_autofind', { target_workspace_id: workspaceId, turn_on: enabled, run_weekday: weekday, run_count: count, extras });
+  if (error) throw new LeadFinderRefused(error.message === 'Brief needed' ? 'Save your brief first.' : error.message === 'Plan has no weekly search' ? 'Weekly search comes with Pro and Complete Suite.' : 'Auto-find could not be saved. Try again.');
 }
 
 export async function loadLeads(workspaceId: string, which: 'open' | 'won' = 'open'): Promise<Lead[]> {

@@ -220,7 +220,7 @@ BEGIN
   UPDATE rev_leads_private.workspace_limits SET daily_searches = 500 WHERE workspace_id = w;
   UPDATE rev_leads_private.provider_caps SET monthly_calls = 1000 WHERE source = 'google_places';
   before_used := (public.get_rev_lead_finder_allowance(w)->>'callsUsed')::int;
-  ASSERT (public.get_rev_lead_finder_allowance(w)->>'callsLimit')::int = 120, 'default allowance 120';
+  ASSERT (public.get_rev_lead_finder_allowance(w)->>'callsLimit')::int = 180, '150 leads a month gives 180 Google calls';
   sid := public.begin_rev_lead_search(w, o, 'google_places', br, 5, 3);
   r := public.save_rev_lead_finder_results(sid, o, '[
     {"sourceRef":"gp:ChIJgoogleA1","companyName":"Google Roofs","companyStatus":"active","country":"US","phone":"+1 512 555 0300","website":"https://g.example","rating":4.8,"reviewCount":99,"address":"1 Main St","sourceUrl":"https://maps.google.com/?cid=1","qualityScore":85,"qualityReasons":["Phone listed"]},

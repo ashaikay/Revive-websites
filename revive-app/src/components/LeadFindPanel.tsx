@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   countryName, COUNTRIES, decideLead, DEFAULT_BRIEF, HOLD_LABEL, LEAD_SECTORS, LeadFinderRefused, loadActivity, loadBrief, loadLiveDetails,
-  loadAutoFind, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS, findEmail,
+  loadAutoFind, FULL_PLAN, TOWN_RADIUS_KM, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS, findEmail,
   type ActivityRow, type AutoFind, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
 import { loadBrain, type Brain } from '@/services/businessBrainService';
 
 const AUTO_COUNTS = [5, 10, 20] as const;
 const RADII = [5, 10, 25, 50, 100, 0] as const;
-const wider = (r: number) => (r === 0 ? null : RADII[RADII.indexOf(r as typeof RADII[number]) + 1] ?? null);
+const wider = (r: number, townOnly: boolean) => { const next = r === 0 ? null : RADII[RADII.indexOf(r as typeof RADII[number]) + 1] ?? null; return townOnly && (next === 0 || (next ?? 0) > TOWN_RADIUS_KM) ? null : next; };
 const radiusLabel = (r: number) => (r === 0 ? 'Whole country' : `${r} km`);
 const MIN_SCORES = [0, 40, 60, 80] as const;
 const BUYERS: { id: LeadBrief['buyer']; label: string }[] = [{ id: 'business', label: 'Businesses' }, { id: 'people', label: 'People' }, { id: 'both', label: 'Both' }];
@@ -120,7 +120,12 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   const [editing, setEditing] = useState(true);
   const [count, setCount] = useState(10);
   const [widen, setWiden] = useState<number | null>(null);
-  const [extras, setExtras] = useState<string[]>(() => readExtras(workspaceId));
+  const [savedExtras, setExtras] = useState<string[]>(() => readExtras(workspaceId));
+  // The database enforces the plan; the screen only offers what it covers.
+  const plan = allowance?.plan ?? FULL_PLAN;
+  const maxExtras = Math.min(MAX_COUNTRIES, plan.maxCountries) - 1;
+  const extras = savedExtras.slice(0, maxExtras);
+  const radii = plan.townOnly ? RADII.filter(r => r !== 0 && r <= TOWN_RADIUS_KM) : RADII;
   const [view, setView] = useState<'review' | 'skipped' | 'activity'>('review');
   const [activity, setActivity] = useState<ActivityRow[]>([]);
   const [keeping, setKeeping] = useState<string | null>(null);
@@ -143,7 +148,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
       if (sells || customers) setBrain({ sells, customers });
       if (!b) setBrief(x => briefFromBrain(x, bb));
     })();
-    void loadAutoFind(workspaceId).then(a => { if (alive && a) setAuto(a); }).catch(() => undefined);
+    void loadAutoFind(workspaceId).then(a => { if (alive && a) { setAuto(a); if (a.enabled && a.extraCountries?.length) setExtras(x => (x.length ? x : a.extraCountries ?? [])); } }).catch(() => undefined);
     return () => { alive = false; };
   }, [workspaceId]);
   useEffect(() => { if (view === 'activity') void loadActivity(workspaceId).then(setActivity).catch(() => say('Activity could not be loaded.')); }, [view, workspaceId]);
@@ -152,16 +157,20 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   const toggleMust = (m: MustHave) => set('mustHave', brief.mustHave.includes(m) ? brief.mustHave.filter(x => x !== m) : [...brief.mustHave, m]);
   const many = extras.length > 0;
   const changeExtras = (next: string[]) => {
-    const clean = [...new Set(next)].filter(c => c !== brief.country).slice(0, MAX_COUNTRIES - 1);
+    const clean = [...new Set(next)].filter(c => c !== brief.country).slice(0, maxExtras);
     setExtras(clean);
     try { localStorage.setItem(extrasKey(workspaceId), JSON.stringify(clean)); } catch { /* private mode */ }
     if (clean.length) set('radiusKm', 0);
   };
   const countries = [brief.country, ...(brief.radiusKm === 0 ? extras : [])];
   useEffect(() => { if (count < countries.length) setCount(countries.length); }, [count, countries.length]);
-  const briefReady = Boolean(brief.sector) && (brief.radiusKm === 0 || brief.area.trim().length >= 2) && (brief.sector !== 'custom' || brief.keywords.trim().length >= 2);
+  const briefReady = Boolean(brief.sector) && (plan.townOnly ? brief.radiusKm > 0 && brief.radiusKm <= TOWN_RADIUS_KM : true) && (brief.radiusKm === 0 || brief.area.trim().length >= 2) && (brief.sector !== 'custom' || brief.keywords.trim().length >= 2);
   const toReview = found.filter(l => l.status === 'new' || l.status === 'held');
   const skipped = found.filter(l => l.status === 'skipped');
+  const until = allowance?.resetsOn ? ` until ${day(allowance.resetsOn)}` : '';
+  const planNote = plan.townOnly ? (plan.townUsed ? `Your plan covers one town a month. Yours is ${plan.townUsed}${until}.` : `Your plan covers one town a month, up to ${TOWN_RADIUS_KM} km around it.`)
+    : plan.maxCountries === 1 ? (plan.countriesUsed[0] ? `Your plan covers one country a month. Yours is ${countryName(plan.countriesUsed[0])}${until}.` : 'Your plan covers one country a month.')
+    : '';
   const noneLeft = allowance !== null && allowance.left <= 0;
   const searchesLeft = allowance ? Math.max(0, allowance.searchLimit - allowance.searchesToday) : 1;
 
@@ -174,12 +183,15 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     e.preventDefault();
     if (!briefReady) { say(brief.sector === 'custom' ? 'Type the business you want, and a town (or pick Whole country).' : 'Add the type of business and a town.'); return; }
     const clean = { ...brief, area: brief.area.trim(), keywords: brief.keywords.trim(), exclude: brief.exclude.trim() };
-    void act('brief', async () => { await saveBrief(workspaceId, clean); setBrief(clean); setEditing(false); return 'Brief saved.'; }, 'Your brief could not be saved.');
+    void act('brief', async () => { await saveBrief(workspaceId, clean); setBrief(clean); setEditing(false);
+      // The weekly search keeps its own copy of the extra countries.
+      if (auto.enabled && plan.autoFind) await saveAutoFind(workspaceId, true, auto.weekday, auto.count, clean.radiusKm === 0 ? extras : []);
+      return 'Brief saved.'; }, 'Your brief could not be saved.');
   };
   const changeAuto = (next: Partial<AutoFind>) => {
     const merged = { ...auto, ...next };
     void act('auto', async () => {
-      await saveAutoFind(workspaceId, merged.enabled, merged.weekday, merged.count);
+      await saveAutoFind(workspaceId, merged.enabled, merged.weekday, merged.count, brief.radiusKm === 0 ? extras : []);
       setAuto(merged);
       return merged.enabled ? `Auto-find is on: ${merged.count} leads every ${WEEKDAYS[merged.weekday - 1]}.` : 'Auto-find is off.';
     }, 'Auto-find could not be saved. Try again.');
@@ -200,7 +212,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
     }
     if (failed.length === list.length) throw firstError;
     setView('review');
-    setWiden(list.length === 1 && r.added + r.held < count ? wider(b.radiusKm) : null);
+    setWiden(list.length === 1 && r.added + r.held < count ? wider(b.radiusKm, plan.townOnly) : null);
     const missed = failed.length ? ` ${failed.join(', ')} could not be searched: ${firstError instanceof Error ? firstError.message : 'try again'}` : '';
     if (missed) return `${foundMessage(r)}${missed}`;
     if (r.added === 0 && r.held === 0) return r.checked === 0 ? 'Nothing found. Try a wider area or other keywords.' : `Checked ${r.checked}. None new matched your brief. Try lowering the minimum score.`;
@@ -255,16 +267,18 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
             <div className="flex flex-wrap gap-1 mt-1" aria-label="More countries">
               {extras.map(c => <span key={c} className="inline-flex items-center gap-1 rounded-full border border-emerald-700 bg-emerald-50 px-2 py-0.5 text-xs">{countryName(c)}
                 <button type="button" aria-label={`Remove ${countryName(c)}`} onClick={() => changeExtras(extras.filter(x => x !== c))}>×</button></span>)}
-              {extras.length < MAX_COUNTRIES - 1 && <select aria-label="Add another country" className="text-xs" value="" onChange={e => e.target.value && changeExtras([...extras, e.target.value])}>
+              {extras.length < maxExtras && <select aria-label="Add another country" className="text-xs" value="" onChange={e => e.target.value && changeExtras([...extras, e.target.value])}>
                 <option value="">+ Add another country</option>
                 {COUNTRIES.filter(c => c.code !== brief.country && !extras.includes(c.code)).map(c => <option key={c.code} value={c.code}>{c.name}</option>)}</select>}
             </div>
             {many && <span className="text-xs text-neutral-500 mt-0.5">With more than one country, each whole country is searched and your leads are shared between them.</span>}</label>
           <div className="flex gap-2">
             {!many && brief.radiusKm !== 0 && <label className="flex flex-col text-sm grow">Town or city<input type="text" maxLength={60} value={brief.area} placeholder="e.g. Walsall" onChange={e => set('area', e.target.value)} required /></label>}
-            {!many && <label className="flex flex-col text-sm">Search area<select value={brief.radiusKm} onChange={e => set('radiusKm', Number(e.target.value) as LeadBrief['radiusKm'])}>{RADII.map(r => <option key={r} value={r}>{radiusLabel(r)}</option>)}</select></label>}
+            {!many && <label className="flex flex-col text-sm">Search area<select value={brief.radiusKm} onChange={e => set('radiusKm', Number(e.target.value) as LeadBrief['radiusKm'])}>
+              {!radii.some(r => r === brief.radiusKm) && <option value={brief.radiusKm} disabled>Choose…</option>}{radii.map(r => <option key={r} value={r}>{radiusLabel(r)}</option>)}</select></label>}
           </div>
         </div>
+        {planNote && <p className="text-sm text-neutral-700 bg-neutral-100 rounded p-2" aria-label="Your plan">{planNote}</p>}
         <fieldset className="text-sm"><legend className="mb-1">Must have</legend>
           <div className="flex gap-4 flex-wrap">{(Object.keys(MUST_HAVE_LABEL) as MustHave[]).map(m => <label key={m} className="flex gap-2 items-center">
             <input type="checkbox" checked={brief.mustHave.includes(m)} onChange={() => toggleMust(m)} />{MUST_HAVE_LABEL[m]}</label>)}</div>
@@ -282,6 +296,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
           <p className="text-sm"><span className="font-semibold">Brief: </span>{briefSummary(brief, brief.radiusKm === 0 ? extras : [])}</p>
           <button type="button" className="text-sm underline shrink-0" onClick={() => setEditing(true)}>Edit</button>
         </div>
+        {planNote && <p className="text-sm text-neutral-600" aria-label="Your plan">{planNote}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-sm flex items-center gap-2 grow">How many
             <input type="range" min={countries.length} max={20} step={1} value={count} onChange={e => setCount(Number(e.target.value))} className="grow max-w-xs" aria-label="How many leads to find" />
@@ -300,7 +315,8 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
           {typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) > 0 && <Meter label="Search credits this month" used={allowance.callsUsed ?? 0} limit={allowance.callsLimit} />}
         </div>}
         {allowance && typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) >= allowance.callsLimit && <p className="text-sm font-semibold">This month’s search credits are used. More on the 1st.</p>}
-        <div className="flex flex-wrap items-center gap-2 text-sm border-t pt-3" aria-label="Auto-find">
+        {!plan.autoFind ? <p className="text-sm text-neutral-600 border-t pt-3">Want new leads found for you every week? Weekly search comes with Pro and Complete Suite.</p>
+        : <div className="flex flex-wrap items-center gap-2 text-sm border-t pt-3" aria-label="Auto-find">
           <label className="flex gap-2 items-center font-medium"><input type="checkbox" checked={auto.enabled} disabled={busy !== null}
             onChange={e => changeAuto({ enabled: e.target.checked })} />Auto-find every</label>
           <select aria-label="Day" value={auto.weekday} disabled={busy !== null} onChange={e => changeAuto({ weekday: Number(e.target.value) })}>
@@ -308,7 +324,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
           <select aria-label="How many" value={auto.count} disabled={busy !== null} onChange={e => changeAuto({ count: Number(e.target.value) as 5 | 10 | 20 })}>
             {AUTO_COUNTS.map(c => <option key={c} value={c}>{c} leads</option>)}</select>
           {auto.lastRunOn && <span className="text-neutral-600">Last run {day(auto.lastRunOn)}: {auto.lastStatus === 'done' ? `${auto.lastAdded ?? 0} added` : auto.lastStatus === 'running' ? 'running' : 'not finished (limit or error)'}</span>}
-        </div>
+        </div>}
         {noneLeft && allowance && <p className="text-sm font-semibold">All {allowance.limit} leads used. More on {allowance.resetsOn ? day(allowance.resetsOn) : 'the 1st'}, or ask us about a bigger plan.</p>}
         {!noneLeft && searchesLeft === 0 && <p className="text-sm font-semibold">All searches used today. More tomorrow.</p>}
       </div>

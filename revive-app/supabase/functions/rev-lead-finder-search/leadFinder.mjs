@@ -334,13 +334,16 @@ const MESSAGES = {
   too_fast: 'Too many searches at once. Wait a minute and try again.',
   provider_cap: 'Search is paused for the rest of the month. Ask REV support.',
   allowance: 'You have used this month’s searches. More on the 1st, or ask REV support for more.',
+  plan_town: 'Your plan covers one town, up to 25 km around it. Pick a town, or ask REV support about a bigger plan.',
+  plan_town_used: 'Your plan covers one town a month, and you have already searched another. You can change it on the 1st.',
+  plan_countries: 'You have reached the countries your plan covers this month. You can change them on the 1st.',
   area_not_found: 'We could not find that place. Check the town and country.',
   provider_busy: 'The search service is busy. Try again in a few minutes.',
   provider_authentication: 'Find leads is not set up correctly. Ask REV support.',
   provider_unavailable: 'The search service did not answer. Try again in a few minutes.',
 };
 const DB_CODES = { 'Search limit reached': 'limit', 'Too many searches': 'too_fast', 'Provider cap reached': 'provider_cap',
-  'Monthly allowance reached': 'allowance' };
+  'Monthly allowance reached': 'allowance', 'Plan covers one town': 'plan_town', 'Plan town used': 'plan_town_used', 'Plan countries used': 'plan_countries' };
 export const DB_PASS_THROUGH = Object.keys(DB_CODES);
 
 /** Which source serves this country, from the switched-on providers. */
@@ -412,7 +415,7 @@ export async function runSearch(workspaceId, userId, brief, count, deps) {
         target_brief: brief, wanted: count, max_calls: maxCalls });
     } catch (error) {
       const code = DB_CODES[error?.message];
-      if (code) return refuse(code, 429);
+      if (code) return refuse(code, code.startsWith('plan_') ? 403 : 429);
       throw error;
     }
     const raw = source === 'google_places' ? await searchGooglePlaces(brief, count, deps.keys.google, deps.fetcher)
@@ -461,11 +464,24 @@ export async function handleAutofind(request, deps) {
   for (const job of Array.isArray(due) ? due : []) {
     const brief = cleanBrief(job?.brief);
     const ok = brief && typeof job.workspaceId === 'string' && UUID.test(job.workspaceId) && typeof job.userId === 'string' && UUID.test(job.userId) && [5, 10, 20].includes(job.count);
-    const out = ok ? await runSearch(job.workspaceId.toLowerCase(), job.userId, brief, job.count, deps) : { code: 'invalid_brief', added: 0 };
+    const out = ok ? await runWeekly(job, brief, deps) : { code: 'invalid_brief', added: 0 };
     try { await deps.finishAutofind({ target_workspace_id: job.workspaceId, run_status: out.code, added: out.added ?? 0 }); } catch { /* logged in searches */ }
     results.push({ code: out.code, added: out.added ?? 0 });
   }
   return json(200, { ran: results.length, added: results.reduce((n, r) => n + r.added, 0) });
+}
+
+/** One weekly run: the brief's country plus any extra ones (whole-country briefs only), sharing the count. */
+async function runWeekly(job, brief, deps) {
+  const extras = brief.radiusKm === 0 && Array.isArray(job.extraCountries) ? job.extraCountries.filter(c => typeof c === 'string' && Object.hasOwn(COUNTRIES, c)) : [];
+  const countries = [...new Set([brief.country, ...extras])].slice(0, 5);
+  const outs = [];
+  for (const [i, country] of countries.entries()) {
+    const share = Math.floor(job.count / countries.length) + (i < job.count % countries.length ? 1 : 0);
+    outs.push(await runSearch(job.workspaceId.toLowerCase(), job.userId, { ...brief, country }, share, deps));
+  }
+  // Finished if any country worked; otherwise say why the first one failed.
+  return { code: (outs.find(o => o.code === 'done') ?? outs[0]).code, added: outs.reduce((n, o) => n + (o.added ?? 0), 0) };
 }
 
 function sameText(a, b) {

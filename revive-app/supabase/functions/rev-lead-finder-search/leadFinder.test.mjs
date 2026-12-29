@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyBrief, cleanBrief, googleCallsFor, googleQuery, handleLeadFinderSearch, LEAD_SECTORS, pickSource, sampleLeads, scoreLead,
+  applyBrief, cleanBrief, DB_PASS_THROUGH, googleCallsFor, googleQuery, handleLeadFinderSearch, LEAD_SECTORS, pickSource, runSearch, sampleLeads, scoreLead,
   searchCompaniesHouse, searchGooglePlaces, tidyCompanies,
 } from './leadFinder.mjs';
 
@@ -327,3 +327,31 @@ test('auto-find: a business over its limit is recorded, others still run', async
   assert.deepEqual(finished.map(f => f.run_status), ['allowance', 'done']);
 });
 
+
+test('plan limits: outside the plan is refused in plain words and nothing paid is called', async () => {
+  for (const [message, code] of [['Plan covers one town', 'plan_town'], ['Plan town used', 'plan_town_used'], ['Plan countries used', 'plan_countries']]) {
+    let fetched = 0;
+    const out = await runSearch(W, U, BRIEF, 5, deps({ begin: async () => { throw new Error(message); }, fetcher: async () => { fetched += 1; return new Response('{}'); } }));
+    assert.equal(out.status, 403);
+    assert.equal(out.code, code);
+    assert.match(out.body.error, /plan covers/);
+    assert.equal(fetched, 0);
+    assert.ok(DB_PASS_THROUGH.includes(message));
+  }
+});
+
+test('auto-find: several countries share the count; one country failing does not lose the others', async () => {
+  const finished = [], begun = [];
+  const d = deps({
+    autofindSecret: SECRET,
+    begin: async input => { begun.push(input); if (input.target_brief.country === 'FR') throw new Error('Plan countries used'); return 41; },
+    claimAutofind: async () => [
+      { workspaceId: W, userId: U, count: 10, brief: { ...BRIEF, area: '', radiusKm: 0 }, extraCountries: ['FR', 'IE', 'XX', BRIEF.country] },
+      { workspaceId: W, userId: U, count: 5, brief: BRIEF, extraCountries: ['IE'] },
+    ],
+    finishAutofind: async input => { finished.push(input); },
+  });
+  await handleLeadFinderSearch(cronReq(), d);
+  assert.deepEqual(begun.map(b => [b.target_brief.country, b.wanted]), [[BRIEF.country, 4], ['FR', 3], ['IE', 3], [BRIEF.country, 5]]);
+  assert.deepEqual(finished.map(f => f.run_status), ['done', 'done']);
+});
