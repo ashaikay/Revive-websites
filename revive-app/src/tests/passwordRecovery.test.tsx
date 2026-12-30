@@ -168,3 +168,25 @@ it('does not ask people who already have a password', async () => {
   await waitFor(() => expect(mocks.auth.getUser).toHaveBeenCalled());
   expect(result[0]).toBe(false);
 });
+
+it('a new buyer who lands on REV is told where their password comes from and can get the email again', async () => {
+  const { JustBoughtHelp, NewCustomerLogin, isNewCustomerLink } = await import('@/components/NewCustomerLogin');
+  expect(isNewCustomerLink('?new=1')).toBe(true);
+  expect(isNewCustomerLink('?new=0')).toBe(false);
+  expect(isNewCustomerLink('')).toBe(false);
+  mocks.auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+  const help = render(<JustBoughtHelp email="buyer@example.test" />);
+  expect(screen.getByText(/don't have a password yet/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Email me the link' }));
+  await screen.findByText(/Check your email/);
+  expect(mocks.auth.resetPasswordForEmail.mock.lastCall?.[0]).toBe('buyer@example.test');
+  help.unmount();
+  const back = vi.fn();
+  render(<NewCustomerLogin onHavePassword={back} />);
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'second@example.test' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Email me the link' }));
+  await screen.findByText(/Check your email/);
+  expect(mocks.auth.resetPasswordForEmail.mock.lastCall?.[0]).toBe('second@example.test');
+  fireEvent.click(screen.getByRole('button', { name: 'I already have a password' }));
+  expect(back).toHaveBeenCalledOnce();
+});

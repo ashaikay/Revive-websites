@@ -29,6 +29,7 @@ import { FirstPasswordPanel, useNeedsPassword } from '@/components/FirstPassword
 import { LockedPage } from '@/components/LockedPage';
 import { PasswordResetRequest } from '@/components/PasswordResetRequest';
 import { PasswordInput } from '@/components/PasswordInput';
+import { isNewCustomerLink, JustBoughtHelp, NewCustomerLogin } from '@/components/NewCustomerLogin';
 
 type Page = 'home' | 'rev' | 'customers' | 'growth' | 'business' | 'scheduling' | 'programme';
 type LoginError = 'invalid_credentials' | 'configuration' | 'network' | 'workspace';
@@ -48,6 +49,8 @@ function App() {
   const [currentView, setCurrentView] = useState<string | undefined>();
   const [liveSession, setLiveSession] = useState(authProvider.getSession());
   const [needsPassword, passwordSaved] = useNeedsPassword(dataProviderMode === 'supabase' ? liveSession?.userId : null);
+  const [newCustomer, setNewCustomer] = useState(() => dataProviderMode === 'supabase' && isNewCustomerLink(window.location.search));
+  const [loginEmail, setLoginEmail] = useState(''); // kept after a failed sign-in, so the link can be sent to it
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
   React.useEffect(() => {
@@ -83,6 +86,7 @@ function App() {
   const handleSignIn = async (email: string, password: string) => {
     if (!authProvider.signIn) return;
     setInitialization(true);
+    setLoginEmail(email);
     setLoginError(null);
     try {
       const session = await authProvider.signIn(email, password);
@@ -128,6 +132,8 @@ function App() {
   }, []);
 
   if (dataProviderMode === 'supabase' && passwordRecoveryEntry.active) return <PasswordRecoveryPanel />;
+  // Before any signed-in screen: someone else may be signed in to REV on this browser.
+  if (newCustomer) return <NewCustomerLogin onHavePassword={() => { window.history.replaceState(null, '', window.location.pathname + window.location.hash); setNewCustomer(false); }} />;
   if (dataProviderMode === 'supabase' && liveSession && needsPassword) return <FirstPasswordPanel email={liveSession.email ?? ''} onSaved={passwordSaved} />;
   const teamInvitationId = invitationFromLocation(window.location.search);
   if (dataProviderMode === 'supabase' && teamInvitationId && !calendarOAuthReturn) {
@@ -139,7 +145,7 @@ function App() {
   }
 
   if (dataProviderMode === 'supabase' && !liveSession) {
-    return <LoginPanel error={loginError} onSignIn={handleSignIn} />;
+    return <LoginPanel initialEmail={loginEmail} error={loginError} onSignIn={handleSignIn} />;
   }
 
   if (dataProviderMode === 'supabase' && initializationError) {
@@ -203,8 +209,8 @@ const emailSetup = typeof window === 'undefined' ? null : emailSetupFor(calendar
 const hasLeads = (pages?: string[]) => dataProviderMode === 'supabase' && (!pages || pages.includes('growth'));
 const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages ? listedPages(pages) : pages);
 
-function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: string) => Promise<void>; error: LoginError | null }) {
-  const [email, setEmail] = useState('');
+function LoginPanel({ initialEmail, onSignIn, error }: { initialEmail: string; onSignIn: (email: string, password: string) => Promise<void>; error: LoginError | null }) {
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
 
   return (
@@ -213,7 +219,7 @@ function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: s
         <p className="text-xs font-semibold tracking-[0.2em] text-primary-600 mb-3">REV LIVE MODE</p>
         <h1 className="text-3xl font-bold text-neutral-900 mb-2">Sign in to REV</h1>
         <p className="text-neutral-600 mb-6">Use your REV workspace account to continue.</p>
-        {error === 'invalid_credentials' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">The email or password could not be verified.</p>}
+        {error === 'invalid_credentials' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">That email and password don&apos;t match. If you have never set a password, use &quot;Just bought REV?&quot; below.</p>}
         {error === 'configuration' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">REV cannot connect to the authentication service because the app configuration is incomplete.</p>}
         {error === 'network' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">REV could not reach the authentication service. Please try again.</p>}
         {error === 'workspace' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">You signed in successfully, but REV could not load your workspace.</p>}
@@ -224,6 +230,7 @@ function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: s
         <div className="mb-6" />
         <button className="btn-primary w-full" type="submit">Sign in</button>
         <PasswordResetRequest email={email} />
+        <JustBoughtHelp email={email} />
       </form>
     </main>
   );
