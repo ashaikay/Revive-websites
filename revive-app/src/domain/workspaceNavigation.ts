@@ -13,6 +13,5 @@ export const workspaceNavigationItems = [
 export const underBusiness = (page: string, pages: string[]) =>
   page === 'rev' && ['rev', 'business', 'growth'].every(p => pages.includes(p));
 
-/** Outcomes is for employment support providers, so an account with Growth and Business doesn't list it. Its records and #programme link still work. */
-export const listedPages = (pages: string[]) =>
-  pages.filter(p => !underBusiness(p, pages) && !(p === 'programme' && pages.includes('business') && pages.includes('growth')));
+/** Every page the account can open. Outcomes (employment support) shows wherever its section is switched on. */
+export const listedPages = (pages: string[]) => pages.filter(p => !underBusiness(p, pages));
