@@ -18,11 +18,13 @@ export function verifyRecovery() {
 export async function requestPassword(email: string, invitationId?: string | null) {
   if (!supabaseClient) throw new Error('Password setup is unavailable.');
   const { error } = await supabaseClient.auth.resetPasswordForEmail(email.trim(), { redirectTo: recoveryUrl(window.location, invitationId).href });
-  if (error) throw new Error('The email request could not be completed. Please wait and try again.');
+  if (error) throw new Error(error.status === 429
+    ? 'A link was sent less than a minute ago. Check your email, or wait a minute and try again.'
+    : 'The email could not be sent just now. Please wait a minute and try again.');
 }
 export function passwordProblem(password: string, confirmation: string) {
-  if (password.length < 12 || new TextEncoder().encode(password).length > 72) return 'Use at least 12 characters and no more than 72 bytes.';
-  if (password !== confirmation) return 'The passwords do not match.';
+  if (password.length < 12 || new TextEncoder().encode(password).length > 72) return 'Your password needs at least 12 characters (and no more than 72).';
+  if (password !== confirmation) return 'The two passwords are different. Use the eye button to check them.';
   return '';
 }
 export async function saveRecoveryPassword(userId: string, password: string) {

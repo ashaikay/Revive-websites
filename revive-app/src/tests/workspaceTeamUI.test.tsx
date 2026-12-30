@@ -81,7 +81,7 @@ describe('identity-bound acceptance',()=>{
   fireEvent.change(screen.getByLabelText('Password'),{target:{value:'A-strong-private-password'}});
   fireEvent.click(screen.getByRole('button',{name:'Create my account'}));
   expect(await screen.findByText(/confirmation email is not guaranteed/)).toHaveTextContent('choose Sign in');
-  expect(screen.getByRole('button',{name:'Forgot or need a password?'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Forgot your password?'})).toBeVisible();
   expect(mocks.rpc).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Sign in'}));
   expect(screen.getByRole('button',{name:'Sign in to continue'})).toBeVisible();

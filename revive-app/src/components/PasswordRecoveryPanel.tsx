@@ -3,6 +3,7 @@ import { supabaseClient } from '@/data/supabaseClient';
 import { passwordRecoveryEntry } from '@/services/passwordRecoveryBrowser';
 import { passwordProblem, saveRecoveryPassword, verifyRecovery } from '@/services/passwordRecovery';
 import { PasswordResetRequest } from './PasswordResetRequest';
+import { PasswordInput } from './PasswordInput';
 export function PasswordRecoveryPanel() {
   const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
   const [checking, setChecking] = useState(true), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
@@ -39,9 +40,10 @@ export function PasswordRecoveryPanel() {
       finally { setPassword(''); setConfirmation(''); pending.current = false; setBusy(false); }
     }}>
       <p>For {account.email}</p>
-      <label className="block">New password<input type="password" className="mt-1 w-full rounded border p-3" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>
-      <label className="block">Confirm new password<input type="password" className="mt-1 w-full rounded border p-3" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
+      <label className="block">New password<PasswordInput className="w-full rounded border p-3" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} value={password} aria-describedby="rev-password-hint" onChange={e => setPassword(e.target.value)} /></label>
+      <p id="rev-password-hint" className="-mt-2 text-sm text-neutral-600">At least 12 characters. A short sentence is easy to remember.</p>
+      <label className="block">Type it again<PasswordInput className="w-full rounded border p-3" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
       <button className="btn-primary" disabled={busy}>{busy ? 'Saving...' : 'Save password'}</button>
-    </form> : !checking && <><a className="btn-primary" href={back.href}>Go to sign in</a><label className="block">Or get a new link. Your email<input type="email" className="mt-1 w-full rounded border p-3" value={email} onChange={e => setEmail(e.target.value)} /></label><PasswordResetRequest email={email} invitationId={passwordRecoveryEntry.invitationId} /></>}
+    </form> : !checking && <><a className="btn-primary" href={back.href}>Go to sign in</a><label className="block">Or get a new link. Your email<input autoComplete="email" type="email" className="mt-1 w-full rounded border p-3" value={email} onChange={e => setEmail(e.target.value)} /></label><PasswordResetRequest email={email} invitationId={passwordRecoveryEntry.invitationId} /></>}
   </main>;
 }
