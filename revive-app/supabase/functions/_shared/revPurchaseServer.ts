@@ -12,6 +12,11 @@ const client = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'
   auth: { persistSession: false, autoRefreshToken: false },
 });
 export const db = makePurchaseDb(client);
+// The signed-in person behind a request, checked by Supabase Auth; null when the session is not valid.
+export async function getUserId(authorization: string) {
+  const { data, error } = await client.auth.getUser(authorization.replace(/^Bearer /i, ''));
+  return error ? null : data.user?.id ?? null;
+}
 // Welcome email after purchase, sent through Resend (RESEND_API_KEY). The sender defaults to the
 // address already verified for REV login emails.
 export const auth = makePurchaseAuth(client, env('REV_APP_URL'), {
