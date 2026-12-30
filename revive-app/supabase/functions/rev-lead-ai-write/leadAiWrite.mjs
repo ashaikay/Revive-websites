@@ -35,9 +35,20 @@ export function readDraft(raw, seller) {
     body: [d.body.trim(), `Kind regards,\n${sign}`, OPT_OUT].join('\n\n') };
 }
 
+/** Their homepage. Some sites only answer with www, or only without it, so both are tried. */
+async function homepage(website, fetcher) {
+  const page = await getPage(website, fetcher);
+  if (page.html) return page;
+  let other; try { other = new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`); } catch { return page; }
+  other.hostname = other.hostname.startsWith('www.') ? other.hostname.slice(4) : `www.${other.hostname}`;
+  return getPage(other.href, fetcher);
+}
+
 export async function writeForLead(context, deps) {
   const { signature: _s, ...seller } = context.seller, { website, ...lead } = context.lead;
-  const page = website ? await getPage(website, deps.fetcher) : { html: '', url: null };
+  const page = website ? await homepage(website, deps.fetcher) : { html: '', url: null };
+  // With nothing read and nothing noted, it could only write a bland email to a stranger.
+  if (!page.html && !lead.observation) throw new AiFailure('nothing_to_say');
   const faults = page.html ? findingsOnPage(page.html, page.url, deps.year).slice(0, 3).map(f => f.lines.join(' ')) : [];
   const evidence = { seller, lead, checkedFaults: faults, websiteText: page.html ? words(page.html).slice(0, 12000) : null };
   let res;
@@ -80,6 +91,7 @@ export async function handleLeadAiWrite(request, deps) {
   try { return reply(200, await writeForLead(context, deps)); }
   catch (e) {
     const why = e instanceof AiFailure ? e.message : 'unknown'; deps.log?.(why);
+    if (why === 'nothing_to_say') return reply(422, { error: 'Their website couldn’t be read, so there’s nothing personal to write yet. Look at it yourself, fill in what you noticed, save it, then try again.' });
     return reply(502, { error: why === 'key' ? 'OpenAI didn’t accept REV’s key.' : why === 'budget' ? 'OpenAI’s limit or budget has been reached.' : 'The AI draft wasn’t good enough to show. Try again, or write it yourself.' });
   }
 }

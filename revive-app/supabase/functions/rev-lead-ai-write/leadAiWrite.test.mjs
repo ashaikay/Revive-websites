@@ -32,6 +32,15 @@ test('off, not signed in, wrong site and limits', async () => {
   assert.equal((await run({}, { workspaceId: 'x' })).status, 400);
 });
 test('says why when OpenAI refuses', async () => {
-  const no = status => run({ fetcher: async u => u.includes('openai') ? new Response('{}', { status }) : new Response('', { status: 404 }) });
+  const noted = async () => ({ ...context, lead: { ...context.lead, observation: 'the menu is broken' } });
+  const no = status => run({ claim: noted, fetcher: async u => u.includes('openai') ? new Response('{}', { status }) : new Response('', { status: 404 }) });
   assert.match((await no(401)).body.error, /key/); assert.match((await no(429)).body.error, /budget/); assert.equal((await no(500)).status, 502);
+});
+test('tries the www address too, and asks for a note instead of writing a bland email', async () => {
+  const tried = [], page = '<html><head></head><body>We fix roofs</body></html>';
+  const only = await run({ fetcher: async u => { tried.push(u); return u.includes('openai') ? new Response(JSON.stringify({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(good) }] }] }))
+    : u.includes('//www.') ? new Response(page, { headers: { 'content-type': 'text/html' } }) : new Response('', { status: 500 }); } });
+  assert.equal(only.status, 200); assert.equal(only.body.websiteRead, true); assert.ok(tried.some(u => u.startsWith('https://www.alpha-roofing.co.uk')));
+  const asked = []; const none = await run({ fetcher: async u => { asked.push(u); return new Response('', { status: 500 }); } });
+  assert.equal(none.status, 422); assert.match(none.body.error, /nothing personal/); assert.ok(!asked.some(u => u.includes('openai')));
 });
