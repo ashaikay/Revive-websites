@@ -3,7 +3,7 @@ import { TITAN_SERVERS, type Connect, type TitanServer } from '../rev-email-sequ
 
 // A made-up Titan: speaks just enough SMTP and IMAP to test against. Every name and message here is invented.
 export interface Mail { uid: number; at: string; raw: string; }
-export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Mail[]; spam?: Mail[]; spamName?: string; spamBroken?: boolean; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean } = {}) {
+export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Mail[]; spam?: Mail[]; spamName?: string; spamBroken?: boolean; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean; email?: string } = {}) {
   const log: string[] = [], sent: string[] = [], copies: string[] = [], hosts: string[] = [];
   const home = TITAN_SERVERS[o.home ?? 'global'], password = o.password ?? 'p"a\\ss';
   const connect: Connect = async (host, port) => {
@@ -16,7 +16,7 @@ export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Ma
       if (stage === 'data') { if (l === '.') { stage = 'line'; sent.push(dataText); dataText = ''; say('250 2.0.0 queued\r\n'); if (o.hangUpSmtp) { ended = true; wake?.(); } } else dataText += (l.startsWith('.') ? l.slice(1) : l) + '\r\n'; return; }
       log.push(`S ${l.startsWith('AUTH') ? 'AUTH' : l}`);
       if (/^EHLO/.test(l)) say('250-hello\r\n250-SIZE 100\r\n250 AUTH PLAIN LOGIN\r\n');
-      else if (/^AUTH PLAIN/.test(l)) say(mine && Buffer.from(l.slice(11), 'base64').toString() === `\0hello@family.example\0${password}` ? '235 ok\r\n' : '535 5.7.8 authentication failed\r\n');
+      else if (/^AUTH PLAIN/.test(l)) say(mine && Buffer.from(l.slice(11), 'base64').toString() === `\0${o.email ?? 'hello@family.example'}\0${password}` ? '235 ok\r\n' : '535 5.7.8 authentication failed\r\n');
       else if (/^RCPT TO:<refused@/.test(l)) say('550 5.1.1 no\r\n');
       else if (l === 'DATA') { stage = 'data'; say('354 go\r\n'); }
       else say('250 ok\r\n');

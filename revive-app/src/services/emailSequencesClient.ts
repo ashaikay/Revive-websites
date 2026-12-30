@@ -1,5 +1,6 @@
 import { supabaseClient } from '@/data/supabaseClient';
 import { allowOutlookSending, connectOutlookForEmail } from '@/services/outlookEmailSetup';
+import { loadOutlook } from '@/services/outlookBrowser';
 
 export interface SendingSettings { enabled: boolean; dailyLimit: number; sendFromHour: number; sendUntilHour: number; senderName: string | null; businessAddress: string | null; version: number; senderConnectionId: string | null; senderEmail: string | null; senderStatus: 'ok' | 'needs_permission' | null; signature: string | null; replyCheck?: 'on' | 'needs_permission' | null; }
 export interface Attachment { id: string; name: string; mimeType: string; sizeBytes: number; }
@@ -76,7 +77,7 @@ export const emailSequencesApi: EmailSequencesApi = {
     return { ok: false, code: 'unavailable' };
   },
   allowSending: (workspaceId, connectionId) => withOutlook((userId, call) => allowOutlookSending(workspaceId, userId, connectionId, window.sessionStorage, call)),
-  connectOutlook: (workspaceId) => withOutlook((userId, call) => connectOutlookForEmail(workspaceId, userId, window.sessionStorage, call)),
+  connectOutlook: (workspaceId) => withOutlook((userId, call) => connectOutlookForEmail(workspaceId, userId, window.sessionStorage, call, async (workspace) => (await loadOutlook(workspace)).connections)),
 };
 
 async function withOutlook(open: (userId: string, call: (name: string, body: Record<string, unknown>) => Promise<unknown>) => Promise<string>) {
