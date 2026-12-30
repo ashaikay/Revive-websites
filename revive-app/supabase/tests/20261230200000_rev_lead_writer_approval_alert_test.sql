@@ -8,7 +8,7 @@ begin
  insert into public.workspace_members(workspace_id, user_id, role, status) values (ws, boss, 'owner', 'active'), (ws, staff, 'member', 'active');
  insert into rev_leads_private.pipeline_settings(workspace_id) values (ws);
  insert into public.contacts(id, workspace_id, lifecycle, name, company, source) values (c, ws, 'lead', 'Sam', 'Alpha Roofing', 'manual');
- insert into public.opportunities(id, workspace_id, contact_id, title, opportunity_type, stage, source, attribution, metadata) values (o, ws, c, 'Alpha', 'commercial_lead', 'qualified', 'manual_lead', 'direct', '{"website":"https://alpha.co.uk"}');
+ insert into public.opportunities(id, workspace_id, contact_id, title, opportunity_type, stage, source, attribution, created_by_type, metadata) values (o, ws, c, 'Alpha', 'commercial_lead', 'qualified', 'manual_lead', 'unattributed', 'user', '{"website":"https://alpha.co.uk"}');
  insert into rev_leads_private.lead_sales(workspace_id, opportunity_id, stage, email_subject, email_body) values (ws, o, 'awaiting_approval', 'Hi', 'Hello, let me know');
 
  got := public.claim_rev_lead_ai_write(ws, boss, o);
