@@ -15,12 +15,13 @@ function NavIcon({ name }: { name: string }) {
     target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
     calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 11h18M8 15h2M14 15h2" /></>,
     growth: <><path d="M3 17 9 11l4 4L21 5M15 5h6v6M3 21h18" /></>,
+    lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
     business: <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V3h8v4M3 13h18M10 13v3h4v-3" /></>,
   };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-export const Navigation: React.FC<{ onSignOut?: () => void; allowedPages?: string[]; activePage?: string; accountName?: string; accountEmail?: string }> = ({ onSignOut, allowedPages, activePage, accountName, accountEmail }) => {
+export const Navigation: React.FC<{ onSignOut?: () => void; allowedPages?: string[]; lockedPages?: string[]; activePage?: string; accountName?: string; accountEmail?: string }> = ({ onSignOut, allowedPages, lockedPages = [], activePage, accountName, accountEmail }) => {
   const { currentWorkspaceId, switchWorkspace, workspaces, currentUser } = useAppStore();
   const [hashPage, setHashPage] = React.useState(() => window.location.hash.slice(1) || 'home');
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -29,7 +30,8 @@ export const Navigation: React.FC<{ onSignOut?: () => void; allowedPages?: strin
   const closeButton = React.useRef<HTMLButtonElement>(null);
   const page = activePage ?? hashPage;
   const items = navItems.filter(item => !allowedPages || allowedPages.includes(item.id));
-  const title = items.find(item => item.id === page)?.label ?? 'Workspace';
+  const lockedItems = navItems.filter(item => lockedPages.includes(item.id));
+  const title = [...items, ...lockedItems].find(item => item.id === page)?.label ?? 'Workspace';
   const name = accountName?.trim() || currentUser.displayName?.trim() || 'Your account';
   const email = accountEmail ?? currentUser.email;
   const initials = name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -65,7 +67,8 @@ export const Navigation: React.FC<{ onSignOut?: () => void; allowedPages?: strin
   const contents = (mobile: boolean) => <>
     <div className="rev-shell-brand"><span className="rev-shell-mark" aria-hidden="true">R</span><div><strong>REV</strong><span>Business Hub</span></div>{mobile && <button ref={closeButton} type="button" className="rev-shell-icon-button" aria-label="Close navigation" onClick={() => setMobileOpen(false)}>×</button>}</div>
     <div className="rev-shell-workspace"><label htmlFor={mobile ? 'mobile-workspace-switcher' : 'workspace-switcher'}>Current workspace</label><select id={mobile ? 'mobile-workspace-switcher' : 'workspace-switcher'} value={currentWorkspaceId} onChange={event => { switchWorkspace(event.target.value); setMobileOpen(false); }}>{workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-    <nav aria-label={mobile ? 'Mobile primary' : 'Primary'} className="rev-shell-nav"><p className="rev-shell-section-label">Workspace</p>{items.map(item => <button key={item.id} type="button" aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><NavIcon name={item.symbol} /><span>{item.label}</span>{item.id === 'rev' && pendingCount > 0 && <span className="rev-shell-count" aria-label={`${pendingCount} approvals waiting`}>{pendingCount}</span>}</button>)}</nav>
+    <nav aria-label={mobile ? 'Mobile primary' : 'Primary'} className="rev-shell-nav"><p className="rev-shell-section-label">Workspace</p>{items.map(item => <button key={item.id} type="button" aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><NavIcon name={item.symbol} /><span>{item.label}</span>{item.id === 'rev' && pendingCount > 0 && <span className="rev-shell-count" aria-label={`${pendingCount} approvals waiting`}>{pendingCount}</span>}</button>)}
+      {lockedItems.length > 0 && <><p className="rev-shell-section-label rev-shell-locked-label">Add to your plan</p>{lockedItems.map(item => <button key={item.id} type="button" className="rev-shell-locked" aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><NavIcon name={item.symbol} /><span>{item.label}<span className="sr-only">, locked</span></span><NavIcon name="lock" /></button>)}</>}</nav>
     <div className="rev-shell-account"><span className="rev-shell-avatar" aria-hidden="true">{initials}</span><div><strong>{name}</strong><span>{email}</span></div>{onSignOut ? <button type="button" onClick={() => { setMobileOpen(false); onSignOut(); }}>Sign out</button> : <span className="rev-shell-demo">Demo workspace</span>}</div>
   </>;
   return <>

@@ -158,3 +158,20 @@ body .rev-appointments small { display:block; color:#5b6275; }
 body .rev-appointments .rev-link { min-height:44px; }
 body .rev-scheduling .rev-appointments { margin-bottom:24px; padding:20px 24px; }
 @media(max-width:767px){ body .rev-home-hero { padding:20px; } body .rev-home .rev-home-hero h1 { font-size:26px; } body .rev-home .rev-home-pipeline { gap:4px; } body .rev-home .rev-home-pipeline li { font-size:11px; padding:10px 0; } body .rev-appointments li > span:last-child { flex:0 0 45%; } }
+
+/* Sections the plan doesn't include yet */
+.rev-shell-nav .rev-shell-locked-label { margin-top:18px; }
+.rev-shell-nav .rev-shell-locked { color:rgba(255,255,255,.62); }
+.rev-shell-nav .rev-shell-locked > svg:last-child { width:15px; height:15px; margin-left:auto; }
+body .rev-locked .rev-hub-surface { display:flex; flex-direction:column; align-items:flex-start; gap:14px; max-width:640px; }
+body .rev-locked h1 { font-size:30px; font-weight:700; line-height:1.15; }
+.rev-locked-tag { border-radius:999px; padding:4px 12px; font-size:13px; font-weight:600; background:#eef0ff; color:#3730a3; }
+body .rev-locked .rev-locked-points { display:grid; gap:8px; padding:0; margin:0; }
+body .rev-locked .rev-locked-points li { display:flex; justify-content:flex-start; gap:10px; border:0; padding:0; }
+.rev-locked-points li::before { content:'✓'; color:#4f46e5; font-weight:700; }
+.rev-plan-choices { width:100%; border-top:1px solid #e6e8f0; }
+.rev-plan-choices li { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 0; border-bottom:1px solid #e6e8f0; }
+.rev-plan-choices li span { display:block; font-size:14px; color:#5b6275; }
+.rev-plan-choices .btn-primary { flex-shrink:0; }
+.rev-upgrade-note { position:fixed; right:16px; bottom:16px; left:16px; z-index:60; max-width:460px; margin-left:auto; display:flex; gap:16px; align-items:center; justify-content:space-between; padding:14px 18px; border-radius:12px; background:#151826; color:#fff; font-size:15px; }
+.rev-upgrade-note button { text-decoration:underline; min-height:44px; }

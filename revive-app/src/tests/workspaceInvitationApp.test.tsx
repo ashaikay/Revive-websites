@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   session: null as null | { userId: string; email: string },
   context: { user: {}, workspaces: [] as Array<{ id: string }> },
   calendar: null as null | { code: string; state: string; failed: boolean },
-  store: { currentWorkspaceId: '', isInitializing: true, initializationError: 'No workspace yet', setLiveContext: vi.fn(), setInitialization: vi.fn(), clearTenantState: vi.fn(), switchWorkspace: vi.fn() },
+  store: { currentWorkspaceId: '', workspaces: [], isInitializing: true, initializationError: 'No workspace yet', setLiveContext: vi.fn(), setInitialization: vi.fn(), clearTenantState: vi.fn(), switchWorkspace: vi.fn() },
 }));
 vi.mock('@/services/passwordRecoveryBrowser', () => ({ passwordRecoveryEntry: { get active() { return mocks.recovery; } } }));
 vi.mock('@/components/PasswordRecoveryPanel', () => ({ PasswordRecoveryPanel: () => <h1>Set your password</h1> }));
