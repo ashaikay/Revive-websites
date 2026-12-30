@@ -1,6 +1,7 @@
 import { Children, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import '@/styles/rev-business-hub.css';
 import '@/styles/rev-brand.css';
+import '@/styles/rev-outcomes.css';
 import { supabaseClient } from '@/data/supabaseClient';
 import type {
   ProgrammeHubData,
@@ -34,7 +35,8 @@ import { ParticipantVocationalAssessment } from './ParticipantVocationalAssessme
 import { ParticipantActionPlan } from './ParticipantActionPlan';
 import { ParticipantOpportunityReview } from './ParticipantOpportunityReview';
 import { retainedActionPlanParticipant } from '@/services/actionPlanRetainedRequest';
-import { VocationalStatusPanel } from './VocationalStatusPanel';
+import { VocationalStatusPanel, type VocationalStatus } from './VocationalStatusPanel';
+import { ActionPlanLine } from './ActionPlanLine';
 
 type ProgrammeArea = 'team' | 'caseload' | 'employers' | 'jobs' | 'vocational' | 'settings';
 
@@ -85,6 +87,9 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
   const [teamLocked, setTeamLocked] = useState(false);
   const [employerListOpen, setEmployerListOpen] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [profileStatuses, setProfileStatuses] = useState<Record<string, VocationalStatus>>({});
+  const noteStatus = useCallback((participantId: string, status: VocationalStatus) => setProfileStatuses((current) => ({ ...current, [participantId]: status })), []);
   useEffect(() => { if (teamLocked) setStaffOpen(true); }, [teamLocked]);
   const areaHeading = useRef<HTMLHeadingElement>(null);
   const [data, setData] = useState<ProgrammeHubData>(emptyData);
@@ -188,6 +193,8 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
     setActionPlanLocked(false);
     setTeamLocked(false);
     setStaffOpen(false);
+    setAddOpen(false);
+    setProfileStatuses({});
     setParticipantEdit(null);
     setParticipantDraft(blankParticipant);
     setData(emptyData);
@@ -293,11 +300,14 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
   const selectedParticipants = programmeParticipants.filter((participant) => participant.id === selectedParticipantId);
   const recordNavigationLocked = busy || !!pending || !!participantEdit || contactEditing || employerLocked || teamLocked || !!unassignId || !!adviserStatusId || !!participantStatusId || actionPlanLocked || !!retainedActionPlanId;
   const pendingArea: ProgrammeArea | null = !pending ? (retainedActionPlanId ? 'caseload' : null) : pending.operation === 'programme' ? 'settings' : pending.operation === 'adviser' || pending.operation === 'participant_adviser' ? 'team' : pending.operation === 'vacancy' || pending.operation === 'job_advert_import' ? 'jobs' : pending.operation === 'employer' || pending.operation === 'contact' ? 'employers' : 'caseload';
-  const currentArea: ProgrammeArea = teamLocked ? 'team' : employerLocked ? 'employers' : pendingArea ?? area ?? (isManager ? data.programmes.length ? 'team' : 'settings' : 'caseload');
+  const currentArea: ProgrammeArea = teamLocked ? 'team' : employerLocked ? 'employers' : pendingArea ?? area ?? (isManager ? data.programmes.length ? 'caseload' : 'settings' : 'caseload');
   const changeArea = (next: ProgrammeArea) => {
     if (recordNavigationLocked || ((next === 'settings' || next === 'team' || next === 'vocational') && !isManager)) return;
     setArea(next);
   };
+  // Whatever held the screen (a team, employer or unconfirmed save) stays on it once it finishes, so the result can be read.
+  const heldArea: ProgrammeArea | null = teamLocked ? 'team' : employerLocked ? 'employers' : pendingArea;
+  useEffect(() => { if (heldArea) setArea(heldArea); }, [heldArea]);
   useEffect(() => { areaHeading.current?.focus({ preventScroll: true }); }, [currentArea]);
   useEffect(() => {
     if (!recordParticipantId || !programmeParticipants.some((participant) => participant.id === recordParticipantId)) return;
@@ -661,34 +671,34 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
     : (feedbackTarget.startsWith('participant_note:') || feedbackTarget.startsWith('participant_contact:')) ? currentArea === 'caseload' && selectedParticipants.some((participant) => feedbackTarget === `participant_note:${participant.id}` || feedbackTarget === `participant_contact:${participant.id}`)
     : !!selectedProgramme && canMaintainEmployerRecords && currentArea === (feedbackTarget === 'vacancy' ? 'jobs' : 'employers');
 
+  const person = currentArea === 'caseload' ? selectedParticipants[0] ?? null : null;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const heroTitle = person ? person.preferredName
+    : !selectedProgramme ? 'Outcomes'
+      : currentArea === 'employers' ? count(programmeEmployers.length, 'employer', 'employers')
+        : currentArea === 'jobs' ? count(programmeVacancies.length, 'job', 'jobs')
+          : currentArea === 'team' ? 'Your team' : currentArea === 'vocational' ? 'Profile questions' : currentArea === 'settings' ? 'Settings'
+            : `${count(programmeParticipants.filter((participant) => participant.active).length, 'person', 'people')} supported`;
+
   if (!ready && !error) return <main className="rev-outcomes" role="status">Loading Outcomes / Programme Hub...</main>;
 
   return (
-    <main className="rev-outcomes mx-auto flex max-w-7xl flex-col gap-6">
-      <header className="rev-hub-heading">
-        <div>
-          <h1 className="mt-1 text-3xl font-bold text-neutral-900">Employment support</h1>
-          <p className="mt-1">Programmes, caseloads and profiles.</p>
-        </div>
+    <main className={`rev-outcomes rev-outcomes-simple mx-auto flex max-w-7xl flex-col gap-6${person ? ' is-person' : ''}`}>
+      {person && <button type="button" className="rev-outcomes-back" disabled={recordNavigationLocked} onClick={() => setOpenRecordRequest(null)}>Back to your people</button>}
+      <header className="rev-outcomes-hero">
+        {person ? <p>{person.participantKey}</p> : data.programmes.length > 0 && <label><span className="sr-only">Choose a programme</span>
+          <select value={selectedProgrammeId} disabled={recordNavigationLocked} onChange={(event) => selectProgramme(event.target.value)}>
+            {data.programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.name}</option>)}
+          </select></label>}
+        <h1>{heroTitle}</h1>
       </header>
 
       {(!feedbackTarget || !localFeedbackAvailable) && <SaveFeedback busy={busy} error={error} message={message} pending={!!pending} retry={retryPending} />}
 
 
-      {data.programmes.length > 0 && (
-        <section className="rev-outcomes-selection rev-hub-surface" aria-label="Programme selection">
-          <Field label="Choose a programme">
-          <select className={inputClass} value={selectedProgrammeId} disabled={recordNavigationLocked} onChange={(event) => selectProgramme(event.target.value)}>
-            {data.programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.name}</option>)}
-          </select>
-          </Field>
-          {selectedProgramme && data.programmes.length > 1 && <p className="mt-3 text-sm text-neutral-700">You are viewing <strong>{selectedProgramme.name}</strong>.</p>}
-        </section>
-      )}
-
       {ready && (isManager || isAdviser) && <>
         <nav className="rev-outcomes-areas" aria-label="Employment support areas">
-          {(isManager ? [['team', 'My team'], ['caseload', 'Caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities'], ['vocational', 'Vocational Profiles'], ['settings', 'Settings']] : [['caseload', 'My caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities']]).map(([key, label]) => <button key={key} type="button" aria-current={currentArea === key ? 'page' : undefined} className={currentArea === key ? 'rev-tab rev-tab-active' : 'rev-tab'} disabled={recordNavigationLocked && currentArea !== key} onClick={() => changeArea(key as ProgrammeArea)}>{label}</button>)}
+          {[['caseload', 'People'], ['employers', 'Employers'], ['jobs', 'Jobs']].map(([key, label]) => <button key={key} type="button" aria-current={currentArea === key ? 'page' : undefined} className={currentArea === key ? 'rev-tab rev-tab-active' : 'rev-tab'} disabled={recordNavigationLocked && currentArea !== key} onClick={() => changeArea(key as ProgrammeArea)}>{label}</button>)}
         </nav>
         {recordNavigationLocked && <p className="text-sm" role="status">{busy || pending || employerLocked || teamLocked ? 'Finish or confirm the current request before changing areas.' : 'Save or cancel your edit before changing areas.'}</p>}
         <h2 ref={areaHeading} tabIndex={-1} className="sr-only">{currentArea === 'team' ? 'Team workspace' : currentArea === 'caseload' ? 'Caseload workspace' : currentArea === 'employers' ? 'Employer workspace' : currentArea === 'jobs' ? 'Job opportunities workspace' : currentArea === 'vocational' ? 'Vocational profile templates workspace' : 'Programme settings workspace'}</h2>
@@ -801,27 +811,16 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
       <div hidden={currentArea !== 'caseload'} className="space-y-6">
       <div className={`rev-outcomes-caseload-layout${selectedParticipants.length ? ' rev-outcomes-record-open' : ''}`}>
       {selectedProgramme && (isManager || isAdviser) && <section className="rev-outcomes-caseload card p-5">
-        <h2 className="text-xl font-semibold">{!isManager ? 'My caseload' : specialistFilter === 'all' ? 'All Service users' : specialistFilter === 'unassigned' ? 'Unassigned Service users' : `${adviserLabel(specialistFilter, data, userId)} - caseload`}</h2>
-          {caseloadTools}
-          <CompactCaseload workspaceId={workspaceId} programmeId={selectedProgramme.id} participants={visibleCaseload} visible={pageParticipants} totalMatches={visibleCaseload.length} data={data} userId={userId} search={caseloadSearch} onSearch={(value) => { setCaseloadSearch(value); setCaseloadPage(1); }} page={currentPage} pages={pageCount} setPage={setCaseloadPage} selectedId={selectedParticipantId} locked={recordNavigationLocked} openRecord={openParticipantRecord} vocationalRefreshKeys={vocationalRefreshKeys} />
+          <CompactCaseload title={!isManager || specialistFilter === 'all' ? 'Your people' : specialistFilter === 'unassigned' ? 'People with no Employment Specialist' : `${adviserLabel(specialistFilter, data, userId)}: people`} tools={caseloadTools} total={programmeParticipants.length} onAssign={isManager ? () => { setAssignmentParticipantId(''); changeArea('team'); } : undefined} onAdd={() => setAddOpen(true)} onStatus={noteStatus} statuses={profileStatuses} workspaceId={workspaceId} programmeId={selectedProgramme.id} participants={visibleCaseload} visible={pageParticipants} totalMatches={visibleCaseload.length} data={data} userId={userId} search={caseloadSearch} onSearch={(value) => { setCaseloadSearch(value); setCaseloadPage(1); }} page={currentPage} pages={pageCount} setPage={setCaseloadPage} selectedId={selectedParticipantId} locked={recordNavigationLocked} openRecord={openParticipantRecord} vocationalRefreshKeys={vocationalRefreshKeys} />
       </section>}
       {selectedProgramme && (isManager || isAdviser) && selectedParticipants.map((participant) => <section key={participant.id} className="rev-outcomes-record card p-5" aria-label="Selected Service-user record">
-        <div className="rev-outcomes-record-heading mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Service-user record</h2><button type="button" className="btn-secondary" disabled={recordNavigationLocked} onClick={() => setOpenRecordRequest(null)}>Close record</button></div>
         {!participant.active && <p role="status" className="mb-3 rounded border border-amber-300 bg-amber-50 p-3 font-medium text-amber-900">Archived - this record and its history remain available, but participant content is read-only.</p>}
-        {isManager && <div className="mb-4 rounded border border-neutral-200 p-3" aria-label="Service-user record status controls">
-          {participantStatusId !== participant.id ? <button type="button" className="btn-secondary" disabled={recordNavigationLocked} onClick={() => setParticipantStatusId(participant.id)}>{participant.active ? 'Archive Service user' : 'Reactivate Service user'}</button>
-            : <div role="group" aria-label={`Confirm ${participant.active ? 'archive' : 'reactivation'}`} className="space-y-2">
-              <p>{participant.active
-                ? `Archive ${participant.preferredName}? Notes, vocational answers, action plans and assignment history will remain. The record will become read-only and leave active caseloads.`
-                : `Reactivate ${participant.preferredName}? Saved history will remain. Employment Specialists who were removed or suspended will not regain access automatically.`}</p>
-              <button type="button" className="btn-primary" disabled={busy || !!pending} onClick={() => saveParticipantStatus(participant)}>{busy && feedbackTarget === 'participant_status' ? 'Saving...' : participant.active ? 'Confirm archive' : 'Confirm reactivation'}</button>
-              <button type="button" className="btn-secondary ml-2" disabled={busy || !!pending} onClick={() => setParticipantStatusId(null)}>Cancel</button>
-            </div>}
-          {renderSaveFeedback('participant_status')}
-        </div>}
-        <ParticipantVocationalAssessment readOnly={!participant.active} workspaceId={workspaceId} programmeId={selectedProgramme.id} participantId={participant.id} participantName={participant.preferredName} caseReference={participant.caseReference} onReviewQuestionnaire={isManager ? () => changeArea('vocational') : undefined} onStatusChange={refreshVocationalStatus} assignedSpecialists={currentCaseload(participant, data).map((assignment) => adviserLabel(assignment.adviserUserId, data, userId))} isManager={isManager} consentAdvisers={currentCaseload(participant, data).filter((assignment) => activeProgrammeAdvisers.some((adviser) => adviser.userId === assignment.adviserUserId)).map((assignment) => ({ userId: assignment.adviserUserId, label: adviserLabel(assignment.adviserUserId, data, userId) }))} />
-        <ParticipantActionPlan readOnly={!participant.active} workspaceId={workspaceId} userId={userId} onNavigationLockChange={setActionPlanLocked} programmeId={selectedProgramme.id} participantId={participant.id} assignableSpecialists={currentCaseload(participant, data).filter((assignment) => activeProgrammeAdvisers.some((adviser) => adviser.userId === assignment.adviserUserId)).map((assignment) => ({ userId: assignment.adviserUserId, label: adviserLabel(assignment.adviserUserId, data, userId) }))} staffLabel={(staffUserId) => adviserLabel(staffUserId, data, userId)} />
+        <div className="rev-steps">
+        <h2>{participant.preferredName}: next steps</h2>
+        <ParticipantVocationalAssessment done={profileStatuses[participant.id]?.status === 'completed'} statusLine={<VocationalStatusPanel line workspaceId={workspaceId} programmeId={selectedProgramme.id} participantId={participant.id} refresh={vocationalRefreshKeys[participant.id] ?? 0} onStatus={noteStatus} />} readOnly={!participant.active} workspaceId={workspaceId} programmeId={selectedProgramme.id} participantId={participant.id} participantName={participant.preferredName} caseReference={participant.caseReference} onReviewQuestionnaire={isManager ? () => changeArea('vocational') : undefined} onStatusChange={refreshVocationalStatus} assignedSpecialists={currentCaseload(participant, data).map((assignment) => adviserLabel(assignment.adviserUserId, data, userId))} isManager={isManager} consentAdvisers={currentCaseload(participant, data).filter((assignment) => activeProgrammeAdvisers.some((adviser) => adviser.userId === assignment.adviserUserId)).map((assignment) => ({ userId: assignment.adviserUserId, label: adviserLabel(assignment.adviserUserId, data, userId) }))} />
+        <ParticipantActionPlan statusLine={<ActionPlanLine workspaceId={workspaceId} programmeId={selectedProgramme.id} participantId={participant.id} />} readOnly={!participant.active} workspaceId={workspaceId} userId={userId} onNavigationLockChange={setActionPlanLocked} programmeId={selectedProgramme.id} participantId={participant.id} assignableSpecialists={currentCaseload(participant, data).filter((assignment) => activeProgrammeAdvisers.some((adviser) => adviser.userId === assignment.adviserUserId)).map((assignment) => ({ userId: assignment.adviserUserId, label: adviserLabel(assignment.adviserUserId, data, userId) }))} staffLabel={(staffUserId) => adviserLabel(staffUserId, data, userId)} />
         <ParticipantOpportunityReview workspaceId={workspaceId} userId={userId} programmeId={selectedProgramme.id} participantId={participant.id} />
+        </div>
         <ParticipantRecord key={participant.id} readOnly={!participant.active} participant={participant} contactDetails={(openRequest) => <ParticipantContactDetails readOnly={!participant.active} workspaceId={workspaceId} programmeId={selectedProgramme.id} participantId={participant.id} openRequest={openRequest} refreshKey={contactRefreshKeys[participant.id] ?? 0} busy={busy || !!pending} pending={pending} feedback={renderSaveFeedback(`participant_contact:${participant.id}`)} onEditingChange={setContactEditing} onSave={(record, draft) => saveParticipantContact(participant, record, draft)} />} openRequest={openRecordRequest?.programmeId === selectedProgramme.id && openRecordRequest.participantId === participant.id ? openRecordRequest.sequence : 1} notes={programmeNotes.filter((note) => note.participantId === participant.id)} programme={selectedProgramme} data={data} userId={userId} noteDraft={noteDrafts[participant.id] ?? ''} notesReady={notesReady} notesError={notesError} busy={busy || !!pending} saving={busy && feedbackTarget === `participant_note:${participant.id}`} feedback={renderSaveFeedback(`participant_note:${participant.id}`)} keepNotesOpen={feedbackTarget === `participant_note:${participant.id}` && (!!pending || !!error || busy)} edit={() => editParticipant(participant)} setNote={(body) => setNoteDrafts((current) => ({ ...current, [participant.id]: body }))} saveNote={() => saveParticipantNote(participant)} />
         {participant.active && participantEdit && (isManager ? <form className="grid gap-3 md:grid-cols-3" data-save-target="participant" noValidate onSubmit={saveParticipant}><p className="col-span-full text-sm text-neutral-600">Use commas to separate jobs, skills or locations.</p>
           <Field label="Service user ID"><input disabled={busy || !!pending} readOnly={hasRevId(participantEdit.participantKey)} required className={inputClass} value={participantDraft.participantKey} onChange={(event) => setParticipantDraft({ ...participantDraft, participantKey: event.target.value })} /></Field>
@@ -833,14 +832,24 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
           <Field label="Proof of address reference (optional)"><input disabled={busy || !!pending} className={inputClass} value={participantDraft.residencyEvidenceReference} onChange={(event) => setParticipantDraft({ ...participantDraft, residencyEvidenceReference: event.target.value })} /></Field>
           <FormActions saveLabel="Save profile" addLabel="Add Service user" editing={!!participantEdit} saving={busy && feedbackTarget === 'participant'} busy={busy || !!pending} cancel={resetParticipant} />
         {renderSaveFeedback('participant')}</form> : <form className="mt-4 grid gap-3 md:grid-cols-2" data-save-target="participant" noValidate onSubmit={saveParticipant}><p className="col-span-full text-sm text-neutral-600">Use commas to separate jobs, skills or locations.</p><Field label="Known as"><input disabled={busy || !!pending} required className={inputClass} value={participantDraft.preferredName} onChange={(event) => setParticipantDraft({ ...participantDraft, preferredName: event.target.value })} /></Field><Field label="Jobs of interest"><input disabled={busy || !!pending} className={inputClass} value={participantDraft.desiredRoleKeys} onChange={(event) => setParticipantDraft({ ...participantDraft, desiredRoleKeys: event.target.value })} /></Field><Field label="Work skills"><input disabled={busy || !!pending} className={inputClass} value={participantDraft.skillKeys} onChange={(event) => setParticipantDraft({ ...participantDraft, skillKeys: event.target.value })} /></Field><Field label="Preferred work locations"><input disabled={busy || !!pending} className={inputClass} value={participantDraft.vacancySearchGeographyKeys} onChange={(event) => setParticipantDraft({ ...participantDraft, vacancySearchGeographyKeys: event.target.value })} /></Field><FormActions saveLabel="Save profile" editing saving={busy && feedbackTarget === 'participant'} busy={busy || !!pending} cancel={resetParticipant} />{renderSaveFeedback('participant')}</form>)}
+        {isManager && <div className="rev-outcomes-archive" aria-label="Service-user record status controls">
+          {participantStatusId !== participant.id ? <button type="button" className="btn-secondary" disabled={recordNavigationLocked} onClick={() => setParticipantStatusId(participant.id)}>{participant.active ? 'Archive Service user' : 'Reactivate Service user'}</button>
+            : <div role="group" aria-label={`Confirm ${participant.active ? 'archive' : 'reactivation'}`} className="space-y-2">
+              <p>{participant.active
+                ? `Archive ${participant.preferredName}? Notes, vocational answers, action plans and assignment history will remain. The record will become read-only and leave active caseloads.`
+                : `Reactivate ${participant.preferredName}? Saved history will remain. Employment Specialists who were removed or suspended will not regain access automatically.`}</p>
+              <button type="button" className="btn-primary" disabled={busy || !!pending} onClick={() => saveParticipantStatus(participant)}>{busy && feedbackTarget === 'participant_status' ? 'Saving...' : participant.active ? 'Confirm archive' : 'Confirm reactivation'}</button>
+              <button type="button" className="btn-secondary ml-2" disabled={busy || !!pending} onClick={() => setParticipantStatusId(null)}>Cancel</button>
+            </div>}
+          {renderSaveFeedback('participant_status')}
+        </div>}
       </section>)}
       </div>
 
-      {selectedProgramme && (isManager || isAdviser) && !participantEdit && <details className="card p-5" onToggle={(event) => { if (!event.currentTarget.open && feedbackTarget === 'participant' && (busy || pending)) event.currentTarget.open = true; }} open={feedbackTarget === 'participant' && (busy || !!pending || !!error || !!message)}>
-        <summary className="cursor-pointer font-semibold">New Service user</summary>
-        <h2 className="mt-3 text-xl font-semibold">Service users</h2>
+      {selectedProgramme && (isManager || isAdviser) && !participantEdit && <details className="card p-5 rev-outcomes-add" onToggle={(event) => { if (!event.currentTarget.open && feedbackTarget === 'participant' && (busy || pending)) event.currentTarget.open = true; setAddOpen(event.currentTarget.open); }} open={addOpen || (feedbackTarget === 'participant' && (busy || !!pending || !!error || !!message))}>
+        <summary className="cursor-pointer font-semibold">Add a person</summary>
         <form className="grid gap-3 md:grid-cols-3" data-save-target="participant" noValidate onSubmit={saveParticipant}><p className="col-span-full text-sm text-neutral-600">Use commas to separate jobs, skills or locations.</p>
-          <p className="col-span-full text-sm text-neutral-600">REV gives each new Service user their own ID number when you save.</p>
+          <p className="col-span-full text-sm text-neutral-600">REV gives them their own ID number when you save.</p>
           <Field label="Known as"><input disabled={busy || !!pending} required className={inputClass} value={participantDraft.preferredName} onChange={(event) => setParticipantDraft({ ...participantDraft, preferredName: event.target.value })} /></Field>
           <Field label="Case reference"><input disabled={busy || !!pending} required className={inputClass} value={participantDraft.caseReference} onChange={(event) => setParticipantDraft({ ...participantDraft, caseReference: event.target.value })} /></Field>
           <Field label="Jobs of interest"><input disabled={busy || !!pending} className={inputClass} value={participantDraft.desiredRoleKeys} onChange={(event) => setParticipantDraft({ ...participantDraft, desiredRoleKeys: event.target.value })} /></Field>
@@ -856,8 +865,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
       <div hidden={currentArea !== 'employers'} className="space-y-6">
       {selectedProgramme && canMaintainEmployerRecords && (
         <>
-          <h2 className="text-xl font-semibold">Employers and contacts</h2>
-          <ProgrammeEmployerEngagement
+                    <ProgrammeEmployerEngagement
             key={`${workspaceId}:${selectedProgramme.id}`}
             workspaceId={workspaceId}
             userId={userId}
@@ -872,7 +880,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             onNavigationLockChange={setEmployerLocked}
           />
           <details className="card space-y-6 p-5" open={employerListOpen || !!employerEdit || !!contactEdit || ['employer', 'contact'].includes(feedbackTarget)} onToggle={(event) => { if (!event.currentTarget.open && (!!employerEdit || !!contactEdit || (['employer', 'contact'].includes(feedbackTarget) && (busy || !!pending)))) event.currentTarget.open = true; setEmployerListOpen(event.currentTarget.open); }}>
-          <summary className="cursor-pointer font-semibold">Employer list and contacts ({programmeEmployers.length})</summary>
+          <summary className="cursor-pointer font-semibold">Add or edit employers and contacts</summary>
           <RecordSection formLocked={feedbackTarget === 'employer' && (busy || !!pending)} formLabel="Add employer" formOpen={!!employerEdit || (feedbackTarget === 'employer' && (busy || !!pending || !!error || !!message))} title="Employers" empty="No employers have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="employer" noValidate onSubmit={saveEmployer}>
             <Field label="Employer reference (for example, EMP-001)"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.employerKey} onChange={(event) => setEmployerDraft({ ...employerDraft, employerKey: event.target.value })} /></Field>
             <Field label="Employer name"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.displayName} onChange={(event) => setEmployerDraft({ ...employerDraft, displayName: event.target.value })} /></Field>
@@ -912,13 +920,33 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
       <div hidden={currentArea !== 'jobs'} className="space-y-6">
         {selectedProgramme && canMaintainEmployerRecords && (
           <>
+          <RecordSection formLocked={feedbackTarget === 'vacancy' && (busy || !!pending)} formLabel="Add a job" formOpen={!!vacancyEdit || (feedbackTarget === 'vacancy' && (busy || !!pending || !!error || !!message))} title="Your jobs" empty="No jobs yet. Add one, or paste a job advert below." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="vacancy" noValidate onSubmit={saveVacancy}>
+            <Field label="Employer"><select disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.employerId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerId: event.target.value, employerContactId: '' })}><option value="">Select employer</option>{programmeEmployers.map((employer) => <option key={employer.id} value={employer.id}>{employer.displayName}</option>)}</select></Field>
+            <Field label="Employer contact"><select disabled={busy || !!pending} className={inputClass} value={vacancyDraft.employerContactId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerContactId: event.target.value })}><option value="">No contact selected</option>{programmeContacts.filter((contact) => contact.employerId === vacancyDraft.employerId).map((contact) => <option key={contact.id} value={contact.id}>{contact.preferredName}</option>)}</select></Field>
+            <Field label="Vacancy reference (for example, VAC-001)"><input disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.vacancyKey} onChange={(event) => setVacancyDraft({ ...vacancyDraft, vacancyKey: event.target.value })} /></Field>
+            <Field label="Vacancy title"><input disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.title} onChange={(event) => setVacancyDraft({ ...vacancyDraft, title: event.target.value })} /></Field>
+            <Field label="Work area reference"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.workGeographyKey} onChange={(event) => setVacancyDraft({ ...vacancyDraft, workGeographyKey: event.target.value })} /></Field>
+            <Field label="Required skills (comma separated)"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.requiredSkillKeys} onChange={(event) => setVacancyDraft({ ...vacancyDraft, requiredSkillKeys: event.target.value })} /></Field>
+            <Field label="Helpful skills (comma separated)"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.desiredSkillKeys} onChange={(event) => setVacancyDraft({ ...vacancyDraft, desiredSkillKeys: event.target.value })} /></Field>
+            <FormActions editing={!!vacancyEdit} saving={busy && feedbackTarget === 'vacancy'} busy={busy || !!pending} cancel={resetVacancy} />
+          {renderSaveFeedback('vacancy')}</form>}>
+            {programmeVacancies.map((vacancy) => <RecordRow key={vacancy.id} title={vacancy.title} detail={vacancy.workGeographyKey ? `Work area: ${vacancy.workGeographyKey}` : 'Work area needs review'} edit={() => editVacancy(vacancy)} fields={[
+              ['Job opportunity reference', vacancy.vacancyKey], ['Employer', programmeEmployers.find((employer) => employer.id === vacancy.employerId)?.displayName],
+              ['Employer contact', programmeContacts.find((contact) => contact.id === vacancy.employerContactId)?.preferredName],
+              ['Work area', vacancy.workGeographyKey], ['Published pay', vacancy.publishedPay], ['Published shifts', vacancy.publishedShifts],
+              ['Required skills', vacancy.requiredSkillKeys], ['Helpful skills', vacancy.desiredSkillKeys], ['Stated closing date', vacancy.closingDate],
+              ['Source URL', vacancy.sourceUrl], ['Date added', vacancy.sourceAddedAt?.slice(0, 10)], ['Source advert wording', vacancy.sourceText],
+              ['Verification', vacancy.sourceText ? 'Not independently verified' : null],
+              ['Record status', vacancy.active ? 'Active' : 'Inactive'],
+            ]} />)}
+          </RecordSection>
           <section className="card p-5">
-            <h2 className="text-xl font-semibold">Import a reviewed job advert</h2>
-            <p className="mt-1 text-sm text-neutral-600">Paste the advert, then record only what it states. REV does not fetch the URL, extract details automatically or independently verify the vacancy.</p>
-            <details className="mt-4" open={jobAdvertReview || feedbackTarget === 'job_advert_import'} onToggle={(event) => {
+            <h2 className="sr-only">Add from a job advert</h2>
+            <details open={jobAdvertReview || feedbackTarget === 'job_advert_import'} onToggle={(event) => {
               if (!event.currentTarget.open && (jobAdvertReview || (feedbackTarget === 'job_advert_import' && (busy || !!pending)))) event.currentTarget.open = true;
             }}>
-              <summary className="cursor-pointer font-medium">Paste and review job advert</summary>
+              <summary className="cursor-pointer font-medium">Paste a job advert</summary>
+              <p className="mt-1 text-sm text-neutral-600">Record only what the advert says. REV doesn’t check that the job is real.</p>
               <form className="mt-3 grid gap-3 md:grid-cols-3" data-save-target="job_advert_import" noValidate onSubmit={reviewJobAdvert}>
                 {!jobAdvertReview ? <>
                   <div className="md:col-span-3"><Field label="Job advert text"><textarea disabled={busy || !!pending} required maxLength={20000} rows={10} className={inputClass} value={jobAdvertDraft.sourceText} onChange={(event) => setJobAdvertDraft({ ...jobAdvertDraft, sourceText: event.target.value })} /></Field></div>
@@ -950,29 +978,13 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
               </form>
             </details>
           </section>
-          <RecordSection formLocked={feedbackTarget === 'vacancy' && (busy || !!pending)} formLabel="Add job opportunity" formOpen={!!vacancyEdit || (feedbackTarget === 'vacancy' && (busy || !!pending || !!error || !!message))} title="Job opportunities" empty="No Job opportunities have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="vacancy" noValidate onSubmit={saveVacancy}>
-            <Field label="Employer"><select disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.employerId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerId: event.target.value, employerContactId: '' })}><option value="">Select employer</option>{programmeEmployers.map((employer) => <option key={employer.id} value={employer.id}>{employer.displayName}</option>)}</select></Field>
-            <Field label="Employer contact"><select disabled={busy || !!pending} className={inputClass} value={vacancyDraft.employerContactId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerContactId: event.target.value })}><option value="">No contact selected</option>{programmeContacts.filter((contact) => contact.employerId === vacancyDraft.employerId).map((contact) => <option key={contact.id} value={contact.id}>{contact.preferredName}</option>)}</select></Field>
-            <Field label="Vacancy reference (for example, VAC-001)"><input disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.vacancyKey} onChange={(event) => setVacancyDraft({ ...vacancyDraft, vacancyKey: event.target.value })} /></Field>
-            <Field label="Vacancy title"><input disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.title} onChange={(event) => setVacancyDraft({ ...vacancyDraft, title: event.target.value })} /></Field>
-            <Field label="Work area reference"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.workGeographyKey} onChange={(event) => setVacancyDraft({ ...vacancyDraft, workGeographyKey: event.target.value })} /></Field>
-            <Field label="Required skills (comma separated)"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.requiredSkillKeys} onChange={(event) => setVacancyDraft({ ...vacancyDraft, requiredSkillKeys: event.target.value })} /></Field>
-            <Field label="Helpful skills (comma separated)"><input disabled={busy || !!pending} className={inputClass} value={vacancyDraft.desiredSkillKeys} onChange={(event) => setVacancyDraft({ ...vacancyDraft, desiredSkillKeys: event.target.value })} /></Field>
-            <FormActions editing={!!vacancyEdit} saving={busy && feedbackTarget === 'vacancy'} busy={busy || !!pending} cancel={resetVacancy} />
-          {renderSaveFeedback('vacancy')}</form>}>
-            {programmeVacancies.map((vacancy) => <RecordRow key={vacancy.id} title={vacancy.title} detail={vacancy.workGeographyKey ? `Work area: ${vacancy.workGeographyKey}` : 'Work area needs review'} edit={() => editVacancy(vacancy)} fields={[
-              ['Job opportunity reference', vacancy.vacancyKey], ['Employer', programmeEmployers.find((employer) => employer.id === vacancy.employerId)?.displayName],
-              ['Employer contact', programmeContacts.find((contact) => contact.id === vacancy.employerContactId)?.preferredName],
-              ['Work area', vacancy.workGeographyKey], ['Published pay', vacancy.publishedPay], ['Published shifts', vacancy.publishedShifts],
-              ['Required skills', vacancy.requiredSkillKeys], ['Helpful skills', vacancy.desiredSkillKeys], ['Stated closing date', vacancy.closingDate],
-              ['Source URL', vacancy.sourceUrl], ['Date added', vacancy.sourceAddedAt?.slice(0, 10)], ['Source advert wording', vacancy.sourceText],
-              ['Verification', vacancy.sourceText ? 'Not independently verified' : null],
-              ['Record status', vacancy.active ? 'Active' : 'Inactive'],
-            ]} />)}
-          </RecordSection>
           </>
         )}
       </div>
+
+      {ready && isManager && <nav className="rev-outcomes-manage" aria-label="Team and settings">
+        {[['team', 'Team'], ['vocational', 'Profile questions'], ['settings', 'Settings']].map(([key, label]) => <button key={key} type="button" aria-current={currentArea === key ? 'page' : undefined} disabled={recordNavigationLocked && currentArea !== key} onClick={() => changeArea(key as ProgrammeArea)}>{label}</button>)}
+      </nav>}
 
       {!isManager && !isAdviser && ready && <div className="card space-y-3 p-6 text-neutral-700" role="status">
         <h2 className="font-semibold">Programme access needs to be assigned</h2>
@@ -984,7 +996,9 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
   );
 }
 
-function CompactCaseload({ workspaceId, programmeId, participants, visible, totalMatches, data, userId, search, onSearch, page, pages, setPage, selectedId, locked, openRecord, vocationalRefreshKeys }: {
+function CompactCaseload({ title, tools, total, onAssign, onAdd, onStatus, statuses, workspaceId, programmeId, participants, visible, totalMatches, data, userId, search, onSearch, page, pages, setPage, selectedId, locked, openRecord, vocationalRefreshKeys }: {
+  title: string; tools: React.ReactNode; total: number; onAssign?: () => void; onAdd: () => void;
+  onStatus: (participantId: string, status: VocationalStatus) => void; statuses: Record<string, VocationalStatus>;
   workspaceId: string; programmeId: string;
   participants: ProgrammeHubParticipant[]; visible: ProgrammeHubParticipant[]; totalMatches: number;
   data: ProgrammeHubData; userId: string; search: string; onSearch: (value: string) => void;
@@ -992,45 +1006,36 @@ function CompactCaseload({ workspaceId, programmeId, participants, visible, tota
   openRecord: (participant: ProgrammeHubParticipant) => void;
   vocationalRefreshKeys: Record<string, number>;
 }) {
-  const unassigned = participants.filter((participant) => currentCaseload(participant, data).length === 0).length;
-  // Employment outcomes are not yet available in the Programme Hub data contract.
-  // Do not infer verified work, job readiness or a percentage from unrelated fields.
-  const [showHelp, setShowHelp] = useState(false);
-  return <section className="rev-outcomes-summary mt-5 border-t border-neutral-200 pt-5" aria-label="Caseload overview">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h3 className="text-xl font-semibold">Caseload summary</h3><p className="mt-1 text-base text-neutral-600">Employment progress dashboard</p></div>
-      <button type="button" className="btn-secondary" aria-expanded={showHelp} onClick={() => setShowHelp((value) => !value)}>Help</button>
-    </div>
-    {showHelp && <p className="mt-3 rounded-lg bg-neutral-50 p-3 text-base text-neutral-700">Employment journey progress will be calculated from verified milestones. Until job-start and readiness evidence is connected, REV will not guess percentages or mark anyone as in work. Vocational assessment progress remains visible separately.</p>}
-    <div className="rev-outcomes-metrics mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3" role="group" aria-label="Caseload totals">
-      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"><p className="text-3xl font-bold">{participants.length}</p><p className="mt-1 text-base">Service users</p></div>
-      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"><p className="text-xl font-semibold text-neutral-600">Not tracked</p><p className="mt-1 text-base">Job ready</p></div>
-      <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4"><p className="text-xl font-semibold text-neutral-600">Not tracked</p><p className="mt-1 text-base">In work</p></div>
-    </div>
-    <div className="mt-5 flex flex-wrap items-center justify-between gap-2"><h4 className="text-lg font-semibold">Caseload progress</h4><span className="text-sm text-neutral-600">Search - Filter - Export</span></div>
-    <p className="mt-1 text-base text-neutral-600">{participants.length} {participants.length === 1 ? 'Service user' : 'Service users'}{unassigned ? ` - ${unassigned} unassigned` : participants.length ? ' - All assigned' : ''}</p>
-    <label className="mt-4 block text-base font-medium">Search caseload<input className={`${inputClass} mt-2`} value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Name, case reference or ES" /></label>
-    {visible.length === 0 ? <p className="mt-4 text-base text-neutral-600">{search.trim() ? 'No Service users match this search.' : 'No Service users match the selected caseload filters.'}</p>
-      : <ul className="rev-outcomes-caseload-list mt-4 space-y-3">{visible.map((participant) => {
+  const unassigned = participants.filter((participant) => participant.active && currentCaseload(participant, data).length === 0).length;
+  const unfinished = visible.find((participant) => participant.active && statuses[participant.id]?.questionnaire && statuses[participant.id].status !== 'completed');
+  const next = total === 0 ? { text: 'Add your first person', button: 'Add a person', go: onAdd }
+    : onAssign && unassigned ? { text: unassigned === 1 ? '1 person needs an Employment Specialist' : `${unassigned} people need an Employment Specialist`, button: 'Choose one', go: onAssign }
+      : unfinished ? { text: `${statuses[unfinished.id].status === 'in_progress' ? 'Finish' : 'Start'} ${unfinished.preferredName}’s profile`, button: 'Open', go: () => openRecord(unfinished) }
+        : null;
+  const searchBox = <label className="mt-3 block text-sm font-medium">Search people<input className={`${inputClass} mt-1`} value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Name, case reference or ES" /></label>;
+  return <section className="rev-outcomes-summary" aria-label="Caseload overview">
+    {next && <div className="rev-outcomes-next" role="group" aria-label="Do this next"><div><p>Do this next</p><h2>{next.text}</h2></div><button type="button" className="btn-primary" disabled={locked} onClick={next.go}>{next.button}</button></div>}
+    <h2 className="rev-outcomes-title">{title}</h2>
+    {total > 5 && searchBox}
+    {visible.length === 0 ? <p className="mt-3 text-neutral-600">{search.trim() ? 'No one matches this search.' : total === 0 ? 'No one here yet.' : 'No one matches these filters.'}</p>
+      : <ul className="rev-outcomes-people">{visible.map((participant) => {
         const assignments = currentCaseload(participant, data);
-        return <li key={participant.id} className={`rev-outcomes-caseload-row rounded-xl border border-neutral-200 p-4${selectedId === participant.id ? ' rev-outcomes-caseload-selected' : ''}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><p className="text-lg font-semibold">{participant.preferredName}: {participant.caseReference}{!participant.active ? ' - Archived' : ''}</p></div>
-            <button type="button" className="btn-secondary" aria-label="Open Service-user record" aria-pressed={selectedId === participant.id} disabled={locked} onClick={() => openRecord(participant)}>{selectedId === participant.id ? 'Viewing' : 'Open record'}</button>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><p className="text-base font-medium">Employment journey</p><span className="text-base text-neutral-600">Not yet tracked</span></div>
-          <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-label={`Employment journey for ${participant.preferredName}: no verified progress data available`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}><div className="h-full w-0 bg-blue-600" /></div>
-          <p className="mt-2 text-base text-neutral-600">Outcome not yet recorded</p>
-          <div className="mt-3 border-t border-neutral-100 pt-3"><VocationalStatusPanel workspaceId={workspaceId} programmeId={programmeId} participantId={participant.id} compact refresh={vocationalRefreshKeys[participant.id] ?? 0} /></div>
-          <p className="mt-2 text-base text-neutral-600">{assignments.length ? `Assigned to ${assignments.map((assignment) => adviserLabel(assignment.adviserUserId, data, userId)).join(', ')}` : 'No active Employment Specialist assigned.'}</p>
+        return <li key={participant.id} className={selectedId === participant.id ? 'rev-outcomes-caseload-selected' : undefined}>
+          <div><p className="font-semibold">{participant.preferredName}{!participant.active ? ' - Archived' : ''}</p>
+            <p className="text-sm text-neutral-600">{participant.participantKey}, <span>{participant.caseReference}</span></p>
+            <VocationalStatusPanel line workspaceId={workspaceId} programmeId={programmeId} participantId={participant.id} refresh={vocationalRefreshKeys[participant.id] ?? 0} onStatus={onStatus} />
+            {statuses[participant.id]?.status === 'completed' && <ActionPlanLine prefix="Action plan: " workspaceId={workspaceId} programmeId={programmeId} participantId={participant.id} />}
+            {assignments.length === 0 ? <p className="text-sm text-amber-800">No active Employment Specialist assigned.</p> : assignments.some((assignment) => assignment.adviserUserId !== userId) && <p className="text-sm text-neutral-600">Assigned to {assignments.map((assignment) => adviserLabel(assignment.adviserUserId, data, userId)).join(', ')}</p>}</div>
+          <button type="button" className="rev-outcomes-open" aria-label={`Open ${participant.preferredName}`} aria-pressed={selectedId === participant.id} disabled={locked} onClick={() => openRecord(participant)}>Open</button>
         </li>;
       })}</ul>}
-    {totalMatches > 0 && <nav className="mt-4 flex flex-wrap items-center gap-3 text-base" aria-label="Caseload pages">
+    {totalMatches > 0 && <nav className={`mt-4 flex flex-wrap items-center gap-3 text-base${pages < 2 ? ' rev-closed' : ''}`} aria-label="Caseload pages">
       <span>{(page - 1) * 10 + 1}-{Math.min(page * 10, totalMatches)} of {totalMatches}</span>
       <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
       <span>Page {page} of {pages}</span>
       <button type="button" className="btn-secondary" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
     </nav>}
+    <details className="rev-outcomes-row"><summary>{total > 5 ? 'Filter or export' : 'Find, filter or export'}</summary>{total <= 5 && searchBox}{tools}</details>
   </section>;
 }
 
@@ -1051,7 +1056,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <label className="block text-sm font-medium text-neutral-700">{label}<span className="mt-1 block">{children}</span></label>;
 }
 function RecordSection({ title, empty, form, children, formLabel, formOpen, formLocked }: { title: string; empty: string; form: React.ReactNode; children: React.ReactNode; formLabel: string; formOpen: boolean; formLocked: boolean }) {
-  return <section className="card p-5"><h2 className="text-xl font-semibold">{title}</h2><details className="mt-4" open={formOpen} onToggle={(event) => { if (!event.currentTarget.open && formLocked) event.currentTarget.open = true; }}><summary className="cursor-pointer font-medium">{formLabel}</summary><div className="mt-3">{form}</div></details><div className="mt-5 space-y-2">{Children.count(children) ? children : <p className="text-sm text-neutral-600">{empty}</p>}</div></section>;
+  return <section className="card p-5"><h2 className="text-xl font-semibold">{title}</h2><div className="mt-3 space-y-2">{Children.count(children) ? children : <p className="text-sm text-neutral-600">{empty}</p>}</div><details className="rev-outcomes-add mt-4" open={formOpen} onToggle={(event) => { if (!event.currentTarget.open && formLocked) event.currentTarget.open = true; }}><summary className="cursor-pointer font-medium">{formLabel}</summary><div className="mt-3">{form}</div></details></section>;
 }
 type DetailValue = string | string[] | null | undefined;
 function DetailFields({ fields }: { fields: Array<[string, DetailValue]> }) {
@@ -1142,40 +1147,19 @@ function ParticipantRecord({
   const profileRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     if (!openRequest) return;
-    if (profileRef.current) profileRef.current.open = true;
     setNotesOpen(true);
     recordRef.current?.focus({ preventScroll: true });
     const scrollTarget = recordRef.current?.closest('.rev-outcomes-record') ?? recordRef.current;
     scrollTarget?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [openRequest]);
   const notesDisclosureOpen = notesOpen || !!noteDraft.trim() || keepNotesOpen;
-  return <article ref={recordRef} tabIndex={-1} aria-label={`${participant.preferredName} - ${programme.name} record`} className="rev-outcomes-participant rounded border border-neutral-200 p-4 focus:outline-none focus:ring-2 focus:ring-primary-500">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h3 className="font-semibold">{participant.preferredName}</h3>
-        <p className="text-sm text-neutral-600">Case reference: {participant.caseReference}</p>
-        <p className="text-sm text-neutral-600">Programme: {programme.name}</p>
-        <p className="text-sm text-amber-800">{participant.residencyEvidenceReference ? 'Address evidence recorded. Programme eligibility still needs checking.' : 'No address evidence recorded. Programme eligibility has not been confirmed.'}</p>
-      </div>
-      <div className="flex flex-wrap gap-2">
-      {!readOnly && <button className="btn-secondary focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={busy} onClick={edit}>Edit profile</button>}</div>
-    </div>
-    <CaseloadDetails participant={participant} data={data} userId={userId} programme={programme} />
-    <details ref={profileRef} className="mt-3"><summary className="cursor-pointer font-medium text-primary-700">Employment profile</summary>
-      <DetailFields fields={[
-        ['Service user ID', participant.participantKey], ['Case reference', participant.caseReference],
-        ['Jobs of interest', participant.desiredRoleKeys], ['Work skills', participant.skillKeys],
-        ['Preferred work locations', participant.vacancySearchGeographyKeys], ['Proof of address reference (optional)', participant.residencyEvidenceReference],
-        ['Record status', participant.active ? 'Active' : 'Archived'],
-      ]} />
-    </details>
-    {contactDetails(openRequest)}
-    <details className="mt-4 border-t border-neutral-200 pt-4" open={notesDisclosureOpen} onToggle={(event) => { if (!event.currentTarget.open && (noteDraft.trim() || keepNotesOpen)) event.currentTarget.open = true; setNotesOpen(event.currentTarget.open); }}>
-      <summary className="cursor-pointer font-medium">Case notes ({notesError ? 'could not load' : !notesReady ? 'loading' : notes.length}){!notesError && notesReady && notes[0] ? ` - Latest: ${formatProgrammeDate(notes[0].createdAt, programme.timezone)}` : ''}</summary>
+  return <article ref={recordRef} tabIndex={-1} aria-label={`${participant.preferredName} - ${programme.name} record`} className="rev-outcomes-participant">
+    <details className="rev-outcomes-row" open={notesDisclosureOpen} onToggle={(event) => { if (!event.currentTarget.open && (noteDraft.trim() || keepNotesOpen)) event.currentTarget.open = true; setNotesOpen(event.currentTarget.open); }}>
+      <summary>Notes ({notesError ? 'could not load' : !notesReady ? 'loading' : notes.length}){!notesError && notesReady && notes[0] ? ` - Latest: ${formatProgrammeDate(notes[0].createdAt, programme.timezone)}` : ''}</summary>
       <p className="mt-1 text-xs text-neutral-600">Record employment-support facts, agreed actions and relevant progress. Avoid diagnoses and unnecessary sensitive details.</p>
       {notesError && <p className="mt-2 text-sm text-amber-800">{notesError}</p>}
       {!notesError && !notesReady && <p className="mt-2 text-sm text-neutral-600">Loading notes...</p>}
-      {!notesError && notesReady && notes.length === 0 && <p className="mt-2 text-sm text-neutral-600">No notes have been added to this participant's {programme.name} record.</p>}
+      {!notesError && notesReady && notes.length === 0 && <p className="mt-2 text-sm text-neutral-600">No notes yet.</p>}
       {!notesError && notes.length > 0 && <ol className="rev-outcomes-notes mt-3 space-y-2">{notes.map((note) => <li key={note.id} className="rounded bg-neutral-50 p-3 text-sm">
         <p className="whitespace-pre-wrap text-neutral-800">{note.body}</p>
         <p className="mt-1 text-xs text-neutral-500">{formatProgrammeDate(note.createdAt, programme.timezone)} - {adviserLabel(note.authorUserId, data, userId)}</p>
@@ -1186,6 +1170,18 @@ function ParticipantRecord({
       {!readOnly && !notesError && !noteDraft.trim() && <p className="mt-1 text-xs text-neutral-600">Write a case note before saving.</p>}
       {!readOnly && <button type="button" className="btn-primary mt-2 focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={!!notesError || busy || !noteDraft.trim()} onClick={saveNote}>{saving ? 'Saving...' : 'Save case note'}</button>}
       {feedback}
+    </details>
+    {contactDetails(0)}
+    <details ref={profileRef} className="rev-outcomes-row"><summary>About {participant.preferredName}</summary>
+      <CaseloadDetails participant={participant} data={data} userId={userId} programme={programme} />
+      <DetailFields fields={[
+        ['Service user ID', participant.participantKey], ['Case reference', participant.caseReference],
+        ['Jobs of interest', participant.desiredRoleKeys], ['Work skills', participant.skillKeys],
+        ['Preferred work locations', participant.vacancySearchGeographyKeys], ['Proof of address reference (optional)', participant.residencyEvidenceReference],
+        ['Record status', participant.active ? 'Active' : 'Archived'],
+      ]} />
+      <p className="mt-3 text-sm text-amber-800">{participant.residencyEvidenceReference ? 'Address evidence recorded. Programme eligibility still needs checking.' : 'No address evidence recorded. Programme eligibility has not been confirmed.'}</p>
+      {!readOnly && <button className="btn-secondary mt-3 disabled:cursor-not-allowed" disabled={busy} onClick={edit}>Edit profile</button>}
     </details>
   </article>;
 }

@@ -56,11 +56,11 @@ export function ParticipantContactDetails({ workspaceId, programmeId, participan
     setEditing(true);
   }, [relevantPending]);
   const fields: Array<[keyof ParticipantContactDraft, string, number]> = [['phone','Phone number',40],['email','Email address',320],['addressLine1','Address line 1',200],['addressLine2','Address line 2',200],['town','Town or city',120],['postcode','UK postcode',8]];
-  return <details className="mt-4 border-t border-neutral-200 pt-4" open={opened || !!relevantPending} onToggle={(event) => {
+  return <details className="rev-outcomes-row" open={opened || !!relevantPending} onToggle={(event) => {
     if (!event.currentTarget.open && (editing || relevantPending)) event.currentTarget.open = true;
     setOpened(event.currentTarget.open);
   }}>
-    <summary className="cursor-pointer font-medium">Contact details</summary>
+    <summary>Contact details</summary>
     {!loaded && <p className="mt-2 text-sm">Loading contact details...</p>}
     {error && <div className="mt-2 text-sm" role="alert">{error}<button type="button" className="btn-secondary ml-2" onClick={() => setReload((value) => value + 1)}>Retry loading</button></div>}
     {loaded && !error && !editing && <div className="mt-3">

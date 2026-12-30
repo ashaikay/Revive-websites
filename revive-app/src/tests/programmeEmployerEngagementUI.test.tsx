@@ -98,7 +98,7 @@ afterEach(() => {
 async function renderEngagement(element: React.ReactElement) {
   const result = render(element);
   fireEvent.click(await screen.findByText('Find employers', { selector: 'summary' }));
-  fireEvent.click(screen.getByText('Employer outreach', { selector: 'summary' }));
+  fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
   return result;
 }
 
@@ -140,7 +140,7 @@ describe('Programme Hub employer discovery and engagement', () => {
     if (!card) throw new Error('Result card missing');
     expect(within(card).getByText(/Verified fact/)).toBeVisible();
     expect(within(card).getByText(/Unknown/)).toBeVisible();
-    fireEvent.click(within(card).getByRole('button', { name: 'SAVE EMPLOYER TO PROGRAMME' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Save employer' }));
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledWith('rev-programme-employer-engagement-save', {
       body: expect.objectContaining({
         operation: 'discovery_employer', workspaceId, programmeId,
@@ -175,12 +175,26 @@ describe('Programme Hub employer discovery and engagement', () => {
 
   it('shows validation for an empty manual-history submission without retaining a request', async () => {
     await renderEngagement(<ProgrammeEmployerEngagement {...props(programme(), [employer])} />);
-    const history = (await screen.findByRole('heading', { name: 'Record engagement history' })).closest('form');
+    const history = (await screen.findByText('Record a call or meeting', { selector: 'summary' })).closest('details');
     if (!history) throw new Error('Engagement history form missing');
-    fireEvent.click(within(history).getByRole('button', { name: 'ADD MANUAL HISTORY' }));
+    fireEvent.click(within(history).getByRole('button', { name: 'Save record' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Describe what happened before adding engagement history.');
     expect(mocks.invoke.mock.calls.filter(([name]) => name === 'rev-programme-employer-engagement-save')).toHaveLength(0);
     expect(window.sessionStorage.getItem(`rev-programme-employer-save:${workspaceId}:${userId}:${programmeId}`)).toBeNull();
+  });
+
+  it('opens one employer as its own page and goes back to the list', async () => {
+    await renderEngagement(<ProgrammeEmployerEngagement {...props(programme(), [employer])} />);
+    const list = await screen.findByRole('region', { name: 'Your employers' });
+    const page = screen.getByText('Calls, meetings and next step').closest('.rev-outcomes-employer')!;
+    expect(page).toHaveClass('rev-closed');
+    expect(list).not.toHaveClass('rev-closed');
+    fireEvent.click(within(list).getByRole('button', { name: `Open ${employer.displayName}` }));
+    expect(page).not.toHaveClass('rev-closed');
+    expect(list).toHaveClass('rev-closed');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your employers' }));
+    expect(page).toHaveClass('rev-closed');
+    expect(list).not.toHaveClass('rev-closed');
   });
 
   it('retains and retries the exact engagement plan after an unconfirmed save', async () => {
@@ -190,17 +204,17 @@ describe('Programme Hub employer discovery and engagement', () => {
     });
     const originalImplementation = mocks.invoke.getMockImplementation();
     await renderEngagement(<ProgrammeEmployerEngagement {...props(programme(), [employer])} />);
-    await screen.findByRole('heading', { name: 'Employer engagement workspace' });
+    await screen.findByRole('heading', { name: 'Calls, meetings and next step' });
     mocks.invoke.mockImplementation(async (name: string, { body }: { body: Record<string, unknown> }) => {
       if (name === 'rev-programme-employer-engagement-save') {
         return { data: null, error: { context: new Response(JSON.stringify({ error: 'denied' }), { status: 409 }) } };
       }
       return originalImplementation?.(name, { body });
     });
-    const plan = screen.getByRole('button', { name: 'SAVE ENGAGEMENT PLAN' }).closest('form');
+    const plan = screen.getByRole('button', { name: 'Save next step' }).closest('form');
     if (!plan) throw new Error('Engagement plan form missing');
     fireEvent.change(within(plan).getByLabelText('Next action'), { target: { value: 'Call the employer on Friday' } });
-    fireEvent.click(within(plan).getByRole('button', { name: 'SAVE ENGAGEMENT PLAN' }));
+    fireEvent.click(within(plan).getByRole('button', { name: 'Save next step' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('save not confirmed');
     const firstSave = mocks.invoke.mock.calls.find(([name]) => name === 'rev-programme-employer-engagement-save')?.[1].body;
     expect(firstSave).toBeTruthy();
@@ -253,10 +267,10 @@ describe('Programme Hub employer discovery and engagement', () => {
     expect(screen.queryByRole('button', { name: /^send/i })).toBeNull();
   });
   it.each([
-    ['SAVE ENGAGEMENT PLAN', 'engagement', 'Employer engagement plan saved.'],
-    ['ADD MANUAL HISTORY', 'engagement_event', 'Engagement history added as a manual record. Nothing was sent by REV.'],
-    ['SAVE PROGRAMME OFFER', 'outreach_settings', 'Programme offer summary saved.'],
-    ['SAVE REVIEWED DRAFT', 'draft_revision', 'Outreach draft revision saved. Nothing was sent.'],
+    ['Save next step', 'engagement', 'Employer engagement plan saved.'],
+    ['Save record', 'engagement_event', 'Engagement history added as a manual record. Nothing was sent by REV.'],
+    ['Save offer', 'outreach_settings', 'Programme offer summary saved.'],
+    ['Save email', 'draft_revision', 'Outreach draft revision saved. Nothing was sent.'],
   ])('shows saving and confirmation inside the %s form', async (buttonName, operation, confirmation) => {
     const draftId = '77777777-7777-4777-8777-777777777777';
     mocks.rows.programme_hub_employer_outreach_drafts = [{ id: draftId, root_draft_id: draftId, workspace_id: workspaceId, programme_id: programmeId, employer_id: employerId, employer_contact_id: null, revision: 1, subject: 'Introduction', body: 'Our programme helps local employers with suitable introductions.', status: 'prepared_not_sent', current: true, created_at: '2026-10-10T00:00:00.000Z' }];
@@ -281,7 +295,7 @@ describe('Programme Hub employer discovery and engagement', () => {
 
   it('keeps short-offer validation next to the offer button without invoking a save', async () => {
     await renderEngagement(<ProgrammeEmployerEngagement {...props()} />);
-    const button = await screen.findByRole('button', { name: 'SAVE PROGRAMME OFFER' });
+    const button = await screen.findByRole('button', { name: 'Save offer' });
     const form = button.closest('form')!;
     fireEvent.change(within(form).getByLabelText('Programme offer for employer outreach'), { target: { value: 'Too short' } });
     fireEvent.click(button);

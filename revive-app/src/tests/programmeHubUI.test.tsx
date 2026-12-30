@@ -72,6 +72,9 @@ vi.mock('@/services/programmeCaseloadReporting', async (importOriginal) => {
 
 import { ProgrammeHubModule } from '@/components/ProgrammeHubModule';
 
+/** The Open button on a person's row. */
+const openPerson = /^Open (?!vocational|action)/;
+
 it('regression: older completed assessment plus newer incomplete questionnaire keeps caseload and selected status labelled and preserves assigned ES answers', async () => {
   setRows('member', true);
   const questions = [{ id: 'goal', label: 'Preferred work', type: 'short_text', required: true, sensitive: false }];
@@ -101,12 +104,12 @@ it('regression: older completed assessment plus newer incomplete questionnaire k
   });
   await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />);
   const overview = within(screen.getByLabelText('Caseload overview'));
-  expect(await overview.findByText('Current questionnaire: In progress')).toBeVisible();
-  expect(overview.queryByText(/Current questionnaire: Completed/)).toBeNull();
-  expect(overview.getByText(/Earlier completed assessment: Earlier employment questionnaire - version 1/)).toBeVisible();
+  expect(await overview.findByText('New profile questions to answer: 1 of 2 done')).toBeVisible();
+  expect(overview.queryByText('Profile finished')).toBeNull();
+  expect(overview.getByText('Finish Alex’s profile')).toBeVisible();
   const overviewReads = () => mocks.rpc.mock.calls.filter(([name]) => name === 'rev_voc_assessment_status').length;
   const initialReads = overviewReads();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Service-user record' }));
+  fireEvent.click(screen.getByRole('button', { name: openPerson }));
   fireEvent.click(screen.getByRole('button', { name: 'Open vocational profile' }));
   const record = within(screen.getByLabelText('Selected Service-user record'));
   expect(await record.findByText('Current questionnaire: In progress')).toBeVisible();
@@ -129,7 +132,7 @@ it('regression: older completed assessment plus newer incomplete questionnaire k
   expect(record.getByLabelText('Preferred work (required)')).toHaveValue('Earlier saved answer');
   expect(record.getByLabelText('Preferred work (required)')).toBeDisabled();
   expect(record.queryByRole('button', { name: 'Mark completed' })).toBeNull();
-  expect(overview.getByText('Current questionnaire: In progress')).toBeVisible();
+  expect(overview.getByText('New profile questions to answer: 1 of 2 done')).toBeVisible();
   fireEvent.change(record.getByLabelText('Published questionnaire version'), { target: { value: 'current-snapshot' } });
   await record.findByText('Current questionnaire: In progress');
   fireEvent.click(record.getByRole('button', { name: /Employment goals/ }));
@@ -218,33 +221,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const areaLabels: Record<string, string> = { Caseload: 'People', 'My caseload': 'People', 'Job opportunities': 'Jobs', 'My team': 'Team', 'Vocational Profiles': 'Profile questions' };
+const areaButton = (area: string) => {
+  const label = areaLabels[area] ?? area;
+  return screen.queryAllByRole('navigation').filter((nav) => ['Employment support areas', 'Team and settings'].includes(nav.getAttribute('aria-label') ?? ''))
+    .map((nav) => within(nav).queryByRole('button', { name: label })).find(Boolean) ?? null;
+};
 async function navigateHub(area: string) {
-  const nav = await screen.findByRole('navigation', { name: 'Employment support areas' });
-  const button = within(nav).queryByRole('button', { name: area }) ?? (area === 'Caseload' ? within(nav).getByRole('button', { name: 'My caseload' }) : null);
+  await screen.findByRole('navigation', { name: 'Employment support areas' });
+  const button = areaButton(area);
   if (!button) throw new Error(`Area unavailable: ${area}`);
   if (!(button as HTMLButtonElement).disabled) fireEvent.click(button);
 }
 async function renderHub(element: React.ReactElement, area = 'Caseload') {
   const result = render(element);
-  await screen.findByRole('heading', { name: 'Employment support' });
+  await screen.findByRole('navigation', { name: 'Employment support areas' });
   await navigateHub(area);
+  if (area === 'Caseload') {
+    const filters = await screen.findByText(/^(Find, filter|Filter) or export$/, { selector: 'summary' }).catch(() => null);
+    if (filters) fireEvent.click(filters);
+  }
   if (area === 'My team') {
     const summary = screen.getByText('Assign an Employment Specialist');
     if (!summary.closest('details')?.open) fireEvent.click(summary);
   }
-  for (const label of area === 'Employers' ? ['Add employer', 'Add employer contact'] : area === 'Job opportunities' ? ['Add job opportunity'] : []) {
+  for (const label of area === 'Employers' ? ['Add employer', 'Add employer contact'] : area === 'Job opportunities' ? ['Add a job'] : []) {
     const summary = screen.getByText(label);
     if (!summary.closest('details')?.open) fireEvent.click(summary);
   }
   return result;
 }
 
+/** Contact details and "About" start closed on a person's page. */
+const openAll = (card: HTMLElement) => ['Contact details', /^About /].forEach((label) => {
+  const summary = within(card).getByText(label, { selector: 'summary' });
+  if (!summary.closest('details')!.open) fireEvent.click(summary);
+});
 async function openServiceUser(name = 'Alex') {
   await navigateHub('Caseload');
   const overview = await screen.findByLabelText('Caseload overview');
-  const row = within(overview).getByText(new RegExp(`^${name}:`)).closest('li')!;
-  fireEvent.click(within(row).getByRole('button', { name: 'Open Service-user record' }));
-  return await screen.findByRole('article', { name: new RegExp(`^${name} -`) });
+  const row = within(overview).getByText(name, { selector: 'li p' }).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: openPerson }));
+  const card = await screen.findByRole('article', { name: new RegExp(`^${name} -`) });
+  openAll(card);
+  return card;
 }
 
 describe('Outcomes / Programme Hub employer foundation', () => {
@@ -252,13 +272,15 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner');
     render(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />);
     const nav = await screen.findByRole('navigation', { name: 'Employment support areas' });
-    expect(within(nav).getByRole('button', { name: 'My team' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: 'My team' })).toBeVisible();
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['People', 'Employers', 'Jobs']);
+    expect(areaButton('Caseload')).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { name: 'Your people' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'My team' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Employers' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Job opportunities' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create programme' })).toBeNull();
     expect(screen.queryByRole('complementary', { name: 'Programme workspace guidance' })).toBeNull();
-    expect(within(nav).getByRole('button', { name: 'Vocational Profiles' })).toBeVisible();
+    expect(areaButton('Vocational Profiles')).toBeVisible();
     await navigateHub('Settings');
     const settings = screen.getByText('Programme settings').closest('details')!;
     expect(settings).not.toHaveAttribute('open');
@@ -370,10 +392,10 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it('restricts an adviser view to assigned participants returned by caseload RLS', async () => {
     setRows('member', true);
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
-    expect(await screen.findByRole('heading', { name: 'My caseload' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Your people' })).toBeVisible();
     expect(screen.getByText(/Alex/)).toBeVisible();
-    await openServiceUser();
-    expect(screen.getByText('Case reference: CASE-001')).toBeVisible();
+    const card = await openServiceUser();
+    expect(within(card).getByText('CASE-001')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Advisers and caseload' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Participant employment profiles' })).toBeNull();
     expect(screen.queryByText('Programme settings')).toBeNull();
@@ -491,15 +513,15 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_programmes = [programmeRow, secondProgrammeRow];
     mocks.rows.programme_hub_participants = [participantRow, secondParticipantRow];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    expect(await screen.findByText('Alex: CASE-001')).toBeVisible();
-    expect(screen.queryByText('Sam: CASE-002')).toBeNull();
-    fireEvent.click(screen.getByText('New Service user'));
+    expect(await screen.findByText('CASE-001')).toBeVisible();
+    expect(screen.queryByText('CASE-002')).toBeNull();
+    fireEvent.click(screen.getByText('Add a person', { selector: 'summary' }));
     fireEvent.change(screen.getByLabelText('Case reference'), { target: { value: 'DRAFT-OLD' } });
     fireEvent.change(screen.getByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
-    expect(await screen.findByText(/You are viewing/)).toHaveTextContent('Youth Employment');
-    expect(screen.getByText('Sam: CASE-002')).toBeVisible();
-    expect(screen.queryByText('Alex: CASE-001')).toBeNull();
+    expect(await screen.findByLabelText('Choose a programme')).toHaveDisplayValue('Youth Employment');
+    expect(screen.getByText('CASE-002')).toBeVisible();
+    expect(screen.queryByText('CASE-001')).toBeNull();
     expect(screen.getByLabelText('Case reference')).toHaveValue('');
   });
 
@@ -510,15 +532,15 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const first = await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     fireEvent.change(await screen.findByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
-    expect(await screen.findByText(/You are viewing/)).toHaveTextContent('Youth Employment');
+    expect(await screen.findByLabelText('Choose a programme')).toHaveDisplayValue('Youth Employment');
     expect(window.localStorage.getItem(`rev-programme-hub-selection:${workspaceId}:${ownerId}`)).toBe(secondProgrammeId);
     expect(window.localStorage.length).toBe(1);
     first.unmount();
 
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     expect(await screen.findByLabelText('Choose a programme')).toHaveValue(secondProgrammeId);
-    expect(screen.getByText('Sam: CASE-002')).toBeVisible();
-    expect(screen.queryByText('Alex: CASE-001')).toBeNull();
+    expect(screen.getByText('CASE-002')).toBeVisible();
+    expect(screen.queryByText('CASE-001')).toBeNull();
   });
 
   it('does not reuse a programme preference after the signed-in user changes', async () => {
@@ -530,8 +552,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.workspace_members = [{ workspace_id: workspaceId, user_id: secondUserId, role: 'owner', status: 'active' }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={secondUserId} />, 'Caseload');
     expect(await screen.findByLabelText('Choose a programme')).toHaveValue(programmeId);
-    expect(screen.getByText('Alex: CASE-001')).toBeVisible();
-    expect(screen.queryByText('Sam: CASE-002')).toBeNull();
+    expect(screen.getByText('CASE-001')).toBeVisible();
+    expect(screen.queryByText('CASE-002')).toBeNull();
     expect(window.localStorage.getItem(`rev-programme-hub-selection:${workspaceId}:${secondUserId}`)).toBe(programmeId);
   });
 
@@ -554,8 +576,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     window.localStorage.setItem(`rev-programme-hub-selection:${workspaceId}:${ownerId}`, secondProgrammeId);
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     expect(await screen.findByLabelText('Choose a programme')).toHaveValue(programmeId);
-    expect(screen.getByText('Alex: CASE-001')).toBeVisible();
-    expect(screen.queryByText('Sam: CASE-002')).toBeNull();
+    expect(screen.getByText('CASE-001')).toBeVisible();
+    expect(screen.queryByText('CASE-002')).toBeNull();
     expect(window.localStorage.getItem(`rev-programme-hub-selection:${workspaceId}:${ownerId}`)).toBe(programmeId);
   });
 
@@ -568,7 +590,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     ];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     await openServiceUser();
-    const summary = await screen.findByText(/^Case notes \(2\)/);
+    const summary = await screen.findByText(/^Notes \(2\)/);
     expect(summary.closest('details')).toHaveAttribute('open');
     expect(await screen.findByText('Newest action')).toBeVisible();
     const timeline = screen.getByText('Newest action').closest('ol');
@@ -619,7 +641,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_vacancies = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, employer_id: employerId, employer_contact_id: contactId, vacancy_key: 'VAC-READ', title: 'Chef opportunity', work_geography_key: 'Birmingham', required_skill_keys: ['food_safety'], desired_skill_keys: ['teamwork'], active: true, version: 1 }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
     const contact = (await screen.findByRole('heading', { name: 'Taylor' })).closest('article')!;
-    fireEvent.click(screen.getByText('Employer list and contacts (1)'));
+    fireEvent.click(screen.getByText('Add or edit employers and contacts'));
     fireEvent.click(within(contact).getByText('View details'));
     expect(within(contact).getByText('taylor@example.org')).toBeVisible();
     expect(within(contact).getByText('Hiring manager')).toBeVisible();
@@ -648,8 +670,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     }];
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Job opportunities');
-    fireEvent.click(screen.getByText('Paste and review job advert'));
-    const importSection = screen.getByRole('heading', { name: 'Import a reviewed job advert' }).closest('section')!;
+    fireEvent.click(screen.getByText('Paste a job advert'));
+    const importSection = screen.getByRole('heading', { name: 'Add from a job advert' }).closest('section')!;
     fireEvent.change(within(importSection).getByLabelText('Job advert text'), { target: { value: 'Warehouse operative. £12.50 per hour. Forklift certificate required.' } });
     fireEvent.change(within(importSection).getByLabelText('Source URL (optional)'), { target: { value: 'https://jobs.example.test/warehouse-1' } });
     fireEvent.change(within(importSection).getByLabelText('Employer'), { target: { value: employerId } });
@@ -723,8 +745,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it.each([
     ['Employers', 'employer', [['Employer reference (for example, EMP-001)', 'EMP-SAVE'], ['Employer name', 'Local employer']], 'Employer created.'],
     ['Employer contacts', 'contact', [['Employer', savedId], ['Contact reference (for example, CONTACT-001)', 'CONTACT-SAVE'], ['Preferred name', 'Taylor']], 'Employer contact created.'],
-    ['Job opportunities', 'vacancy', [['Employer', savedId], ['Vacancy reference (for example, VAC-001)', 'VAC-SAVE'], ['Vacancy title', 'Local opportunity']], 'Vacancy created.'],
-    ['Service users', 'participant', [['Known as', 'Robin'], ['Case reference', 'CASE-SAVE']], 'Service user added.'],
+    ['Your jobs', 'vacancy', [['Employer', savedId], ['Vacancy reference (for example, VAC-001)', 'VAC-SAVE'], ['Vacancy title', 'Local opportunity']], 'Vacancy created.'],
+    ['Add a person', 'participant', [['Known as', 'Robin'], ['Case reference', 'CASE-SAVE']], 'Service user added.'],
   ])('shows progress and confirmation beside the %s form', async (heading, operation, values, confirmation) => {
     setRows('owner');
     mocks.rows.programme_hub_employers = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, employer_key: 'EMP-EXISTING', display_name: 'Existing employer', sector_key: null, primary_geography_key: null, active: true, version: 1 }];
@@ -732,8 +754,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.invoke.mockImplementation(() => new Promise((resolve) => { resolveSave = resolve; }));
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, operation === 'participant' ? 'Caseload' : operation === 'vacancy' ? 'Job opportunities' : 'Employers');
     await screen.findByLabelText('Choose a programme');
-    if (heading === 'Service users') fireEvent.click(screen.getByText('New Service user'));
-    const sections = (await screen.findAllByRole('heading', { name: heading })).map((item) => item.closest(heading === 'Service users' ? 'details' : 'section')!);
+    const people = operation === 'participant';
+    if (people) fireEvent.click(screen.getByText('Add a person', { selector: 'summary' }));
+    const sections = (people ? [screen.getByText('Add a person', { selector: 'summary' })] : await screen.findAllByRole('heading', { name: heading })).map((item) => item.closest(people ? 'details' : 'section') as HTMLElement);
     const section = sections.find((item) => within(item).queryByRole('button', { name: operation === 'participant' ? 'Add Service user' : 'Add record' }))!;
     const form = within(section).getByRole('button', { name: operation === 'participant' ? 'Add Service user' : 'Add record' }).closest('form')!;
     for (const [label, value] of values as string[][]) fireEvent.change(within(form).getByLabelText(label), { target: { value } });
@@ -772,10 +795,10 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.notesReadFails = true;
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     await openServiceUser();
-    const summary = await screen.findByText(/^Case notes \(could not load\)/);
+    const summary = await screen.findByText(/^Notes \(could not load\)/);
     expect(summary.closest('details')).toHaveAttribute('open');
     expect(screen.getByText(/Case notes could not be loaded/)).toBeVisible();
-    expect(screen.queryByText(/No notes have been added/)).toBeNull();
+    expect(screen.queryByText(/No notes yet/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Save case note' })).toBeDisabled();
   });
 
@@ -801,11 +824,11 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_participants = [participantRow, { ...secondParticipantRow, programme_id: programmeId }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     const overview = await screen.findByLabelText('Caseload overview');
-    fireEvent.change(within(overview).getByLabelText('Search caseload'), { target: { value: 'CASE-002' } });
-    expect(within(overview).getByText('Sam: CASE-002')).toBeVisible();
-    expect(within(overview).queryByText('Alex: CASE-001')).toBeNull();
-    fireEvent.change(within(overview).getByLabelText('Search caseload'), { target: { value: 'no such person' } });
-    expect(within(overview).getByText('No Service users match this search.')).toBeVisible();
+    fireEvent.change(within(overview).getByLabelText('Search people'), { target: { value: 'CASE-002' } });
+    expect(within(overview).getByText('CASE-002')).toBeVisible();
+    expect(within(overview).queryByText('CASE-001')).toBeNull();
+    fireEvent.change(within(overview).getByLabelText('Search people'), { target: { value: 'no such person' } });
+    expect(within(overview).getByText('No one matches this search.')).toBeVisible();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
@@ -839,12 +862,12 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_participants = [participantRow, secondParticipantRow];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     const overview = await screen.findByLabelText('Caseload overview');
-    fireEvent.change(within(overview).getByLabelText('Search caseload'), { target: { value: 'Alex' } });
+    fireEvent.change(within(overview).getByLabelText('Search people'), { target: { value: 'Alex' } });
     fireEvent.change(screen.getByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
-    expect(within(overview).getByLabelText('Search caseload')).toHaveValue('');
-    expect(within(overview).getByText('Sam: CASE-002')).toBeVisible();
-    expect(within(overview).queryByText('Alex: CASE-001')).toBeNull();
+    expect(within(overview).getByLabelText('Search people')).toHaveValue('');
+    expect(within(overview).getByText('CASE-002')).toBeVisible();
+    expect(within(overview).queryByText('CASE-001')).toBeNull();
   });
 
   it('shows an assigned ES the connection on the Service-user record without manager controls', async () => {
@@ -879,7 +902,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(screen.queryByText(/no duplicate assignment will be submitted/)).toBeNull();
     await navigateHub('Caseload');
     const overview = screen.getByLabelText('Caseload overview');
-    expect(within(overview).getByText('1 Service user - All assigned')).toBeVisible();
+    expect(within(overview).queryByText('No active Employment Specialist assigned.')).toBeNull();
     expect(within(overview).queryByText('View dates')).toBeNull();
     const record = await openServiceUser();
     const dates = within(record).getByText('View dates').closest('details')!;
@@ -899,10 +922,11 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     ];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
     const overview = await screen.findByLabelText('Caseload overview');
-    fireEvent.click(within(overview).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(overview).getByRole('button', { name: openPerson }));
     const card = screen.getByRole('article', { name: 'Alex - Employment Support record' });
+    openAll(card);
     await waitFor(() => expect(card).toHaveFocus());
-    expect(within(card).getByText('Programme: Employment Support')).toBeVisible();
+    openAll(card);
     expect(within(card).getByText('customer_service')).toBeVisible();
     expect(await within(card).findByText('Latest agreed action')).toBeVisible();
     expect(within(card).getByText('First agreed action')).toBeVisible();
@@ -915,7 +939,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('member', true);
     mocks.rows.programme_hub_participants = [{ ...participantRow, preferred_name: 'Alex Jordan' }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
-    fireEvent.change(await screen.findByLabelText('Search caseload'), { target: { value: ' alex   jordan ' } });
+    fireEvent.change(await screen.findByLabelText('Search people'), { target: { value: ' alex   jordan ' } });
     const card = await openServiceUser('Alex Jordan');
     await waitFor(() => expect(card).toHaveFocus());
     expect(within(card).getByText('customer_service')).toBeVisible();
@@ -929,13 +953,14 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_programmes = [programmeRow, secondProgrammeRow];
     mocks.rows.programme_hub_participants = [participantRow, secondParticipantRow];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: openPerson }));
     expect(screen.getByRole('article', { name: 'Alex - Employment Support record' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your people' }));
     fireEvent.change(screen.getByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
     expect(screen.queryByRole('article', { name: 'Alex - Employment Support record' })).toBeNull();
     expect(screen.queryByRole('article', { name: 'Sam - Youth Employment record' })).toBeNull();
-    expect(screen.getByText('Sam: CASE-002')).toBeVisible();
+    expect(screen.getByText('CASE-002')).toBeVisible();
   });
 
   it('saves optional contact details through the trusted boundary and reads them after remount', async () => {
@@ -946,8 +971,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
       return { data: { operation: body.operation, recordId: savedId, workspaceId, programmeId, version: 1 }, error: null };
     });
     const first = await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: openPerson }));
     const card = screen.getByRole('article', { name: 'Alex - Employment Support record' });
+    openAll(card);
     fireEvent.click(await within(card).findByRole('button', { name: 'Add contact details' }));
     fireEvent.change(within(card).getByLabelText('Phone number'), { target: { value: '0121 555 0100' } });
     fireEvent.change(within(card).getByLabelText('Email address'), { target: { value: 'alex@example.test' } });
@@ -959,7 +985,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(await within(card).findByText('alex@example.test')).toBeVisible();
     first.unmount();
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    await openServiceUser();
     expect(await screen.findByText('alex@example.test')).toBeVisible();
     expect(screen.getByText('B1 1AA')).toBeVisible();
   });
@@ -967,8 +993,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it('keeps a failed contact read separate from profiles and notes', async () => {
     setRows('owner', true); mocks.contactReadFails = true;
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: openPerson }));
     const card = screen.getByRole('article', { name: 'Alex - Employment Support record' });
+    openAll(card);
     expect(await within(card).findByRole('alert')).toHaveTextContent('Contact details are unavailable');
     expect(within(card).queryByText('No contact details added.')).toBeNull();
     expect(within(card).getByText('customer_service')).toBeVisible();
@@ -979,8 +1006,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner', true);
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     const first = await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: openPerson }));
     const card = screen.getByRole('article', { name: 'Alex - Employment Support record' });
+    openAll(card);
     fireEvent.click(await within(card).findByRole('button', { name: 'Add contact details' }));
     fireEvent.change(within(card).getByLabelText('Phone number'), { target: { value: '0121 555 0200' } });
     fireEvent.click(within(card).getByRole('button', { name: 'Save contact details' }));
@@ -1000,8 +1028,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it('validates contact details locally without invoking a save', async () => {
     setRows('owner', true);
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: openPerson }));
     const card = screen.getByRole('article', { name: 'Alex - Employment Support record' });
+    openAll(card);
     fireEvent.click(await within(card).findByRole('button', { name: 'Add contact details' }));
     fireEvent.change(within(card).getByLabelText('UK postcode'), { target: { value: 'unknown' } });
     fireEvent.click(within(card).getByRole('button', { name: 'Save contact details' }));
@@ -1029,11 +1058,12 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_participants = [participantRow, secondParticipantRow];
     mocks.rows.programme_hub_participant_contacts = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, participant_id: participantId, phone: '0121 555 0100', email: null, address_line_1: null, address_line_2: null, town: null, postcode: null, version: 1 }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Caseload');
-    fireEvent.click(within(await screen.findByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    await openServiceUser();
     expect(await screen.findByText('0121 555 0100')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your people' }));
     fireEvent.change(screen.getByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
-    fireEvent.click(within(screen.getByLabelText('Caseload overview')).getByRole('button', { name: 'Open Service-user record' }));
+    await openServiceUser('Sam');
     expect(await screen.findByText('No contact details added.')).toBeVisible();
     expect(screen.queryByText('0121 555 0100')).toBeNull();
   });
@@ -1056,11 +1086,11 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(within(overview).getAllByRole('listitem')).toHaveLength(5);
     expect(within(overview).getByRole('button', { name: 'Next' })).toBeDisabled();
     expect(record).toBeVisible();
-    fireEvent.change(within(overview).getByLabelText('Search caseload'), { target: { value: 'Person 25' } });
+    fireEvent.change(within(overview).getByLabelText('Search people'), { target: { value: 'Person 25' } });
     expect(within(overview).getByText('1-1 of 1')).toBeVisible();
     expect(within(overview).getAllByRole('listitem')).toHaveLength(1);
     expect(record).toBeVisible();
-    fireEvent.change(within(overview).getByLabelText('Search caseload'), { target: { value: '' } });
+    fireEvent.change(within(overview).getByLabelText('Search people'), { target: { value: '' } });
     expect(within(overview).getByText('1-10 of 25')).toBeVisible();
     fireEvent.click(within(overview).getByRole('button', { name: 'Next' }));
     fireEvent.click(within(overview).getByRole('button', { name: 'Previous' }));
@@ -1077,15 +1107,15 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const card = await openServiceUser();
     fireEvent.click(await within(card).findByRole('button', { name: 'Add contact details' }));
     fireEvent.change(within(card).getByLabelText('Phone number'), { target: { value: '0121 555 0100' } });
-    expect(screen.getByLabelText('Choose a programme')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Close record' })).toBeDisabled();
+    expect(screen.queryByLabelText('Choose a programme')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Back to your people' })).toBeDisabled();
     const overview = screen.getByLabelText('Caseload overview');
-    for (const button of within(overview).getAllByRole('button', { name: 'Open Service-user record' })) expect(button).toBeDisabled();
-    fireEvent.click(within(overview).getAllByRole('button', { name: 'Open Service-user record' })[1]);
+    for (const button of within(overview).getAllByRole('button', { name: openPerson })) expect(button).toBeDisabled();
+    fireEvent.click(within(overview).getAllByRole('button', { name: openPerson })[1]);
     expect(within(card).getByLabelText('Phone number')).toHaveValue('0121 555 0100');
     expect(screen.queryByRole('article', { name: /^Sam -/ })).toBeNull();
     fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Close record' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Back to your people' })).toBeEnabled());
     await openServiceUser('Sam');
     expect(screen.queryByRole('article', { name: /^Alex -/ })).toBeNull();
     expect(mocks.invoke).not.toHaveBeenCalled();
@@ -1098,9 +1128,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const card = await openServiceUser();
     fireEvent.click(within(card).getByRole('button', { name: 'Edit profile' }));
     fireEvent.change(screen.getByLabelText('Jobs of interest'), { target: { value: 'retail, hospitality' } });
-    expect(screen.getByRole('button', { name: 'Close record' })).toBeDisabled();
-    expect(screen.getByLabelText('Choose a programme')).toBeDisabled();
-    expect(within(screen.getByLabelText('Caseload overview')).getAllByRole('button', { name: 'Open Service-user record' })[1]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back to your people' })).toBeDisabled();
+    expect(screen.queryByLabelText('Choose a programme')).toBeNull();
+    expect(within(screen.getByLabelText('Caseload overview')).getAllByRole('button', { name: openPerson })[1]).toBeDisabled();
     expect(screen.getByLabelText('Jobs of interest')).toHaveValue('retail, hospitality');
     fireEvent.click(within(screen.getByLabelText('Selected Service-user record')).getByRole('button', { name: 'Cancel' }));
     await openServiceUser('Sam');
@@ -1121,7 +1151,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const card = await openServiceUser('Assigned 11');
     expect(within(card).getByLabelText('Add a note')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Assign ES' })).toBeNull();
-    expect(screen.getByText('New Service user')).toBeVisible();
+    expect(screen.getByText('Add a person', { selector: 'summary' })).toBeVisible();
     expect(screen.queryByText('Add ES to programme')).toBeNull();
   });
 
@@ -1132,8 +1162,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
       error: null,
     }));
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
-    const intake = screen.getByText('New Service user').closest('details')!;
-    fireEvent.click(within(intake).getByText('New Service user'));
+    const intake = screen.getByText('Add a person', { selector: 'summary' }).closest('details')!;
+    fireEvent.click(within(intake).getByText('Add a person', { selector: 'summary' }));
     expect(within(intake).queryByLabelText('Service user ID')).toBeNull();
     fireEvent.change(within(intake).getByLabelText('Known as'), { target: { value: 'Robin' } });
     fireEvent.change(within(intake).getByLabelText('Case reference'), { target: { value: 'CASE-ES-001' } });
@@ -1156,8 +1186,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('member');
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
-    const intake = screen.getByText('New Service user').closest('details')!;
-    fireEvent.click(within(intake).getByText('New Service user'));
+    const intake = screen.getByText('Add a person', { selector: 'summary' }).closest('details')!;
+    fireEvent.click(within(intake).getByText('Add a person', { selector: 'summary' }));
     const caseReference = within(intake).getByLabelText('Case reference');
     fireEvent.change(within(intake).getByLabelText('Known as'), { target: { value: 'Taylor' } });
     fireEvent.change(within(intake).getByLabelText('Case reference'), { target: { value: 'CASE-ES-RETRY' } });
@@ -1182,8 +1212,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Save case note' }));
     expect(await within(card).findByRole('alert')).toHaveTextContent('outcome is unknown');
     const original = mocks.invoke.mock.calls[0][1].body;
-    expect(screen.getByRole('button', { name: 'Close record' })).toBeDisabled();
-    expect(within(screen.getByLabelText('Caseload overview')).getAllByRole('button', { name: 'Open Service-user record' })[1]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Back to your people' })).toBeDisabled();
+    expect(within(screen.getByLabelText('Caseload overview')).getAllByRole('button', { name: openPerson })[1]).toBeDisabled();
     mocks.invoke.mockResolvedValueOnce({ data: { operation: 'participant_note', recordId: savedId, workspaceId, programmeId, version: 1 }, error: null });
     fireEvent.click(within(card).getByRole('button', { name: 'Retry same change' }));
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(2));
@@ -1209,11 +1239,11 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(within(filter).getByText('You - 0 active')).toBeInTheDocument();
     fireEvent.change(filter, { target: { value: adviserId } });
     const overview = screen.getByLabelText('Caseload overview');
-    expect(within(overview).getByText('Alex: CASE-001')).toBeVisible();
-    expect(within(overview).queryByText('Sam: CASE-002')).toBeNull();
+    expect(within(overview).getByText('CASE-001')).toBeVisible();
+    expect(within(overview).queryByText('CASE-002')).toBeNull();
     fireEvent.change(filter, { target: { value: 'unassigned' } });
     fireEvent.change(within(tools).getByLabelText('Record status'), { target: { value: 'active' } });
-    expect(within(overview).getByText('Sam: CASE-002')).toBeVisible();
+    expect(within(overview).getByText('CASE-002')).toBeVisible();
     expect(within(overview).queryByText(/Inactive person/)).toBeNull();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
@@ -1258,7 +1288,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_participants[0] = { ...participantRow, preferred_name: 'Alex Updated' };
     fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
     expect(await screen.findByText('Caseload changed. Review the updated list, then export again.')).toBeVisible();
-    expect(screen.getByText('Alex Updated: CASE-001')).toBeVisible();
+    expect(screen.getByText('CASE-001')).toBeVisible();
     expect(mocks.download).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Export caseload' }));
     fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
@@ -1318,7 +1348,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     let release!: () => void;
     mocks.readGate = new Promise<void>((resolve) => { release = resolve; });
     fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
-    fireEvent.change(screen.getByLabelText('Search caseload'), { target: { value: 'Alex' } });
+    fireEvent.change(screen.getByLabelText('Search people'), { target: { value: 'Alex' } });
     release(); mocks.readGate = null;
     await waitFor(() => expect(screen.getByRole('button', { name: 'Export caseload' })).toBeEnabled());
     expect(mocks.download).not.toHaveBeenCalled();
@@ -1328,15 +1358,16 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it('opens an ES workspace from the team without showing unrelated employer or job forms', async () => {
     setupEsOverview();
     render(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />);
+    await navigateHub('My team');
     const list = await screen.findByLabelText('Programme Employment Specialists');
     const es = within(list).getByText('Employment Specialist ending 333333').closest('li')!;
     expect(within(es).getByText('1 active Service user')).toBeVisible();
     fireEvent.click(within(es).getByRole('button', { name: 'Open caseload' }));
-    expect(screen.getByRole('heading', { name: 'Employment Specialist ending 333333 - caseload' })).toBeVisible();
-    expect(screen.getByText('Active Service users: 1')).toBeVisible();
-    expect(screen.getByText('Alex: CASE-001')).toBeVisible();
-    expect(within(screen.getByLabelText('Caseload overview')).queryByText('Sam: CASE-002')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'SAVE ENGAGEMENT PLAN' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Employment Specialist ending 333333: people' })).toBeVisible();
+    expect(screen.getByText('Active Service users: 1')).toBeInTheDocument();
+    expect(screen.getByText('CASE-001')).toBeVisible();
+    expect(within(screen.getByLabelText('Caseload overview')).queryByText('CASE-002')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save next step' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Job opportunities' })).toBeNull();
     await openServiceUser();
     expect(screen.getByRole('article', { name: 'Alex - Employment Support record' })).toBeVisible();
@@ -1348,7 +1379,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const employerForm = screen.getByLabelText('Employer name').closest('form')!;
     fireEvent.change(within(employerForm).getByLabelText('Employer name'), { target: { value: 'Keep employer draft' } });
     await navigateHub('Job opportunities');
-    fireEvent.click(screen.getByText('Add job opportunity'));
+    fireEvent.click(screen.getByText('Add a job'));
     fireEvent.change(screen.getByLabelText('Vacancy title'), { target: { value: 'Keep opportunity draft' } });
     const card = await openServiceUser();
     fireEvent.change(within(card).getByLabelText('Add a note'), { target: { value: 'Keep note draft' } });
@@ -1371,7 +1402,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     fireEvent.change(within(card).getByLabelText('Phone number'), { target: { value: '0121 555 0100' } });
     const nav = screen.getByRole('navigation', { name: 'Employment support areas' });
     expect(within(nav).getByRole('button', { name: 'Employers' })).toBeDisabled();
-    expect(within(nav).getByRole('button', { name: 'Settings' })).toBeDisabled();
+    expect(areaButton('Settings')).toBeDisabled();
     fireEvent.click(within(nav).getByRole('button', { name: 'Employers' }));
     expect(within(card).getByLabelText('Phone number')).toHaveValue('0121 555 0100');
     expect(card).toBeVisible();
@@ -1383,38 +1414,37 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner', true);
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
-    fireEvent.click(screen.getByText('Employer outreach', { selector: 'summary' }));
+    fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
     fireEvent.change(screen.getByLabelText('Programme offer for employer outreach'), { target: { value: 'We support local employers with recruitment and introductions.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'SAVE PROGRAMME OFFER' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save offer' }));
     const retry = await screen.findByRole('button', { name: 'Retry exact saved change' });
     expect(retry).toBeVisible();
     const original = mocks.invoke.mock.calls[0][1].body;
     const nav = screen.getByRole('navigation', { name: 'Employment support areas' });
-    expect(within(nav).getByRole('button', { name: 'My team' })).toBeDisabled();
+    expect(areaButton('My team')).toBeDisabled();
     expect(within(nav).getByRole('button', { name: 'Employers' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByLabelText('Choose a programme')).toBeDisabled();
-    const disclosure = screen.getByText('Employer outreach', { selector: 'summary' }).closest('details')!;
-    fireEvent.click(within(disclosure).getByText('Employer outreach', { selector: 'summary' }));
+    const disclosure = screen.getByText('Write an email with AI', { selector: 'summary' }).closest('details')!;
+    fireEvent.click(within(disclosure).getByText('Write an email with AI', { selector: 'summary' }));
     await waitFor(() => expect(disclosure).toHaveAttribute('open'));
     mocks.invoke.mockResolvedValueOnce({ data: { operation: 'outreach_settings', recordId: savedId, workspaceId, programmeId, version: 1, duplicate: false }, error: null });
     fireEvent.click(retry);
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(2));
     expect(mocks.invoke.mock.calls[1][1].body).toEqual(original);
-    await waitFor(() => expect(within(nav).getByRole('button', { name: 'My team' })).toBeEnabled());
+    await waitFor(() => expect(areaButton('My team')).toBeEnabled());
   });
 
   it('defaults an ES to their caseload and keeps manager-only navigation absent', async () => {
     setRows('member', true);
     render(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />);
-    const nav = await screen.findByRole('navigation', { name: 'Employment support areas' });
-    expect(within(nav).getByRole('button', { name: 'My caseload' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).queryByRole('button', { name: 'My team' })).toBeNull();
-    expect(within(nav).queryByRole('button', { name: 'Settings' })).toBeNull();
-    expect(within(nav).queryByRole('button', { name: 'Vocational Profiles' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'My caseload' })).toBeVisible();
+    expect(areaButton('My caseload')).toHaveAttribute('aria-current', 'page');
+    expect(areaButton('My team')).toBeNull();
+    expect(areaButton('Settings')).toBeNull();
+    expect(areaButton('Vocational Profiles')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Your people' })).toBeVisible();
     await navigateHub('Employers');
-    expect(screen.queryByRole('heading', { name: 'My caseload' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Employers and contacts' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Your people' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Your employers' })).toBeVisible();
     fireEvent.click(screen.getByText('Find employers', { selector: 'summary' }));
     expect(screen.queryByText('Manager setup details')).toBeNull();
     expect(screen.queryByText(/COMPANIES_HOUSE_API_KEY/)).toBeNull();
@@ -1434,7 +1464,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(profile.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Vocational profile templates' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Set up questionnaire' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open Service-user record' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: openPerson })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('does not download a caseload after the manager leaves that area', async () => {
@@ -1454,9 +1484,9 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner');
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     const first = await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
-    fireEvent.click(screen.getByText('Employer outreach', { selector: 'summary' }));
+    fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
     fireEvent.change(screen.getByLabelText('Programme offer for employer outreach'), { target: { value: 'We help local employers with candidate introductions and recruitment.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'SAVE PROGRAMME OFFER' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save offer' }));
     await screen.findByRole('button', { name: 'Retry exact saved change' });
     const original = mocks.invoke.mock.calls[0][1].body;
     first.unmount();
@@ -1466,23 +1496,24 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(retry).toBeVisible();
     const nav = screen.getByRole('navigation', { name: 'Employment support areas' });
     expect(within(nav).getByRole('button', { name: 'Employers' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('button', { name: 'Caseload' })).toBeDisabled();
+    expect(areaButton('Caseload')).toBeDisabled();
     mocks.invoke.mockResolvedValueOnce({ data: { operation: 'outreach_settings', recordId: savedId, workspaceId, programmeId, version: 1, duplicate: false }, error: null });
     fireEvent.click(retry);
     await waitFor(() => expect(mocks.invoke).toHaveBeenCalledTimes(2));
     expect(mocks.invoke.mock.calls[1][1].body).toEqual(original);
-    await waitFor(() => expect(within(nav).getByRole('button', { name: 'Caseload' })).toBeEnabled());
+    await waitFor(() => expect(areaButton('Caseload')).toBeEnabled());
   }, 15000);
 
   it('uses authorised staff display names in the ES workspace and caseload assignment controls', async () => {
     setupEsOverview();
     mocks.rpc.mockImplementation(async (name: string, input: { target_workspace_id: string }) => ({ data: name === 'list_rev_workspace_staff_names' ? [{ userId: ownerId, displayName: 'Michael Blackwood' }, { userId: adviserId, displayName: 'Jane Specialist' }] : { workspaceId: input.target_workspace_id, members: [], invitations: [] }, error: null }));
     render(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />);
+    await navigateHub('My team');
     const list = await screen.findByLabelText('Programme Employment Specialists');
     expect(within(list).getByText('Michael Blackwood (you)')).toBeVisible();
     const jane = within(list).getByText('Jane Specialist').closest('li')!;
     fireEvent.click(within(jane).getByRole('button', { name: 'Open caseload' }));
-    expect(screen.getByRole('heading', { name: 'Jane Specialist - caseload' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Jane Specialist: people' })).toBeVisible();
     expect(within(screen.getByLabelText('Caseload overview')).getByText('Assigned to Jane Specialist')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Export caseload' }));
     fireEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
@@ -1566,27 +1597,26 @@ it('keeps dashboard totals, rows and pages in the selected specialist, status an
   }));
   await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId}/>, 'Caseload');
   const overview=screen.getByLabelText('Caseload overview');
-  const total=()=>within(within(overview).getByRole('group',{name:'Caseload totals'})).getByText('Service users').parentElement!;
-  const rows=()=>within(overview).getAllByRole('button',{name:'Open Service-user record'});
+  const rows=()=>within(overview).getAllByRole('button',{name:openPerson});
   expect(screen.getByLabelText('Record status')).toHaveValue('active');
-  expect(total()).toHaveTextContent(/^4Service users$/);expect(rows()).toHaveLength(4);
+  expect(rows()).toHaveLength(4);
   const specialist=screen.getByLabelText('View ES caseload');
   fireEvent.change(specialist,{target:{value:ownerId}});
-  expect(total()).toHaveTextContent(/^2Service users$/);expect(rows()).toHaveLength(2);
-  expect(within(overview).getByText('Shared: CASE-0')).toBeVisible();
+  expect(rows()).toHaveLength(2);
+  expect(within(overview).getByText('CASE-0')).toBeVisible();
   fireEvent.change(specialist,{target:{value:adviserId}});
-  expect(total()).toHaveTextContent(/^2Service users$/);expect(rows()).toHaveLength(2);
-  expect(within(overview).getByText('Shared: CASE-0')).toBeVisible();
-  expect(within(overview).queryByText('Mike only: CASE-1')).toBeNull();
+  expect(rows()).toHaveLength(2);
+  expect(within(overview).getByText('CASE-0')).toBeVisible();
+  expect(within(overview).queryByText('CASE-1')).toBeNull();
   expect(within(overview).queryByText(/unassigned$/)).toBeNull();
   fireEvent.change(specialist,{target:{value:'unassigned'}});
-  expect(total()).toHaveTextContent(/^1Service users$/);expect(rows()).toHaveLength(1);
-  expect(within(overview).getByText('Unassigned: CASE-3')).toBeVisible();
+  expect(rows()).toHaveLength(1);
+  expect(within(overview).getByText('CASE-3')).toBeVisible();
   fireEvent.change(specialist,{target:{value:ownerId}});
   fireEvent.change(screen.getByLabelText('Record status'),{target:{value:'active'}});
-  expect(total()).toHaveTextContent(/^2Service users$/);expect(rows()).toHaveLength(2);
-  fireEvent.change(within(overview).getByLabelText('Search caseload'),{target:{value:'Mike only'}});
-  expect(total()).toHaveTextContent(/^1Service users$/);expect(rows()).toHaveLength(1);
+  expect(rows()).toHaveLength(2);
+  fireEvent.change(within(overview).getByLabelText('Search people'),{target:{value:'Mike only'}});
+  expect(rows()).toHaveLength(1);
   expect(within(overview).getByText('1-1 of 1')).toBeVisible();
   expect(overview.textContent).not.toMatch(/\u00c2|\u00e2|\ufffd/);
   expect(mocks.invoke).not.toHaveBeenCalled();
@@ -1665,7 +1695,7 @@ it('archives and reactivates a Service user with confirmation, preserved history
   mocks.rows.programme_hub_participant_contacts = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, participant_id: participantId, phone: '0121 555 0100', email: null, address_line_1: null, address_line_2: null, town: null, postcode: null, version: 1, created_at: '2026-11-10T09:00:00Z', updated_at: '2026-11-10T09:00:00Z', created_by_user_id: ownerId, updated_by_user_id: ownerId }];
   await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />);
   expect(screen.getByLabelText('Record status')).toHaveValue('active');
-  fireEvent.click(screen.getByRole('button', { name: 'Open Service-user record' }));
+  fireEvent.click(screen.getByRole('button', { name: openPerson }));
   const record = screen.getByLabelText('Selected Service-user record');
   expect(await within(record).findByText('Preserved note')).toBeVisible();
   fireEvent.click(within(record).getByRole('button', { name: 'Archive Service user' }));
@@ -1694,7 +1724,7 @@ it('archives and reactivates a Service user with confirmation, preserved history
   fireEvent.click(within(archiveConfirmation).getByRole('button', { name: 'Confirm archive' }));
   expect(await screen.findByText('Service user archived.')).toBeVisible();
   expect(screen.getByLabelText('Record status')).toHaveValue('inactive');
-  expect(within(screen.getByLabelText('Caseload overview')).getByText('Alex: CASE-001 - Archived')).toBeVisible();
+  expect(within(screen.getByLabelText('Caseload overview')).getByText('CASE-001')).toBeVisible();
   expect(within(record).getByText(/Archived - this record and its history remain available/)).toBeVisible();
   expect(within(record).queryByRole('button', { name: 'Edit profile' })).toBeNull();
   expect(within(record).getByText('Preserved note')).toBeVisible();
@@ -1713,6 +1743,7 @@ it('archives and reactivates a Service user with confirmation, preserved history
   fireEvent.click(within(reactivateConfirmation).getByRole('button', { name: 'Confirm reactivation' }));
   expect(await screen.findByText('Service user reactivated.')).toBeVisible();
   expect(screen.getByLabelText('Record status')).toHaveValue('active');
+  openAll(screen.getByRole('article', { name: /^Alex -/ }));
   expect(within(record).getByRole('button', { name: 'Edit profile' })).toBeVisible();
   expect(mocks.rows.programme_hub_participant_advisers).toHaveLength(1);
 });
@@ -1720,7 +1751,7 @@ it('archives and reactivates a Service user with confirmation, preserved history
 it('does not expose Service-user archive controls to an Employment Specialist', async () => {
   setRows('member', true);
   await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Open Service-user record' }));
+  fireEvent.click(screen.getByRole('button', { name: openPerson }));
   const record = screen.getByLabelText('Selected Service-user record');
   expect(within(record).queryByLabelText('Service-user record status controls')).toBeNull();
   expect(within(record).queryByRole('button', { name: /Archive Service user|Reactivate Service user/ })).toBeNull();
@@ -1729,7 +1760,7 @@ it('does not expose Service-user archive controls to an Employment Specialist', 
 it('retries an unknown archive with the exact request and confirms the archived filter', async () => {
   setRows('owner', true);
   await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Open Service-user record' }));
+  fireEvent.click(screen.getByRole('button', { name: openPerson }));
   const record = screen.getByLabelText('Selected Service-user record');
   fireEvent.click(within(record).getByRole('button', { name: 'Archive Service user' }));
   mocks.invoke.mockRejectedValueOnce(new Error('network unavailable'));
