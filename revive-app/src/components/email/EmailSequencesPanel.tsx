@@ -94,9 +94,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     setTitanForm({ email, password: '' });
     if (await run({ action: 'connect', email: email.trim(), password }, 'Titan mailbox connected.', 'rev-email-titan-connect')) setTitanForm(null);
   };
-  const allowSending = async (connectionId: string) => {
+  const openOutlook = async (address: () => Promise<string>) => {
     setBusy(true); setNotice(null);
-    try { window.location.assign(await api.allowSending(workspaceId, connectionId)); }
+    try { window.location.assign(await address()); }
     catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
   };
   // Put a lead field at the cursor in the box last typed in for that email (the message if none yet).
@@ -142,6 +142,10 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
 
   const saved = state.settings;
   const onTitan = Boolean(state.titan && saved.senderConnectionId === state.titan.connectionId);
+  // Outlook said yes, though nothing has been sent from it yet.
+  const outlookNew = !onTitan && !saved.senderStatus && Boolean(state.mailboxes.find((m) => m.connectionId === saved.senderConnectionId)?.allowed);
+  const outlookReady = saved.senderStatus === 'ok' || outlookNew;
+  const choosing = state.mailboxes.length === 0 && !onTitan && !titanForm;
   const maxDaily = onTitan ? 50 : 200;
   // "3 of 10 sent · email 4 on Wed 23 Dec", so it's clear where a lead is and when to stop them.
   const progress = (e: typeof state.enrolments[number]) => {
@@ -171,16 +175,22 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => setTitanForm({ email: state.titan!.email, password: '' })}>Change password</button>
           <button type="button" className="btn-secondary" disabled={busy} title="Deletes the password from REV and turns sending off" onClick={() => void run({ action: 'disconnect' }, 'Titan disconnected. Sending is off.', 'rev-email-titan-connect')}>Disconnect</button>
         </div>}
-        {state.mailboxes.length === 0
-          ? !onTitan && !titanForm && <p className="text-neutral-600 text-sm">Open Business, then Outlook settings, to connect your mailbox.</p>
-          : <div className="flex flex-wrap items-center gap-2 mt-1">
+        {choosing && <>
+          <p className="text-neutral-600 text-sm">Which email does your business use?</p>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => void openOutlook(() => api.connectOutlook(workspaceId))}>{busy ? 'Opening…' : 'Connect Outlook'}</button>
+            {state.titan !== undefined && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect Titan</button>}
+          </div>
+          <p className="text-neutral-600 text-sm mt-2">Outlook opens a Microsoft page. It asks twice: once for your calendar, once for your email. Say yes to both.</p>
+        </>}
+        {state.mailboxes.length > 0 && <div className="flex flex-wrap items-center gap-2 mt-1">
             <select aria-label="Send from" value={onTitan ? '' : saved.senderConnectionId ?? ''} disabled={busy} onChange={(e) => { if (e.target.value) void run({ action: 'sender', connectionId: e.target.value }, 'Mailbox saved.'); }}>
               <option value="">{onTitan ? 'Use Outlook instead' : 'Choose a mailbox'}</option>
               {state.mailboxes.map((m) => <option key={m.connectionId} value={m.connectionId}>{m.email}</option>)}
             </select>
-            {!onTitan && saved.senderConnectionId && <button type="button" className={saved.senderStatus === 'ok' ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void allowSending(saved.senderConnectionId!)}>{saved.senderStatus === 'ok' ? 'Reconnect' : 'Allow sending'}</button>}
+            {!onTitan && saved.senderConnectionId && <button type="button" className={outlookReady ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void openOutlook(() => api.allowSending(workspaceId, saved.senderConnectionId!))}>{outlookReady ? 'Reconnect' : 'Allow sending'}</button>}
           </div>}
-        {state.titan !== undefined && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect a Titan mailbox</button>}
+        {state.titan !== undefined && state.mailboxes.length > 0 && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect Titan instead</button>}
         {titanForm && <form className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Connect Titan" onSubmit={(e) => { e.preventDefault(); void connectTitan(); }}>
           <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here. Can't see that button? Your Titan may not need it, for example if you bought it from 123 Reg or GoDaddy. Use your normal password.</p>
           <label className="flex flex-col text-sm">Titan email address<input type="email" required maxLength={320} autoComplete="off" value={titanForm.email} onChange={(e) => setTitanForm({ ...titanForm, email: e.target.value })} /></label>
@@ -189,6 +199,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <div className="flex flex-wrap gap-2 sm:col-span-2"><button type="submit" className="btn-primary" disabled={busy || !titanForm.email.trim() || !titanForm.password}>{busy ? 'Checking…' : 'Connect'}</button><button type="button" className="btn-secondary" disabled={busy} onClick={() => setTitanForm(null)}>Cancel</button></div>
         </form>}
         {saved.senderStatus === 'needs_permission' && <p role="alert" className="text-sm text-red-700 mt-1">{onTitan ? 'Titan is refusing the password, so emails are paused. Press Change password.' : "Outlook hasn't allowed sending yet. Press Allow sending."}</p>}
+        {outlookNew && <p className="text-sm text-green-700 mt-1">Outlook is connected.{saved.enabled ? '' : ' Next, turn sending on.'}</p>}
         {saved.senderStatus === 'ok' && <p className="text-sm text-green-700 mt-1">Ready to send from {saved.senderEmail}.{saved.replyCheck === 'on' ? ' Replies stop the emails automatically.' : ''}</p>}
         {saved.senderStatus === 'ok' && !onTitan && saved.replyCheck === 'needs_permission' && <p role="alert" className="text-sm text-amber-700 mt-1">Press Reconnect so REV can see when a lead replies and stop their emails.</p>}
       </div>
@@ -201,6 +212,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           : <button type="button" className="btn-primary" disabled={busy || !canEnable} title={canEnable ? undefined : 'Add your sender name and address first'} onClick={() => void saveSettings(true)}>Turn sending on</button>}
         <button type="button" className="btn-secondary" aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>Sender and limits</button>
       </div>
+
+      {!saved.enabled && !canEnable && <p className="mt-2 text-sm text-neutral-600">Before you can send, add your name and business address in Sender and limits.</p>}
 
       {showSettings && (
         <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void saveSenderForm(); }}>

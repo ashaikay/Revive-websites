@@ -5,6 +5,7 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({rpc:vi.fn(),invoke:vi.fn()}));
 vi.mock('@/data/supabaseClient',()=>({supabaseClient:{rpc:mocks.rpc,functions:{invoke:mocks.invoke}}}));
 import {LockedPage} from '@/components/LockedPage';
+import {PlanChoices} from '@/components/PlanChoices';
 import {useAppStore} from '@/hooks/useAppStore';
 import {upgradeFunction} from '@/services/planUpgrade';
 import {lockedPages} from '@/domain/planUnlocks';
@@ -116,6 +117,13 @@ it('shows server prices for a locked section and sends one tap to Stripe with a 
  fireEvent.click(screen.getByRole('button',{name:'Unlock Scheduling'}));await waitFor(()=>expect(mocks.invoke).toHaveBeenCalledTimes(3));
  const [first,second]=mocks.invoke.mock.calls.slice(1).map(c=>c[1].body);
  expect(first).toMatchObject({action:'checkout',workspaceId:ws,products:['scheduling']});expect(second.requestKey).toBe(first.requestKey);
+});
+it('puts the plans that open leads first for a paused account',async()=>{
+ mocks.invoke.mockResolvedValueOnce({data:{canBuy:true,reason:null,current:[],options:[option('annual_leave','REV Annual Leave',['scheduling'],1000),option('crm','REV CRM',['customers'],1900),option('lead_taster','REV Lead Gen Taster',['growth'],2900)]},error:null});
+ render(<PlanChoices workspaceId={ws}/>);await screen.findByRole('heading',{name:'Open your leads again'});
+ expect(screen.getAllByRole('button').map(b=>b.getAttribute('aria-label'))).toEqual(['Unlock Lead Gen Taster','Unlock CRM','Unlock Annual Leave']);
+ expect(screen.getByRole('heading',{name:'Other tools'}).compareDocumentPosition(screen.getByText('CRM'))&Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+ expect(screen.getByText('Opens your saved leads. Doesn’t find new ones.')).toBeVisible();
 });
 it('offers no unlock button when prices are unavailable or the person is not the owner',async()=>{
  mocks.invoke.mockResolvedValueOnce({data:null,error:new Error('x')});

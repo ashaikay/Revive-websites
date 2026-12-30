@@ -6,12 +6,12 @@ export function PasswordResetRequest({ email, invitationId }: { email: string; i
   return <div className="mt-4 space-y-2">
     <button type="button" className="btn-secondary" disabled={busy} onClick={async () => {
       if (pending.current) return;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMessage('Enter your email address first.'); return; }
-      pending.current = true; setBusy(true); setMessage('Requesting password email...');
-      try { await requestPassword(email, invitationId); setMessage('If this email has an account, a password link has been requested. Check your inbox and spam folder.'); }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMessage('Type your email address in the box above first, then press this again.'); return; }
+      pending.current = true; setBusy(true); setMessage('Sending...');
+      try { await requestPassword(email, invitationId); setMessage(`Check your email. If ${email.trim()} has a REV account, a link to set your password is on its way from REV WEB. It can take a minute, so check spam too, and open the newest email.`); }
       catch (error) { setMessage(error instanceof Error ? error.message : 'Email request not confirmed. Please try again later.'); }
       finally { pending.current = false; setBusy(false); }
-    }}>{busy ? 'Requesting email...' : 'Forgot or need a password?'}</button>
+    }}>{busy ? 'Sending...' : 'Forgot your password?'}</button>
     {message && <p role="status">{message}</p>}
   </div>;
 }

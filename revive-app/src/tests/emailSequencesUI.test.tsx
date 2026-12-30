@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type EmailSequencesApi, type EmailSequencesState } fr
 
 const ws = '11111111-1111-4111-8111-111111111111', tok = '77777777-7777-4777-8777-777777777777';
 const state = (over: Partial<EmailSequencesState> = {}): EmailSequencesState => ({ settings: DEFAULT_SETTINGS, sequences: [], enrolments: [], mailboxes: [], ...over });
-const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: Parameters<EmailSequencesApi["call"]>[0], _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x'), upload: vi.fn(async (_ws: string, f: File) => ({ ok: true as const, attachment: { id: '88888888-8888-4888-8888-888888888888', name: f.name, mimeType: 'application/pdf', sizeBytes: f.size } })) });
+const api = (s: EmailSequencesState, result: Awaited<ReturnType<EmailSequencesApi["call"]>> = { ok: true }) => ({ load: vi.fn(async (_ws: string) => s), call: vi.fn(async (_fn: Parameters<EmailSequencesApi["call"]>[0], _body: Record<string, unknown>) => result), allowSending: vi.fn(async (_ws: string, _c: string) => 'https://login.microsoftonline.com/x'), connectOutlook: vi.fn(async (_ws: string): Promise<string> => { throw new Error('refused'); }), upload: vi.fn(async (_ws: string, f: File) => ({ ok: true as const, attachment: { id: '88888888-8888-4888-8888-888888888888', name: f.name, mimeType: 'application/pdf', sizeBytes: f.size } })) });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Follow-up emails panel', () => {
@@ -21,7 +21,7 @@ describe('Follow-up emails panel', () => {
   });
   it('connects a Titan mailbox and forgets the password straight away', async () => {
     const a = api(state({ titan: null }), { ok: false, code: 'login_refused' }); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect a Titan mailbox' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Titan' }));
     const password = screen.getByLabelText('Titan password') as HTMLInputElement;
     expect(password.type).toBe('password');
     fireEvent.change(screen.getByLabelText('Titan email address'), { target: { value: 'hello@family.example' } });
@@ -44,7 +44,7 @@ describe('Follow-up emails panel', () => {
   it('hides Titan until its database update has been run', async () => {
     render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
     await screen.findByRole('status');
-    expect(screen.queryByRole('button', { name: 'Connect a Titan mailbox' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect Titan' })).not.toBeInTheDocument();
   });
   it('shows a business its own emails, not the built-in sales examples', async () => {
     const own = { id: tok, name: 'Free talk: Care homes', active: false, version: 1, steps: [{ delayDays: 0, subject: 'Free talk', body: 'Hello' }] };
@@ -164,9 +164,19 @@ describe('Follow-up emails: progress, spacing and signature', () => {
 
 describe('Send from mailbox', () => {
   const box = { connectionId: tok, email: 'info@revivementors.com' };
-  it('asks to connect Outlook when there is no mailbox', async () => {
-    render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
-    expect(await screen.findByText('Open Business, then Outlook settings, to connect your mailbox.')).toBeInTheDocument();
+  it('offers Outlook first and Titan second when there is no mailbox', async () => {
+    const a = api(state({ titan: null })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    const outlook = await screen.findByRole('button', { name: 'Connect Outlook' });
+    const names = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(names.indexOf('Connect Titan')).toBe(names.indexOf('Connect Outlook') + 1);
+    fireEvent.click(outlook);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Outlook could not be opened');
+    expect(a.connectOutlook).toHaveBeenCalledWith(ws);
+  });
+  it('says what to do next once Outlook has given permission', async () => {
+    render(<EmailSequencesPanel workspaceId={ws} api={api(state({ mailboxes: [{ ...box, allowed: true }], settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: box.email } }))} />);
+    expect(await screen.findByText('Outlook is connected. Next, turn sending on.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow sending' })).not.toBeInTheDocument();
   });
   it('saves the chosen mailbox', async () => {
     const a = api(state({ mailboxes: [box] })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);

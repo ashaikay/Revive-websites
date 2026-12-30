@@ -29,11 +29,18 @@ export function PlanChoices({ workspaceId, page }: { workspaceId: string; page?:
     try { window.location.assign(await startUpgrade(workspaceId, product, keys.current[product] ??= crypto.randomUUID())); }
     catch { setMessage('The payment page could not be opened. Nothing has been charged. Try again.'); setBusy(null); }
   };
-  return <div className="w-full">
-    <ul className="rev-plan-choices">{options.map(o => <li key={o.product}>
-      <div><strong>{plain(o.label)}</strong><span>{money(o.today)} today, then {money(o.monthly)} a month{o.replaces.length > 0 && `. Replaces ${o.replaces.map(r => plain(r.label)).join(' and ')}`}</span></div>
+  // A paused account may only want its leads back, so nobody should buy a cheaper tool that doesn't open them.
+  // CRM opens saved leads too, but doesn't find new ones, so it comes after the lead plans.
+  const finds = (o: typeof options[number]) => o.modules.includes('growth'), opens = (o: typeof options[number]) => finds(o) || o.modules.includes('customers');
+  const leads = [...options.filter(finds), ...options.filter(o => opens(o) && !finds(o))], others = options.filter(o => !opens(o));
+  const list = (some: typeof options) => <ul className="rev-plan-choices">{some.map(o => <li key={o.product}>
+      <div><strong>{plain(o.label)}</strong><span>{money(o.today)} today, then {money(o.monthly)} a month{o.replaces.length > 0 && `. Replaces ${o.replaces.map(r => plain(r.label)).join(' and ')}`}</span>{!page && opens(o) && !finds(o) && <span>Opens your saved leads. Doesn’t find new ones.</span>}</div>
       <button type="button" className="btn-primary" aria-label={`Unlock ${plain(o.label)}`} disabled={busy !== null} onClick={() => void buy(o.product)}>{busy === o.product ? 'Opening…' : 'Unlock'}</button>
-    </li>)}</ul>
+    </li>)}</ul>;
+  return <div className="w-full">
+    {!page && leads.length > 0 && others.length > 0
+      ? <><h2 className="text-lg font-semibold mb-2">Open your leads again</h2>{list(leads)}<h2 className="text-lg font-semibold mt-6 mb-1">Other tools</h2><p className="text-sm text-neutral-600 mb-2">These don’t open your leads.</p>{list(others)}</>
+      : list(options)}
     {message && <p role="alert" className="text-sm text-red-700 mt-2">{message}</p>}
     <p className="text-sm text-neutral-600 mt-3">You pay on Stripe’s secure page. Everything you’ve saved stays in this account.</p>
   </div>;
