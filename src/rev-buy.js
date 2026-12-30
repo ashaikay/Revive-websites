@@ -4,13 +4,12 @@
   var cfg = window.REV_PURCHASE || {};
   var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/' + (cfg.fn || 'rev-purchase-checkout') : '';
   var PRODUCTS = [
-    { id: 'suite', name: 'REV Complete Suite', text: 'All REV tools in one workspace, with 300 leads a month.', setup: 499, monthly: 199, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro', 'lead_taster'] },
+    { id: 'suite', name: 'REV Complete Suite', text: 'All REV tools in one workspace, with 300 leads a month.', setup: 499, monthly: 199, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'lead_generation', 'lead_pro', 'lead_taster'] },
     { id: 'team', name: 'Team: Scheduling + Annual Leave', text: 'Rotas, shifts, holidays and absence together.', setup: 129, monthly: 29, tag: 'Popular', includes: ['scheduling', 'annual_leave'] },
     { id: 'scheduling', name: 'Scheduling', text: 'Staff rotas, assignments, availability and planning.', setup: 99, monthly: 22 },
     { id: 'annual_leave', name: 'Annual Leave', text: 'Holiday requests, approvals, allowances and bank holidays.', setup: 49, monthly: 10 },
     { id: 'crm', name: 'CRM', text: 'Customers, enquiries, deals and next steps in one place.', setup: 99, monthly: 19 },
     { id: 'bookings', name: 'Bookings & Reminders', text: 'Appointments, calendar availability and reminders.', setup: 99, monthly: 19 },
-    { id: 'email_automation', name: 'Email Automation', text: 'Drafted replies and follow-ups you approve before sending.', setup: 149, monthly: 25 },
     { id: 'lead_taster', name: 'Lead Gen Taster', text: '30 checked leads a month in one town. No setup fee, cancel any time.', setup: 0, monthly: 29, group: 'lead_gen' },
     { id: 'lead_generation', name: 'Lead Gen Starter', text: 'Up to 100 checked business leads a month in one country.', setup: 199, monthly: 79, group: 'lead_gen' },
     { id: 'lead_pro', name: 'Lead Gen Pro', text: '300 leads a month, up to 5 countries, weekly auto-find and follow-up emails.', setup: 299, monthly: 149, group: 'lead_gen', tag: 'Most leads' }
