@@ -173,11 +173,11 @@ test('replies: inbox read takes sender and time only, skips automatic replies, a
     { value: [{ from: { emailAddress: { address: 'Jo@Acme.co.uk' } }, receivedDateTime: '2026-12-21T10:00:00Z', subject: 'Re: Quick idea' }, { from: { emailAddress: { address: 'sam@beta.co.uk' } }, receivedDateTime: '2026-12-21T10:05:00Z', subject: 'Automatic reply: Quick idea' }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/next' },
     { value: [{ from: { emailAddress: { address: 'kim@gamma.co.uk' } }, receivedDateTime: '2026-12-21T11:00:00Z', subject: 'Out of Office' }] },
   ];
-  const f = (async (url: string) => { urls.push(url); return new Response(JSON.stringify(pages[urls.length - 1])); }) as unknown as typeof fetch;
+  const f = (async (url: string) => { urls.push(url); return new Response(JSON.stringify(pages[urls.length - 1] ?? { value: [] })); }) as unknown as typeof fetch;
   const out = await readInboxSenders('tok', '2026-12-20T09:00:00Z', f);
   assert.deepEqual(out.replies, [{ email: 'jo@acme.co.uk', receivedAt: '2026-12-21T10:00:00.000Z' }]);
   assert.match(decodeURIComponent(urls[0]), /\$select=from,receivedDateTime,subject/); assert.doesNotMatch(urls[0], /body/);
-  assert.equal(urls.length, 2); assert.ok(Math.abs(Date.parse(out.checkedAt) - Date.now()) < 5000); // all pages read, so checked up to now
+  assert.equal(urls.length, 3); assert.match(urls[2], /junkemail/); assert.ok(Math.abs(Date.parse(out.checkedAt) - Date.now()) < 5000); // all pages read, so checked up to now
   const ok = await refreshMailToken(config, 'r1', tokenReply({ access_token: 'a', token_type: 'Bearer', scope: 'https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.ReadBasic' }) as typeof fetch);
   assert.equal(ok.canReadReplies, true);
   await assert.rejects(readInboxSenders('tok', 'x', f));
