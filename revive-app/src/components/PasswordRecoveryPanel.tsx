@@ -10,7 +10,7 @@ export function PasswordRecoveryPanel() {
   const pending = useRef(false), invalidated = useRef(false);
   useEffect(() => {
     let alive = true;
-    void verifyRecovery().then(user => { if (alive && !invalidated.current) { setAccount(user); setEmail(user.email); } }).catch(() => { if (alive) setMessage('This password link is unavailable or has expired. Request a new link below.'); }).finally(() => { if (alive) setChecking(false); });
+    void verifyRecovery().then(user => { if (alive && !invalidated.current) { setAccount(user); setEmail(user.email); } }).catch(() => { if (alive) setMessage('This link has already been used or has expired. If you have set your password, sign in with it. Otherwise, request a new link below.'); }).finally(() => { if (alive) setChecking(false); });
     const subscription = supabaseClient?.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') invalidated.current = true;
       setAccount(current => {
@@ -26,15 +26,15 @@ export function PasswordRecoveryPanel() {
     <h1 className="text-2xl font-bold">Set your password</h1>
     {checking && <p role="status">Checking your password link...</p>}
     {message && <p role="status">{message}</p>}
-    {saved ? <><p role="status">Password saved. Sign in to continue.</p><a className="btn-primary" href={back.href}>Return to sign in</a></> : account && !checking ? <form className="space-y-4" onSubmit={async event => {
+    {saved ? <><p role="status">Password saved. Opening REV...</p><a className="btn-primary" href={back.href}>Open REV</a></> : account && !checking ? <form className="space-y-4" onSubmit={async event => {
       event.preventDefault(); if (pending.current) return;
       const problem = passwordProblem(password, confirmation); if (problem) { setMessage(problem); return; }
       pending.current = true; setBusy(true); setMessage('Saving password...');
       try {
         await saveRecoveryPassword(account.id, password);
         setPassword(''); setConfirmation(''); setSaved(true); setMessage('');
-        try { const result = await supabaseClient?.auth.signOut({ scope: 'local' }); if (result?.error) setMessage('Password saved. Close this window and reopen your invitation to sign in.'); }
-        catch { setMessage('Password saved. Close this window and reopen your invitation to sign in.'); }
+        // Stay signed in and go straight into REV (a new customer should not have to sign in again).
+        window.location.assign(back.href);
       } catch (error) { setMessage(error instanceof Error ? error.message : 'Password change not confirmed. Try signing in with your new password.'); }
       finally { setPassword(''); setConfirmation(''); pending.current = false; setBusy(false); }
     }}>
@@ -42,6 +42,6 @@ export function PasswordRecoveryPanel() {
       <label className="block">New password<input type="password" className="mt-1 w-full rounded border p-3" autoComplete="new-password" required minLength={12} maxLength={72} disabled={busy} value={password} onChange={e => setPassword(e.target.value)} /></label>
       <label className="block">Confirm new password<input type="password" className="mt-1 w-full rounded border p-3" autoComplete="new-password" required disabled={busy} value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
       <button className="btn-primary" disabled={busy}>{busy ? 'Saving...' : 'Save password'}</button>
-    </form> : !checking && <><label className="block">Your email<input type="email" className="mt-1 w-full rounded border p-3" value={email} onChange={e => setEmail(e.target.value)} /></label><PasswordResetRequest email={email} invitationId={passwordRecoveryEntry.invitationId} /></>}
+    </form> : !checking && <><a className="btn-primary" href={back.href}>Go to sign in</a><label className="block">Or get a new link. Your email<input type="email" className="mt-1 w-full rounded border p-3" value={email} onChange={e => setEmail(e.target.value)} /></label><PasswordResetRequest email={email} invitationId={passwordRecoveryEntry.invitationId} /></>}
   </main>;
 }
