@@ -3,7 +3,6 @@
 (function () {
   var cfg = window.REV_PURCHASE || {};
   var endpoint = cfg.url ? cfg.url.replace(/\/$/, '') + '/functions/v1/' + (cfg.fn || 'rev-purchase-checkout') : '';
-  var APP = cfg.app || 'https://rev11.netlify.app';
   var PRODUCTS = [
     { id: 'suite', name: 'REV Complete Suite', text: 'All REV tools in one workspace, with 300 leads a month.', setup: 499, monthly: 199, tag: 'Best value', includes: ['team', 'scheduling', 'annual_leave', 'crm', 'bookings', 'email_automation', 'lead_generation', 'lead_pro', 'lead_taster'] },
     { id: 'team', name: 'Team: Scheduling + Annual Leave', text: 'Rotas, shifts, holidays and absence together.', setup: 129, monthly: 29, tag: 'Popular', includes: ['scheduling', 'annual_leave'] },
@@ -256,8 +255,10 @@
         parts.push('You paid ' + gbp2(s.paidPence / 100) + ' today.' + (s.balancePence > 0
           ? ' Your website is on a 50% deposit, so the balance of ' + gbp2(s.balancePence / 100) + ' is due when it is finished.' : ''));
       }
-      if (s.hasModules) parts.push(ready ? 'Your REV workspace is ready. We have emailed you a link to set your password, then log in here.'
-        : 'Your REV workspace is being set up. Your login link will arrive by email in a few minutes.');
+      // No link into REV here: whoever is already signed in on this browser would open their own workspace,
+      // and a new customer has no password yet. The email's button sets the password and opens REV.
+      if (s.hasModules) parts.push(ready ? 'Your REV workspace is ready. Open the email we have just sent you from REV WEB and press its button to set your password. REV then opens and signs you in. Not there in a few minutes? Check your spam folder.'
+        : 'Your REV workspace is being set up. An email from REV WEB will arrive in a few minutes. Press its button to set your password and open REV.');
       var work = s.websiteBuild ? 'your website' : s.designWork ? 'your order' : s.hasWebsite ? 'your order' : '';
       if (work) parts.push('We will be in touch within one working day to start ' + work + '.');
       if (s.monthlyPence > 0 && s.nextMonthly) {
@@ -265,8 +266,8 @@
         parts.push('Your monthly payment of ' + gbp2(s.monthlyPence / 100) + ' starts on ' +
           d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) + ' and is taken automatically until you cancel.');
       }
-      show(s.hasModules && ready ? 'You are all set' : 'Payment received, thank you', parts.join(' '),
-        s.hasModules && ready ? APP : 'index.html', s.hasModules && ready ? 'Go to REV' : 'Back to the website');
+      show(s.hasModules ? 'Payment received. Now check your email' : 'Payment received, thank you', parts.join(' '),
+        'index.html', 'Back to the website');
     }
     var unverified = function () {
       show('We could not confirm your payment yet', lastStatus === 'checkout' || lastStatus === 'new'
