@@ -14,6 +14,8 @@ import '@/styles/index.css';
 import { OutlookConnectionPanel } from '@/components/OutlookConnectionPanel';
 import { AppFooter } from '@/components/AppFooter';
 import { calendarOAuthReturn } from '@/services/calendarOAuthBrowser';
+import { emailSetupFor } from '@/services/outlookEmailSetup';
+import { OutlookEmailReturn } from '@/components/email/OutlookEmailReturn';
 import { BusinessMore } from '@/components/BusinessMore';
 import { listedPages, underBusiness } from '@/domain/workspaceNavigation';
 import { WorkspaceModuleGate } from '@/components/WorkspaceModuleGate';
@@ -188,10 +190,12 @@ function App() {
     </div>
     );
   };
-  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page,locked) => calendarOAuthReturn ? (pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={!pages.includes('growth') ? '/#rev' : pages.includes('business') ? '/#business' : '/#growth'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page,locked)}</WorkspaceModuleGate>;
+  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page,locked) => calendarOAuthReturn ? (emailSetup && pages.includes('growth') ? <OutlookEmailReturn setup={emailSetup} returned={calendarOAuthReturn} userId={liveSession.userId} /> : pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={!pages.includes('growth') ? '/#rev' : pages.includes('business') ? '/#business' : '/#growth'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page,locked)}</WorkspaceModuleGate>;
   return renderWorkspace();
 }
 
+// Read once at load: finishing the setup clears it.
+const emailSetup = typeof window === 'undefined' ? null : emailSetupFor(calendarOAuthReturn, window.sessionStorage);
 const hasLeads = (pages?: string[]) => dataProviderMode === 'supabase' && (!pages || pages.includes('growth'));
 const navPages = (pages?: string[]) => (dataProviderMode === 'supabase' && pages ? listedPages(pages) : pages);
 

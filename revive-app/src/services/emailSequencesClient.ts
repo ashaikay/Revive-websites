@@ -1,5 +1,5 @@
 import { supabaseClient } from '@/data/supabaseClient';
-import { startEmailSendConsent } from '@/services/calendarOAuthBrowser';
+import { allowOutlookSending, connectOutlookForEmail } from '@/services/outlookEmailSetup';
 
 export interface SendingSettings { enabled: boolean; dailyLimit: number; sendFromHour: number; sendUntilHour: number; senderName: string | null; businessAddress: string | null; version: number; senderConnectionId: string | null; senderEmail: string | null; senderStatus: 'ok' | 'needs_permission' | null; signature: string | null; replyCheck?: 'on' | 'needs_permission' | null; }
 export interface Attachment { id: string; name: string; mimeType: string; sizeBytes: number; }
@@ -13,7 +13,7 @@ const TYPES: Record<string, string> = { pdf: 'application/pdf', png: 'image/png'
 export const attachmentType = (name: string) => TYPES[name.toLowerCase().split('.').pop() ?? ''] ?? null;
 export interface Sequence { id: string; name: string; active: boolean; version: number; steps: SequenceStep[]; }
 export interface Enrolment { id: string; sequenceId: string; email: string; status: string; nextPosition: number; nextSendAt: string | null; }
-export interface Mailbox { connectionId: string; email: string; }
+export interface Mailbox { connectionId: string; email: string; allowed?: boolean; } // allowed: Outlook has given permission since it was connected
 export interface EmailSequencesState { settings: SendingSettings; sequences: Sequence[]; enrolments: Enrolment[]; mailboxes: Mailbox[]; titan?: Mailbox | null; } // titan: null = none connected, undefined = not available yet
 export type SaveResult = { ok: true } | { ok: false; code: string };
 
@@ -23,6 +23,7 @@ export interface EmailSequencesApi {
   load(workspaceId: string): Promise<EmailSequencesState>;
   call(fn: 'rev-email-sequence-manage' | 'rev-email-titan-connect', body: Record<string, unknown>): Promise<SaveResult>;
   allowSending(workspaceId: string, connectionId: string): Promise<string>; // returns the Microsoft sign-in address
+  connectOutlook(workspaceId: string): Promise<string>; // the same, for a mailbox that isn't connected yet
   upload(workspaceId: string, file: File): Promise<UploadResult>;
 }
 
@@ -44,7 +45,7 @@ export const emailSequencesApi: EmailSequencesApi = {
       client.from('email_sequences').select('id,name,active,version').eq('workspace_id', workspaceId).order('created_at'),
       client.from('email_sequence_steps').select('sequence_id,position,delay_days,subject,body,attachment_ids').eq('workspace_id', workspaceId).order('position'),
       client.from('email_sequence_enrolments').select('id,sequence_id,email,status,next_position,next_send_at').eq('workspace_id', workspaceId).order('enrolled_at', { ascending: false }).limit(100),
-      client.from('workspace_calendar_connections').select('id,provider_account_reference').eq('workspace_id', workspaceId).eq('connection_status', 'connected').is('revoked_at', null),
+      client.from('workspace_calendar_connections').select('id,provider_account_reference,calendar_write_consent_at').eq('workspace_id', workspaceId).eq('connection_status', 'connected').is('revoked_at', null),
       client.from('email_attachments').select('id,original_name,mime_type,size_bytes').eq('workspace_id', workspaceId),
       client.from('email_titan_mailboxes').select('id,email').eq('workspace_id', workspaceId).maybeSingle(),
     ]);
@@ -54,7 +55,7 @@ export const emailSequencesApi: EmailSequencesApi = {
     return {
       settings: s ? { enabled: s.enabled, dailyLimit: s.daily_limit, sendFromHour: s.send_from_hour, sendUntilHour: s.send_until_hour, senderName: s.sender_name, businessAddress: s.business_address, version: Number(s.version), senderConnectionId: s.sender_connection_id, senderEmail: s.sender_email, senderStatus: s.sender_status, signature: s.signature ?? null, replyCheck: s.reply_check_status ?? null } : DEFAULT_SETTINGS,
       sequences: (sequences.data ?? []).map((q) => ({ id: q.id, name: q.name, active: q.active, version: Number(q.version), steps: (steps.data ?? []).filter((t) => t.sequence_id === q.id).map((t) => ({ delayDays: t.delay_days, subject: t.subject, body: t.body, attachments: ((t.attachment_ids ?? []) as string[]).map((id) => library.get(id)).filter((a): a is Attachment => Boolean(a)) })) })),
-      mailboxes: connections.error ? [] : (connections.data ?? []).filter((c) => c.provider_account_reference).map((c) => ({ connectionId: c.id, email: c.provider_account_reference as string })),
+      mailboxes: connections.error ? [] : (connections.data ?? []).filter((c) => c.provider_account_reference).map((c) => ({ connectionId: c.id, email: c.provider_account_reference as string, allowed: Boolean(c.calendar_write_consent_at) })),
       titan: titan.error ? undefined : titan.data ? { connectionId: titan.data.id, email: titan.data.email } : null,
       enrolments: (enrolments.data ?? []).map((e) => ({ id: e.id, sequenceId: e.sequence_id, email: e.email, status: e.status, nextPosition: e.next_position, nextSendAt: e.next_send_at })),
     };
@@ -74,14 +75,17 @@ export const emailSequencesApi: EmailSequencesApi = {
     try { const json = context ? await context.json() : null; if (typeof json?.code === 'string') return { ok: false, code: json.code }; } catch { /* fall through */ }
     return { ok: false, code: 'unavailable' };
   },
-  async allowSending(workspaceId, connectionId) {
-    const client = db();
-    const { data } = await client.auth.getUser();
-    if (!data.user) throw new Error('Sign in again');
-    return startEmailSendConsent(workspaceId, data.user.id, connectionId, window.sessionStorage, async (name, body) => {
-      const { data: result, error } = await client.functions.invoke(name, { body });
-      if (error) throw new Error('Outlook unavailable');
-      return result;
-    });
-  },
+  allowSending: (workspaceId, connectionId) => withOutlook((userId, call) => allowOutlookSending(workspaceId, userId, connectionId, window.sessionStorage, call)),
+  connectOutlook: (workspaceId) => withOutlook((userId, call) => connectOutlookForEmail(workspaceId, userId, window.sessionStorage, call)),
 };
+
+async function withOutlook(open: (userId: string, call: (name: string, body: Record<string, unknown>) => Promise<unknown>) => Promise<string>) {
+  const client = db();
+  const { data } = await client.auth.getUser();
+  if (!data.user) throw new Error('Sign in again');
+  return open(data.user.id, async (name, body) => {
+    const { data: result, error } = await client.functions.invoke(name, { body });
+    if (error) throw new Error('Outlook unavailable');
+    return result;
+  });
+}
