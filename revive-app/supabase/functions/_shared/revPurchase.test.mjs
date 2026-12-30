@@ -263,8 +263,9 @@ test('welcome email: new buyer gets a set-password link; existing account signs 
     link: 'https://x.test/l', appUrl: 'https://rev11.netlify.app' });
   assert.equal(old.subject, 'Your new REV workspace is ready');
   assert.match(old.html, /Sign in to REV/);
-  assert.match(old.html, /password you already use/);
-  assert.match(old.html, /Set a new password/);
+  assert.match(old.html, /Never set one, or forgotten it\?/);
+  assert.match(old.html, /href="https:\/\/x.test\/l"[^>]*>Set my password</);
+  assert.match(old.text, /Set my password: https:\/\/x.test\/l/);
 
   // provision: welcome used when available, with existing flag and plan names (care plans left out)
   const d = fakeDeps({ invites: true, userId: 'u-existing' });

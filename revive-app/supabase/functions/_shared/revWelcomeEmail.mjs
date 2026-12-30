@@ -19,12 +19,13 @@ export function welcomeEmail({ contactName, businessName, email, plans = [], exi
     : existing
     ? `Thank you for buying ${planText}. Your new workspace, ${businessName}, has been added to your REV account.`
     : `Thank you for buying ${planText}. Your workspace, ${businessName}, is ready.`;
+  // Existing account (Mike, 30 Dec: people forget or never knew it): both buttons, equally visible.
   const howTo = existing
-    ? 'Sign in with this email and the password you already use for REV.'
+    ? 'This email already has a REV account. Know your password? Sign in. Never set one, or forgotten it? Press Set my password. It opens REV and signs you in.'
     : 'First, set your password with the button below. It opens REV and signs you in.';
-  const button = existing ? { href: appUrl, label: 'Sign in to REV' } : { href: link, label: 'Set my password' };
+  const button = { href: link, label: 'Set my password' };
   const after = existing
-    ? 'Forgot your password? Use the link below to set a new one. It works once and expires soon.'
+    ? 'The Set my password button works once and expires soon.'
     : `The button works once and expires soon. After that, go to ${appUrl.replace(/^https:\/\//, '').replace(/\/$/, '')}, choose "Forgot password" and enter this email.`;
 
   const p = (text, extra = '') => `<p style="margin:0 0 18px;font:400 16px/1.65 ${FONT};color:#454b5e${extra}">${text}</p>`;
@@ -48,8 +49,14 @@ ${p(esc(intro))}
 <strong style="color:#010524">Sign in with:</strong> ${esc(email)}<br>
 <strong style="color:#010524">Sign in at:</strong> <a href="${esc(appUrl)}" style="color:#010524">${esc(appUrl.replace(/^https:\/\//, '').replace(/\/$/, ''))}</a></td></tr></table>
 ${p(esc(howTo))}
-<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 18px"><tr><td align="center" bgcolor="#010524" style="background-color:#010524;border-radius:3px"><a href="${esc(button.href)}" style="display:inline-block;padding:17px 38px;font:600 14px/18px ${FONT};letter-spacing:.6px;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>
-${existing ? `<p style="margin:0 0 6px;font:400 13px/1.6 ${FONT};color:#6b7183;text-align:center">${esc(after)} <a href="${esc(link)}" style="color:#010524;text-decoration:underline">Set a new password</a></p>`
+${existing ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 18px"><tr>
+<td align="center" bgcolor="#010524" style="background-color:#010524;border-radius:3px"><a href="${esc(link)}" style="display:inline-block;padding:17px 30px;font:600 14px/18px ${FONT};letter-spacing:.6px;color:#ffffff;text-decoration:none">Set my password</a></td>
+<td width="12" style="font-size:0">&nbsp;</td>
+<td align="center" style="border:2px solid #010524;border-radius:3px"><a href="${esc(appUrl)}" style="display:inline-block;padding:15px 30px;font:600 14px/18px ${FONT};letter-spacing:.6px;color:#010524;text-decoration:none">Sign in to REV</a></td>
+</tr></table>
+<p style="margin:0 0 6px;font:400 13px/1.6 ${FONT};color:#6b7183;text-align:center">${esc(after)}</p>`
+    : `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 18px"><tr><td align="center" bgcolor="#010524" style="background-color:#010524;border-radius:3px"><a href="${esc(button.href)}" style="display:inline-block;padding:17px 38px;font:600 14px/18px ${FONT};letter-spacing:.6px;color:#ffffff;text-decoration:none">${esc(button.label)}</a></td></tr></table>`}
+${existing ? ''
     : `<p style="margin:0 0 6px;font:400 13px/1.6 ${FONT};color:#6b7183;text-align:center">Button not working? <a href="${esc(link)}" style="color:#010524;text-decoration:underline">Open the secure link</a>. ${esc(after)}</p>`}
 <p style="margin:20px 0 0;font:400 13px/1.6 ${FONT};color:#6b7183">We will never email you a password. Your receipt comes separately from Stripe.</p>
 </td></tr>
@@ -59,7 +66,7 @@ ${existing ? `<p style="margin:0 0 6px;font:400 13px/1.6 ${FONT};color:#6b7183;t
 
   const text = [hello, '', intro, '', `Workspace: ${businessName}`, `You bought: ${planText}`,
     `Sign in with: ${email}`, `Sign in at: ${appUrl}`, '', howTo, '',
-    existing ? `Sign in: ${appUrl}` : `Set my password: ${link}`, '', after, ...(existing ? [`Set a new password: ${link}`] : []), '',
+    `Set my password: ${link}`, ...(existing ? [`Sign in to REV: ${appUrl}`] : []), '', after, '',
     'We will never email you a password. Your receipt comes separately from Stripe.', '', 'Questions? info@revivementors.com'].join('\n');
   return { subject, html, text };
 }
