@@ -52,7 +52,7 @@ export function makePurchaseAuth(client, appUrl, mail = {}) {
       },
     } : {}),
     async createUser(email, meta) {
-      const { data, error } = await client.auth.admin.createUser({ email, email_confirm: true, user_metadata: meta });
+      const { data, error } = await client.auth.admin.createUser({ email, email_confirm: true, user_metadata: { ...meta, needs_password: true } });
       if (error || !data?.user) throw new Error('create_user_failed');
       return data.user.id;
     },
