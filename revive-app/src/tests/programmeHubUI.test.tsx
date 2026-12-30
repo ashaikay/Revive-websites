@@ -257,9 +257,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(screen.queryByRole('heading', { name: 'Employers' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Job opportunities' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create programme' })).toBeNull();
-    const guidance = screen.getByRole('complementary', { name: 'Programme workspace guidance' });
-    expect(within(guidance).getByRole('heading', { name: 'Manager workspace: programme and team setup' })).toBeVisible();
-    expect(guidance).toHaveTextContent('Questionnaire setup is separate from staff profile completion.');
+    expect(screen.queryByRole('complementary', { name: 'Programme workspace guidance' })).toBeNull();
     expect(within(nav).getByRole('button', { name: 'Vocational Profiles' })).toBeVisible();
     await navigateHub('Settings');
     const settings = screen.getByText('Programme settings').closest('details')!;
@@ -621,6 +619,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     mocks.rows.programme_hub_vacancies = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, employer_id: employerId, employer_contact_id: contactId, vacancy_key: 'VAC-READ', title: 'Chef opportunity', work_geography_key: 'Birmingham', required_skill_keys: ['food_safety'], desired_skill_keys: ['teamwork'], active: true, version: 1 }];
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
     const contact = (await screen.findByRole('heading', { name: 'Taylor' })).closest('article')!;
+    fireEvent.click(screen.getByText('Employer list and contacts (1)'));
     fireEvent.click(within(contact).getByText('View details'));
     expect(within(contact).getByText('taylor@example.org')).toBeVisible();
     expect(within(contact).getByText('Hiring manager')).toBeVisible();
@@ -1435,7 +1434,6 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(profile.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Vocational profile templates' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Set up questionnaire' })).toBeNull();
-    expect(screen.getByRole('complementary', { name: 'Programme workspace guidance' })).toHaveTextContent('Assignment and note authorship remain separate.');
     expect(screen.getByRole('button', { name: 'Open Service-user record' })).toHaveAttribute('aria-pressed', 'true');
   });
 

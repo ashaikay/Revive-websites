@@ -83,6 +83,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
   const [employerLocked, setEmployerLocked] = useState(false);
   const [actionPlanLocked, setActionPlanLocked] = useState(false);
   const [teamLocked, setTeamLocked] = useState(false);
+  const [employerListOpen, setEmployerListOpen] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
   useEffect(() => { if (teamLocked) setStaffOpen(true); }, [teamLocked]);
   const areaHeading = useRef<HTMLHeadingElement>(null);
@@ -666,9 +667,8 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
     <main className="rev-outcomes mx-auto flex max-w-7xl flex-col gap-6">
       <header className="rev-hub-heading">
         <div>
-          <p className="rev-hub-eyebrow">Outcomes / Programme Hub</p>
           <h1 className="mt-1 text-3xl font-bold text-neutral-900">Employment support</h1>
-          <p className="mt-2">Manage programme records, caseloads and vocational profiles.</p>
+          <p className="mt-1">Programmes, caseloads and profiles.</p>
         </div>
       </header>
 
@@ -682,26 +682,16 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             {data.programmes.map((programme) => <option key={programme.id} value={programme.id}>{programme.name}</option>)}
           </select>
           </Field>
-          {selectedProgramme && <p className="mt-3 text-sm text-neutral-700">You are viewing <strong>{selectedProgramme.name}</strong>. Records below belong only to this programme.</p>}
+          {selectedProgramme && data.programmes.length > 1 && <p className="mt-3 text-sm text-neutral-700">You are viewing <strong>{selectedProgramme.name}</strong>.</p>}
         </section>
       )}
 
       {ready && (isManager || isAdviser) && <>
         <nav className="rev-outcomes-areas" aria-label="Employment support areas">
-          {(isManager ? [['team', 'My team'], ['caseload', 'Caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities'], ['vocational', 'Vocational Profiles'], ['settings', 'Settings']] : [['caseload', 'My caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities']]).map(([key, label]) => <button key={key} type="button" aria-current={currentArea === key ? 'page' : undefined} className={currentArea === key ? 'btn-primary' : 'btn-secondary'} disabled={recordNavigationLocked && currentArea !== key} onClick={() => changeArea(key as ProgrammeArea)}>{label}</button>)}
+          {(isManager ? [['team', 'My team'], ['caseload', 'Caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities'], ['vocational', 'Vocational Profiles'], ['settings', 'Settings']] : [['caseload', 'My caseload'], ['employers', 'Employers'], ['jobs', 'Job opportunities']]).map(([key, label]) => <button key={key} type="button" aria-current={currentArea === key ? 'page' : undefined} className={currentArea === key ? 'rev-tab rev-tab-active' : 'rev-tab'} disabled={recordNavigationLocked && currentArea !== key} onClick={() => changeArea(key as ProgrammeArea)}>{label}</button>)}
         </nav>
         {recordNavigationLocked && <p className="text-sm" role="status">{busy || pending || employerLocked || teamLocked ? 'Finish or confirm the current request before changing areas.' : 'Save or cancel your edit before changing areas.'}</p>}
         <h2 ref={areaHeading} tabIndex={-1} className="sr-only">{currentArea === 'team' ? 'Team workspace' : currentArea === 'caseload' ? 'Caseload workspace' : currentArea === 'employers' ? 'Employer workspace' : currentArea === 'jobs' ? 'Job opportunities workspace' : currentArea === 'vocational' ? 'Vocational profile templates workspace' : 'Programme settings workspace'}</h2>
-        <aside className="rev-outcomes-guidance" aria-label="Programme workspace guidance">
-          <h2 className="font-semibold">{currentArea === 'vocational' ? 'Manager setup: programme questionnaire' : currentArea === 'settings' || currentArea === 'team' ? 'Manager workspace: programme and team setup' : 'Staff workspace: programme records'}</h2>
-          <p>{currentArea === 'vocational'
-            ? 'Review and make questions available here. Assigned Employment Specialists complete vocational profiles in their Service-user records.'
-            : currentArea === 'settings' || currentArea === 'team'
-              ? 'Manage programme settings, staff and caseload assignments here. Questionnaire setup is separate from staff profile completion.'
-              : currentArea === 'caseload'
-                ? 'Open a Service-user record to access the vocational profile and case notes. Assignment and note authorship remain separate.'
-                : 'Work with employers and Job opportunities for the selected programme. Saved records and prepared outreach keep their existing review steps.'}</p>
-        </aside>
       </>}
       {isManager && currentArea === 'vocational' && selectedProgramme && !recordNavigationLocked && (
   <section className="card p-5" aria-label="Vocational profile templates">
@@ -748,7 +738,6 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
           <details className="mt-4 rounded-lg border border-neutral-200 p-4" onToggle={(event) => { if (!event.currentTarget.open && feedbackTarget === 'adviser' && (busy || pending || adviserStatusId)) event.currentTarget.open = true; }} open={feedbackTarget === 'adviser' && (busy || !!pending || !!error || !!message || !!adviserStatusId)}>
             <summary className="cursor-pointer font-medium">Add ES to programme ({activeProgrammeAdvisers.length})</summary>
             {eligibleMembers.length > 0 && <>
-            <p className="mt-3 text-sm text-neutral-600">Choose a team member to add as an Employment Specialist.</p>
           <div className="mt-3 grid gap-3 md:grid-cols-[1fr_auto]">
             <select disabled={busy || !!pending} aria-label="Organisation member to add as Employment Specialist" className={inputClass} value={adviserUserId} onChange={(event) => setAdviserUserId(event.target.value)}>
               <option value="">Select an existing organisation member</option>
@@ -760,7 +749,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             }}>{busy && feedbackTarget === 'adviser' ? 'Saving...' : 'Add Employment Specialist'}</button>
           </div>
             </>}
-            {eligibleMembers.length === 0 && <p className="mt-2 text-sm text-neutral-600">No other staff accounts are available. Invite a team member above, then add them to this programme after they accept.</p>}
+            {eligibleMembers.length === 0 && <p className="mt-2 text-sm text-neutral-600">No one else to add yet. Invite staff above first.</p>}
             {renderSaveFeedback('adviser')}
           {activeProgrammeAdvisers.length > 0 && <ul aria-label="Active programme Employment Specialists" className="mt-3 flex flex-wrap gap-2 text-sm">{activeProgrammeAdvisers.map((adviser) => <li key={adviser.id} className="rounded bg-neutral-100 px-3 py-2">{adviserLabel(adviser.userId, data, userId)}</li>)}</ul>}
           </details>
@@ -882,7 +871,8 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             onEmployersChanged={load}
             onNavigationLockChange={setEmployerLocked}
           />
-          <h3 className="text-lg font-semibold">Manual employer and contact records</h3>
+          <details className="card space-y-6 p-5" open={employerListOpen || !!employerEdit || !!contactEdit || ['employer', 'contact'].includes(feedbackTarget)} onToggle={(event) => { if (!event.currentTarget.open && (!!employerEdit || !!contactEdit || (['employer', 'contact'].includes(feedbackTarget) && (busy || !!pending)))) event.currentTarget.open = true; setEmployerListOpen(event.currentTarget.open); }}>
+          <summary className="cursor-pointer font-semibold">Employer list and contacts ({programmeEmployers.length})</summary>
           <RecordSection formLocked={feedbackTarget === 'employer' && (busy || !!pending)} formLabel="Add employer" formOpen={!!employerEdit || (feedbackTarget === 'employer' && (busy || !!pending || !!error || !!message))} title="Employers" empty="No employers have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="employer" noValidate onSubmit={saveEmployer}>
             <Field label="Employer reference (for example, EMP-001)"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.employerKey} onChange={(event) => setEmployerDraft({ ...employerDraft, employerKey: event.target.value })} /></Field>
             <Field label="Employer name"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.displayName} onChange={(event) => setEmployerDraft({ ...employerDraft, displayName: event.target.value })} /></Field>
@@ -914,8 +904,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
               ['Record status', contact.active ? 'Active' : 'Inactive'],
             ]} />)}
           </RecordSection>
-
-
+          </details>
         </>
       )}
 

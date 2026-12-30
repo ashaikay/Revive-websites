@@ -111,6 +111,13 @@ DO $$ DECLARE w uuid := pg_temp.g('ws'); r jsonb; tz text; h int; s uuid; k text
   UPDATE public.email_sequence_sends SET claimed_at = claimed_at - interval '1 hour' WHERE workspace_id = w;
   r := pg_temp.go(); ASSERT r->0->>'subject' = 'two' AND r->0->>'body' = 'follow up', 'follow-up: ' || r;
 
+  -- Unless one was written for this lead.
+  DELETE FROM public.email_sequence_sends WHERE enrolment_id = (SELECT id FROM public.email_sequence_enrolments WHERE opportunity_id = pg_temp.g('e')) AND position = 2;
+  UPDATE public.email_sequence_enrolments SET next_send_at = now(), next_position = 2, status = 'active', ended_at = null WHERE opportunity_id = pg_temp.g('e');
+  UPDATE rev_leads_private.sales_auto_leads SET evidence = jsonb_build_object('followUp', 'Hello, ' || repeat('written for you. ', 6)) WHERE opportunity_id = pg_temp.g('e');
+  UPDATE public.email_sequence_sends SET claimed_at = claimed_at - interval '1 hour' WHERE workspace_id = w;
+  r := pg_temp.go(); ASSERT r->0->>'subject' = 'two' AND r->0->>'body' LIKE 'Hello, written for you.%', 'own follow-up: ' || r;
+
   -- The brake, and Off.
   FOREACH k IN ARRAY ARRAY['a','b','c'] LOOP INSERT INTO public.contact_suppressions(workspace_id, contact_id, reason, source, recorded_at) SELECT w, contact_id, 'bounced', 'bounce', now() + interval '1 second' FROM public.opportunities WHERE id = pg_temp.g(k) ON CONFLICT DO NOTHING; END LOOP;
   PERFORM public.claim_rev_sales_auto(5);

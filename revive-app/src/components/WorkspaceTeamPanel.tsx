@@ -55,7 +55,7 @@ export function WorkspaceTeamPanel({ workspaceId, userId, onChanged, onLocked }:
   const actor = directory?.members.find((member) => member.userId === userId);
   return <section className="mt-4 rounded-lg border border-neutral-200 p-4" aria-label="Organisation team">
     <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Organisation team</h3>{directory && <button type="button" className="btn-secondary" disabled={locked} onClick={() => { setRefresh((value) => value + 1); void onChanged().catch(() => setError('Refresh Programme Hub to reload the team lists.')); }}>Refresh team</button>}</div>
-    <p className="mt-1 text-sm text-neutral-600">Invite staff first, then add them as an ES to the selected programme after they accept.</p>
+    <p className="mt-1 text-sm text-neutral-600">Invite someone by name and email. They appear here once they accept.</p>
     {error && <p className="mt-3 text-sm" role="alert">{error}</p>}{message && <p className="mt-3 text-sm" role="status">{message}</p>}
     {pending && !busy && <button type="button" className="btn-secondary mt-3" onClick={() => void save(pending)}>Retry same team change</button>}
     {busy && <p className="mt-2 text-sm" role="status">Saving team change...</p>}

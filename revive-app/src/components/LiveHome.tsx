@@ -7,9 +7,11 @@ import { leadInboxApi } from '@/services/leadInboxClient';
 import { loadLeads, loadResults, type Lead, type LeadResults } from '@/services/leadFinder';
 import { loadSales, PAGE, type SalesLead, type SalesPage } from '@/services/sales';
 import { loadAuto, type SalesAuto } from '@/services/salesAuto';
+import { StarField } from '@/components/StarField';
 import { loadWorkspaceStaffNames } from '@/services/workspaceTeam';
 import '@/styles/rev-business-hub.css';
 import '@/styles/rev-brand.css';
+import '@/styles/rev-sky.css';
 
 interface HomeData { leads: Lead[]; won: Lead[]; sales: SalesPage | null; auto: SalesAuto | null; quotes: SalesLead[] | null; replies: number | null; results: LeadResults | null; setup: string | null; goal: HomeGoal | null | 'off' }
 interface Job { text: string; detail?: string; button: string; href: string }
@@ -108,6 +110,8 @@ export function LiveHome({ workspaceId, pages, user }: { workspaceId: string; pa
       {rest.length > 0 && <ul aria-label="Then">{rest.map(j => <li key={j.text}><span>{j.text}{j.detail && <span className="block text-sm text-neutral-600">{j.detail}</span>}</span><a className="rev-link" href={j.href}>{j.button}</a></li>)}</ul>}
     </section>
 
+    {data.auto && <RevAi auto={data.auto} />}
+
     <dl aria-label="Your numbers" className="rev-home-numbers">
       {data.results && <div className="rev-tone-indigo"><dt>New leads this month</dt><dd>{data.results.current.added}</dd></div>}
       {data.quotes && <div className="rev-tone-amber"><dt>Quoted, waiting</dt><dd>£{priced.reduce((t, q) => t + Number(q.value), 0).toLocaleString('en-GB')}</dd>{priced.length < data.quotes.length && <dd className="text-xs text-neutral-600">{people(data.quotes.length - priced.length, 'quote has', 'quotes have')} no price</dd>}</div>}
@@ -126,6 +130,24 @@ export function LiveHome({ workspaceId, pages, user }: { workspaceId: string; pa
       {next.length > 0 && <section aria-label="Next follow-ups" className="rev-hub-surface"><h2>Next follow-ups</h2><ul>{next.slice(0, 3).map(row)}</ul></section>}
     </div>}
   </>, data.goal !== 'off' && <Goal workspaceId={workspaceId} goal={data.goal} won={data.won} onSaved={() => setReload(n => n + 1)} />);
+}
+
+const AI_SAYS = {
+  on: 'Checking new leads, writing to them and following up. You step in when someone replies.',
+  practice: 'Checking new leads and writing the emails. It’s in practice, so nothing is sent yet.',
+  off: 'Switched off. Turn it on and it checks new leads, writes to them and follows up.',
+};
+/** Where the AI lives, what it is doing now, and the way in. */
+function RevAi({ auto }: { auto: SalesAuto }) {
+  const has = (...s: string[]) => auto.leads.filter(l => s.includes(l.status)).length;
+  const counts: [number, string][] = [[has('practice', 'scheduled'), 'emails written'], [has('sent'), 'sent'], [has('needs_you'), 'need you']];
+  return <section aria-label="REV AI" className="rev-ai">
+    <StarField />
+    <h2>REV AI</h2>
+    <p>{AI_SAYS[auto.mode]}</p>
+    {counts.some(([n]) => n > 0) && <ul>{counts.filter(([n]) => n > 0).map(([n, what]) => <li key={what}><strong>{n}</strong>{what}</li>)}</ul>}
+    <a href="#customers/sales">{has('practice', 'scheduled') ? 'Read what it wrote' : 'Open REV AI'}</a>
+  </section>;
 }
 
 function Goal({ workspaceId, goal, won, onSaved }: { workspaceId: string; goal: HomeGoal | null; won: Lead[]; onSaved: () => void }) {

@@ -398,8 +398,8 @@ export function ProgrammeEmployerEngagement({
 
     <section className="rounded-lg border p-4" aria-labelledby="engagement-workspace-heading">
       <h3 id="engagement-workspace-heading" className="text-lg font-semibold">Employer engagement workspace</h3>
-      <p className="mt-1 text-sm text-neutral-600">Manual contact records are not messages sent by REV. No sending, scheduling or automatic follow-up is enabled.</p>
-      {employers.length === 0 ? <p className="mt-3 text-sm text-neutral-600">Add or save an employer to start an engagement record.</p> : <>
+      <p className="mt-1 text-sm text-neutral-600">Keep a note of your calls, emails and meetings here. REV doesn’t send anything itself.</p>
+      {employers.length === 0 ? <p className="mt-3 text-sm text-neutral-600">Find or add an employer to start.</p> : <>
         <label className="mt-3 block text-sm font-medium">Employer
           <select className={fieldClass} value={selectedEmployerId} disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} onChange={(event) => { setSelectedEmployerId(event.target.value); setFeedbackTarget(''); setError(''); setMessage(''); }}>
             {employers.map((employer) => <option key={employer.id} value={employer.id}>{employer.displayName}</option>)}

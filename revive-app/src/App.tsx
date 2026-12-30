@@ -29,6 +29,7 @@ import { FirstPasswordPanel, useNeedsPassword } from '@/components/FirstPassword
 import { LockedPage } from '@/components/LockedPage';
 import { PasswordResetRequest } from '@/components/PasswordResetRequest';
 import { PasswordInput } from '@/components/PasswordInput';
+import { RevSky } from '@/components/RevSky';
 import { isNewCustomerLink, JustBoughtHelp, NewCustomerLogin } from '@/components/NewCustomerLogin';
 
 type Page = 'home' | 'rev' | 'customers' | 'growth' | 'business' | 'scheduling' | 'programme';
@@ -214,11 +215,9 @@ function LoginPanel({ initialEmail, onSignIn, error }: { initialEmail: string; o
   const [password, setPassword] = useState('');
 
   return (
-    <main className="min-h-screen bg-neutral-50 grid place-items-center px-6">
-      <form className="w-full max-w-md card p-8" onSubmit={(event) => { event.preventDefault(); void onSignIn(email, password); }}>
-        <p className="text-xs font-semibold tracking-[0.2em] text-primary-600 mb-3">REV LIVE MODE</p>
-        <h1 className="text-3xl font-bold text-neutral-900 mb-2">Sign in to REV</h1>
-        <p className="text-neutral-600 mb-6">Use your REV workspace account to continue.</p>
+    <RevSky><main>
+      <form onSubmit={(event) => { event.preventDefault(); void onSignIn(email, password); }}>
+        <h1 className="rev-sky-title">Sign in to REV</h1>
         {error === 'invalid_credentials' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">That email and password don&apos;t match. If you have never set a password, use &quot;Just bought REV?&quot; below.</p>}
         {error === 'configuration' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">REV cannot connect to the authentication service because the app configuration is incomplete.</p>}
         {error === 'network' && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">REV could not reach the authentication service. Please try again.</p>}
@@ -232,7 +231,7 @@ function LoginPanel({ initialEmail, onSignIn, error }: { initialEmail: string; o
         <PasswordResetRequest email={email} />
         <JustBoughtHelp email={email} />
       </form>
-    </main>
+    </main></RevSky>
   );
 }
 

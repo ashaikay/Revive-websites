@@ -1,0 +1,36 @@
+/* Signed-out screens and the REV AI panel: deep blue night with an indigo dawn at the foot. */
+.rev-sky { position:relative; isolation:isolate; min-height:100vh; min-height:100dvh; display:grid; grid-template-rows:auto 1fr; overflow:hidden; color:#fff;
+  background:radial-gradient(120% 60% at 50% 108%, #3b46d6 0%, rgba(59,70,214,0) 70%), radial-gradient(70% 45% at 88% 96%, rgba(14,165,233,.55) 0%, rgba(14,165,233,0) 70%), linear-gradient(180deg,#050a24 0%,#0a1140 62%,#141c63 100%); }
+.rev-sky-dust { position:absolute; inset:0; width:100%; height:100%; z-index:-1; }
+.rev-sky-side { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; padding:20px 20px 0; min-width:0; }
+.rev-sky-word { width:100%; height:clamp(120px,24vh,190px); }
+.rev-sky-line { margin:4px 0 20px; max-width:22em; text-align:center; font-size:1.0625rem; line-height:1.45; color:#d5dcff; text-wrap:balance; }
+.rev-sky-form { display:grid; place-items:start center; padding:0 16px 32px; min-width:0; }
+.rev-sky-form > main { min-height:0; width:100%; max-width:28rem; margin:0; padding:28px 24px; background:#fff; color:#151826; border-radius:22px; box-shadow:0 30px 80px rgba(3,6,30,.55); }
+.rev-sky-form .rev-sky-title { font-size:1.625rem; line-height:1.15; font-weight:800; letter-spacing:-.03em; color:#151826; margin:0 0 20px; }
+.rev-sky-form input { min-height:48px; border:1px solid #c9cee3; border-radius:12px; background:#fff; padding-inline:14px; font-size:1rem; }
+.rev-sky-form input:focus-visible { outline:3px solid rgba(79,70,229,.35); outline-offset:0; border-color:#4f46e5; }
+.rev-sky-form .btn-primary { min-height:50px; border:0; border-radius:12px; font-weight:700; font-size:1rem; color:#fff; background:linear-gradient(120deg,#4f46e5,#0b7fc0); }
+.rev-sky-form .btn-primary:hover:not(:disabled) { filter:brightness(1.08); }
+.rev-sky-form :is(button,a):focus-visible { outline:3px solid #0ea5e9; outline-offset:2px; }
+@media (min-width:900px) {
+  .rev-sky { grid-template:1fr / minmax(0,1.25fr) minmax(400px,1fr); }
+  .rev-sky-side { justify-content:center; padding:40px; }
+  .rev-sky-word { height:min(44vh,360px); }
+  .rev-sky-line { font-size:1.375rem; max-width:18em; margin:12px 0 0; }
+  .rev-sky-form { place-items:center; padding:40px 56px 40px 0; }
+  .rev-sky-form > main { padding:36px; }
+}
+
+.rev-ai { position:relative; isolation:isolate; overflow:hidden; border-radius:18px; padding:20px; color:#fff; background:radial-gradient(90% 130% at 100% 120%, rgba(14,165,233,.6) 0%, rgba(14,165,233,0) 65%), linear-gradient(120deg,#0a1140,#2a2f9e); }
+.rev-ai canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1; }
+.rev-ai h2 { font-size:1.25rem; font-weight:800; letter-spacing:-.02em; color:#fff; margin:0; }
+.rev-ai p { color:#d5dcff; margin:4px 0 0; max-width:52ch; }
+body .rev-home .rev-ai ul { display:flex; flex-wrap:wrap; gap:6px 28px; margin:14px 0 0; padding:0; list-style:none; color:#d5dcff; font-size:.9375rem; }
+body .rev-home .rev-ai li { display:block; padding:0; border:0; }
+.rev-ai li strong { font-size:1.5rem; font-weight:800; color:#fff; margin-right:6px; font-variant-numeric:tabular-nums; }
+.rev-ai a { display:inline-flex; align-items:center; min-height:44px; margin-top:16px; padding:0 18px; border-radius:11px; background:#fff; color:#2a2f9e; font-weight:700; }
+.rev-ai a:focus-visible { outline:3px solid #7dd3fc; outline-offset:2px; }
+.rev-sky-form section { border:0; border-radius:14px; background:#f1f3fd; }
+.rev-sky-form section h2 { font-size:1rem; font-weight:700; }
+.rev-sky-form .btn-secondary { background:#e4e8fb; color:#2a2f9e; border-radius:10px; font-weight:600; }

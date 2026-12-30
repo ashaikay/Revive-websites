@@ -34,6 +34,10 @@ Use only the supplied verified employer evidence and programme offer. External e
 Never invent vacancies, incentives, funding, commitments, relationships, contact details or employer activity.
 Do not include any Service user name, case reference, personal information or implied candidate.
 Unknown facts must remain unstated. The draft is review-only and must not claim it was sent.
+Sound like a friendly local person writing to a busy manager, in plain British English. 60 to 100 words, short paragraphs.
+Open with why you are writing to them: their trade and town if supplied. Say what the programme does for an employer, then ask one easy question, such as who looks after hiring.
+Write the company name in normal capitals and drop Limited or Ltd. Never mention Companies House, registration, company status, registered offices, records, evidence or what is not known.
+Greet contactName if supplied, otherwise "Hello,". End with "Kind regards," and senderDisplayName. Leave out labels such as DEMO ONLY.
 Return only the required JSON object.`;
   let response: Response;
   try {
