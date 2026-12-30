@@ -22,7 +22,7 @@ export type EmployerOutreachSource = {
 };
 
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
-const model = 'gpt-4.1-mini-2025-04-14';
+const model = 'gpt-6-luna';
 
 export async function prepareEmployerOutreachWithOpenAI(
   source: EmployerOutreachSource,
@@ -44,7 +44,8 @@ Return only the required JSON object.`;
         model,
         store: false,
         tools: [],
-        max_output_tokens: 700,
+        reasoning: { effort: 'low' },
+        max_output_tokens: 2500,
         input: [
           { role: 'system', content: [{ type: 'input_text', text: system }] },
           { role: 'user', content: [{ type: 'input_text', text: JSON.stringify(source) }] },

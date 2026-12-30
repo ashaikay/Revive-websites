@@ -96,8 +96,9 @@ it('shows Outlook appointments, three at most, and is honest when they fail or n
 it('keeps every sales stage in exactly one simple group', () => {
   expect(SALES_GROUPS.flatMap(([, s]) => s).sort()).toEqual(SALES_STAGES.map(([v]) => v).sort());
 });
-it('lists five pages for a business, and keeps Outcomes for support providers and their staff', () => {
-  expect(listedPages(all)).toEqual(['home', 'scheduling', 'customers', 'growth', 'business']);
+it('lists Outcomes wherever it is switched on, and only there', () => {
+  expect(listedPages(all)).toContain('programme');
+  expect(listedPages(all.filter(p => p !== 'programme'))).toEqual(['home', 'scheduling', 'customers', 'growth', 'business']);
   expect(listedPages(['programme', 'scheduling'])).toEqual(['programme', 'scheduling']);
   expect(listedPages(['programme', 'business'])).toEqual(['programme', 'business']);
   expect(underBusiness('rev', ['rev', 'business'])).toBe(false);

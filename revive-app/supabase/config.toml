@@ -490,3 +490,10 @@ verify_jwt = true
 # Checks the scheduler's vault secret itself.
 [functions.rev-sales-auto]
 verify_jwt = false
+
+# Checks the scheduler's vault secret itself.
+[functions.rev-approval-alert]
+verify_jwt = false
+
+[functions.rev-lead-ai-write]
+verify_jwt = true

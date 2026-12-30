@@ -496,13 +496,13 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(await screen.findByText('Alex: CASE-001')).toBeVisible();
     expect(screen.queryByText('Sam: CASE-002')).toBeNull();
     fireEvent.click(screen.getByText('New Service user'));
-    fireEvent.change(screen.getByLabelText('Service user ID'), { target: { value: 'DRAFT-OLD' } });
+    fireEvent.change(screen.getByLabelText('Case reference'), { target: { value: 'DRAFT-OLD' } });
     fireEvent.change(screen.getByLabelText('Choose a programme'), { target: { value: secondProgrammeId } });
     await navigateHub('Caseload');
     expect(await screen.findByText(/You are viewing/)).toHaveTextContent('Youth Employment');
     expect(screen.getByText('Sam: CASE-002')).toBeVisible();
     expect(screen.queryByText('Alex: CASE-001')).toBeNull();
-    expect(screen.getByLabelText('Service user ID')).toHaveValue('');
+    expect(screen.getByLabelText('Case reference')).toHaveValue('');
   });
 
   it('restores only the selected programme ID after refresh for the same workspace and user', async () => {
@@ -725,7 +725,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     ['Employers', 'employer', [['Employer reference (for example, EMP-001)', 'EMP-SAVE'], ['Employer name', 'Local employer']], 'Employer created.'],
     ['Employer contacts', 'contact', [['Employer', savedId], ['Contact reference (for example, CONTACT-001)', 'CONTACT-SAVE'], ['Preferred name', 'Taylor']], 'Employer contact created.'],
     ['Job opportunities', 'vacancy', [['Employer', savedId], ['Vacancy reference (for example, VAC-001)', 'VAC-SAVE'], ['Vacancy title', 'Local opportunity']], 'Vacancy created.'],
-    ['Service users', 'participant', [['Service user ID', 'PART-SAVE'], ['Known as', 'Robin'], ['Case reference', 'CASE-SAVE']], 'Service user added.'],
+    ['Service users', 'participant', [['Known as', 'Robin'], ['Case reference', 'CASE-SAVE']], 'Service user added.'],
   ])('shows progress and confirmation beside the %s form', async (heading, operation, values, confirmation) => {
     setRows('owner');
     mocks.rows.programme_hub_employers = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, employer_key: 'EMP-EXISTING', display_name: 'Existing employer', sector_key: null, primary_geography_key: null, active: true, version: 1 }];
@@ -1135,7 +1135,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
     const intake = screen.getByText('New Service user').closest('details')!;
     fireEvent.click(within(intake).getByText('New Service user'));
-    fireEvent.change(within(intake).getByLabelText('Service user ID'), { target: { value: 'PART-ES-001' } });
+    expect(within(intake).queryByLabelText('Service user ID')).toBeNull();
     fireEvent.change(within(intake).getByLabelText('Known as'), { target: { value: 'Robin' } });
     fireEvent.change(within(intake).getByLabelText('Case reference'), { target: { value: 'CASE-ES-001' } });
     fireEvent.click(within(intake).getByRole('button', { name: 'Add Service user' }));
@@ -1146,7 +1146,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
       programmeId,
       recordId: null,
       expectedVersion: 0,
-      payload: { participantKey: 'PART-ES-001', preferredName: 'Robin', caseReference: 'CASE-ES-001', active: true },
+      payload: { participantKey: 'AUTO', preferredName: 'Robin', caseReference: 'CASE-ES-001', active: true },
     });
     expect(await within(intake).findByText('Service user added.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Assign ES' })).toBeNull();
@@ -1159,13 +1159,12 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />, 'Caseload');
     const intake = screen.getByText('New Service user').closest('details')!;
     fireEvent.click(within(intake).getByText('New Service user'));
-    const serviceUserId = within(intake).getByLabelText('Service user ID');
-    fireEvent.change(serviceUserId, { target: { value: 'PART-ES-RETRY' } });
+    const caseReference = within(intake).getByLabelText('Case reference');
     fireEvent.change(within(intake).getByLabelText('Known as'), { target: { value: 'Taylor' } });
     fireEvent.change(within(intake).getByLabelText('Case reference'), { target: { value: 'CASE-ES-RETRY' } });
     fireEvent.click(within(intake).getByRole('button', { name: 'Add Service user' }));
     expect(await within(intake).findByRole('alert')).toHaveTextContent('Save status unknown');
-    expect(serviceUserId).toHaveValue('PART-ES-RETRY');
+    expect(caseReference).toHaveValue('CASE-ES-RETRY');
     const original = mocks.invoke.mock.calls[0][1].body;
     mocks.invoke.mockResolvedValueOnce({ data: { operation: 'participant_intake', recordId: savedId, workspaceId, programmeId, version: 1 }, error: null });
     fireEvent.click(within(intake).getByRole('button', { name: 'Retry same change' }));

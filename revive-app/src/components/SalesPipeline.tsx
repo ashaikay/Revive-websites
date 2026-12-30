@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { loadTimeline, timelineText, type TimelineEvent } from '@/services/leadFinder';
 import {
-  approveSales, draftProposal, importLeads, IMPORT_LABEL, loadSales, moveSales, PAGE, readLeads, SALES_GROUPS, SALES_LABEL, SalesRefused, saveContact, saveSales,
-  type ImportResult, type SalesLead, type SalesPage, type SalesStage,
+  aiReady, approveSales, draftProposal, importLeads, IMPORT_LABEL, loadSales, moveSales, PAGE, readLeads, SALES_GROUPS, SALES_LABEL, SalesRefused, saveContact, saveSales, writeWithAi,
+  type AiHelp, type ImportResult, type SalesLead, type SalesPage, type SalesStage,
 } from '@/services/sales';
 import { loadAuto, sendWhen, sendSales, stopAuto, type SalesAuto } from '@/services/salesAuto';
 import { SalesAutoPanel } from '@/components/SalesAutoPanel';
@@ -58,6 +58,21 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
   }, [typed]);
 
   const id = open?.lead.opportunityId;
+  const [ai, setAi] = useState(false);
+  const [brief, setBrief] = useState<{ id: string; help: AiHelp } | null>(null);
+  const [writing, setWriting] = useState(false);
+  useEffect(() => { let on = true; setAi(false); setBrief(null); void aiReady(workspaceId).then(v => { if (on) setAi(v); }); return () => { on = false; }; }, [workspaceId]);
+  // Fills the boxes for this lead only. If another lead has been opened since, its boxes are left alone.
+  const askAi = async (lead: SalesLead) => {
+    setWriting(true); setMessage('');
+    try {
+      const help = await writeWithAi(workspaceId, lead.opportunityId);
+      setBrief({ id: lead.opportunityId, help });
+      setOpen(o => o?.lead.opportunityId === lead.opportunityId ? { ...o, form: { ...o.form, observation: help.observation, improvement: help.improvement, emailSubject: help.subject, emailBody: help.body } } : o);
+      setMessage(help.websiteRead ? 'AI draft ready. Check every fact, then save it.' : 'AI draft ready, but their website couldn’t be read. Check every fact, then save it.');
+    } catch (e) { setMessage(e instanceof SalesRefused ? e.message : 'The AI draft didn’t work. Try again.'); }
+    setWriting(false);
+  };
   const toggle = (lead: SalesLead) => { setHistory(null); setMessage(''); setOpen(id === lead.opportunityId ? null : { lead, form: formOf(lead) }); };
   const run = async (work: () => Promise<string>) => {
     setBusy(true); setMessage(''); setHistory(null);
@@ -158,6 +173,12 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
             <datalist id="rev-sales-packages">{PACKAGES.map(p => <option key={p} value={p} />)}</datalist>
           </fieldset>
           <fieldset className="flex flex-col gap-3"><legend className="font-semibold mb-2">3. Write the email</legend>
+            {ai && !closed && <div className="flex flex-col gap-1">
+              <button type="button" className="btn-secondary text-sm self-start" disabled={busy || writing} onClick={() => void askAi(lead)}>{writing ? 'READING THEIR WEBSITE…' : form.emailBody ? 'WRITE AGAIN WITH AI' : 'WRITE WITH AI'}</button>
+              <p className="text-sm text-neutral-700">Reads their website, then writes a call brief and an email. {form.emailBody ? 'It replaces the email below. ' : ''}Nothing is saved or sent until you do it.</p>
+            </div>}
+            {brief?.id === lead.opportunityId && <section aria-label="Call brief" className="rounded-xl bg-indigo-50 p-4 text-sm"><h4 className="font-semibold">Before you ring</h4>
+              <ul className="list-disc pl-5">{brief.help.callBrief.map((b, i) => <li key={i}>{b}</li>)}</ul></section>}
             {box('observation', 'I came across them and noticed… (something you checked)', { maxLength: 500, placeholder: 'Example: your website has no way to book online' })}
             {box('improvement', 'We could help by introducing…', { maxLength: 500, placeholder: 'Example: a simple online booking form' })}
             <button type="button" className="btn-secondary text-sm self-start" disabled={!form.observation.trim() || !form.improvement.trim()}

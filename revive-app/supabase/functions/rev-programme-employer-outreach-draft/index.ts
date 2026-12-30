@@ -10,7 +10,7 @@ const apiKey = Deno.env.get('OPENAI_API_KEY')?.trim() ?? '';
 const enabled = Deno.env.get('REV_PROGRAMME_EMPLOYER_OUTREACH_AI_ENABLED')?.trim().toLowerCase() === 'true';
 const configuredLimit = Number(Deno.env.get('REV_PROGRAMME_EMPLOYER_OUTREACH_DAILY_LIMIT') ?? '10');
 const dailyLimit = Number.isSafeInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 50 ? configuredLimit : 10;
-const model = 'gpt-4.1-mini-2025-04-14';
+const model = 'gpt-6-luna';
 const caller = (authorization: string) => createClient(url, anonKey, {
   global: { headers: { Authorization: authorization } },
   auth: { persistSession: false, autoRefreshToken: false },
