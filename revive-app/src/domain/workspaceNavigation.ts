@@ -3,10 +3,10 @@ export const workspaceNavigationItems = [
   { label: 'Home', id: 'home', hash: '', symbol: 'grid' },
   { label: 'Growth', id: 'growth', hash: '#growth', symbol: 'growth' },
   { label: 'Customers', id: 'customers', hash: '#customers', symbol: 'people' },
-  { label: 'Calendar', id: 'scheduling', hash: '#scheduling', symbol: 'calendar' },
+  { label: 'Scheduling', id: 'scheduling', hash: '#scheduling', symbol: 'calendar' },
   { label: 'Business', id: 'business', hash: '#business', symbol: 'business' },
   { label: 'Outcomes', id: 'programme', hash: '#programme', symbol: 'target' },
-  { label: 'REV', id: 'rev', hash: '#rev', symbol: 'spark' },
+  { label: 'Bookings', id: 'rev', hash: '#rev', symbol: 'spark' },
 ] as const;
 
 /** With Business and Growth, REV opens from Business, because Growth has the inbox and emails. */

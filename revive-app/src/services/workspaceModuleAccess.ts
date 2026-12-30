@@ -39,5 +39,7 @@ export async function saveModuleAccess(attempt: ModuleAttempt): Promise<ModuleAc
 }
 export function accessPages(modules: RevModule[]): string[] {
   // Home is for people who work with leads or customers. It reads only what their sections allow.
-  return modules.includes('growth')||modules.includes('customers') ? ['home',...modules] : [...modules];
+  // Leads found in Growth are worked in Customers, so a lead plan always opens both.
+  const pages: string[] = modules.includes('growth')&&!modules.includes('customers') ? [...modules,'customers'] : [...modules];
+  return pages.includes('customers') ? ['home',...pages] : pages;
 }

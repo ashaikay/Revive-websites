@@ -4,6 +4,7 @@ import {
   loadAutoFind, FULL_PLAN, TOWN_RADIUS_KM, MUST_HAVE_LABEL, saveAutoFind, saveBrief, searchLeads, SOURCE_NAME, labelForSector, WEEKDAYS, findEmail,
   type ActivityRow, type AutoFind, type FoundLead, type KeepDetails, type LeadAllowance, type LeadBrief, type LiveDetails, type MustHave,
 } from '@/services/leadFinder';
+import { PlanChoices } from '@/components/PlanChoices';
 import { loadBrain, type Brain } from '@/services/businessBrainService';
 
 const AUTO_COUNTS = [5, 10, 20] as const;
@@ -123,6 +124,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
   const [savedExtras, setExtras] = useState<string[]>(() => readExtras(workspaceId));
   // The database enforces the plan; the screen only offers what it covers.
   const plan = allowance?.plan ?? FULL_PLAN;
+  const [bigger, setBigger] = useState(false);
   const maxExtras = Math.min(MAX_COUNTRIES, plan.maxCountries) - 1;
   const extras = savedExtras.slice(0, maxExtras);
   const radii = plan.townOnly ? RADII.filter(r => r !== 0 && r <= TOWN_RADIUS_KM) : RADII;
@@ -315,6 +317,7 @@ export function LeadFindPanel({ workspaceId, found, allowance, busy, setBusy, on
           {typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) > 0 && <Meter label="Search credits this month" used={allowance.callsUsed ?? 0} limit={allowance.callsLimit} />}
         </div>}
         {allowance && typeof allowance.callsLimit === 'number' && (allowance.callsUsed ?? 0) >= allowance.callsLimit && <p className="text-sm font-semibold">This month’s search credits are used. More on the 1st.</p>}
+        {plan.maxCountries === 1 && <details><summary className="rev-link text-sm" onClick={() => setBigger(true)}>Need more leads? See bigger plans</summary>{bigger && <PlanChoices workspaceId={workspaceId} page="growth" />}</details>}
         {!plan.autoFind ? <p className="text-sm text-neutral-600 border-t pt-3">Want new leads found for you every week? Weekly search comes with Pro and Complete Suite.</p>
         : <div className="flex flex-wrap items-center gap-2 text-sm border-t pt-3" aria-label="Auto-find">
           <label className="flex gap-2 items-center font-medium"><input type="checkbox" checked={auto.enabled} disabled={busy !== null}
