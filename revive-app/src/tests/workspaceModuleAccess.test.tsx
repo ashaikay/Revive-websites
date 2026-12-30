@@ -5,6 +5,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({rpc:vi.fn(),invoke:vi.fn()}));
 vi.mock('@/data/supabaseClient',()=>({supabaseClient:{rpc:mocks.rpc,functions:{invoke:mocks.invoke}}}));
 import {LockedPage} from '@/components/LockedPage';
+import {useAppStore} from '@/hooks/useAppStore';
+import {upgradeFunction} from '@/services/planUpgrade';
 import {lockedPages} from '@/domain/planUnlocks';
 import {WorkspaceModuleGate} from '@/components/WorkspaceModuleGate';
 import {WorkspaceModuleAccessPanel} from '@/components/WorkspaceModuleAccessPanel';
@@ -98,8 +100,11 @@ it('shows an owner what their plan leaves out, opens it as locked, and never sho
  await waitFor(()=>expect(child).toHaveBeenLastCalledWith(['home','growth','customers'],'home',[]));staff.unmount();
  expect(lockedPages(['programme'],true)).toEqual([]);
  mocks.rpc.mockResolvedValue({data:{...row(es,[]),managed:true},error:null});
+ useAppStore.setState({currentWorkspaceId:ws,workspaces:[ws,actor].map((id,i)=>({...useAppStore.getState().workspaces[0],id,name:i?'Other Co':'This Co'}))});
+ mocks.invoke.mockResolvedValue({data:{canBuy:true,reason:null,current:[],options:[option('lead_taster','REV Lead Gen Taster',['growth'],2900)]},error:null});
  render(<WorkspaceModuleGate workspaceId={ws} userId={es} page="home" onSignOut={vi.fn()}>{child}</WorkspaceModuleGate>);
- await screen.findByText(/Your REV plan isn’t active/);
+ await screen.findByRole('heading',{name:'Your REV plan isn’t active'});await screen.findByRole('button',{name:'Unlock Lead Gen Taster'});
+ fireEvent.click(screen.getByRole('button',{name:'Open Other Co'}));expect(useAppStore.getState().currentWorkspaceId).toBe(actor);
 });
 const option=(product:string,label:string,modules:string[],monthly:number,replaces:unknown[]=[])=>({product,label,setup:9900,monthly,today:9900,modules,leadAllowance:null,replaces});
 it('shows server prices for a locked section and sends one tap to Stripe with a reusable key',async()=>{
@@ -117,6 +122,9 @@ it('offers no unlock button when prices are unavailable or the person is not the
  const view=render(<LockedPage page="scheduling" workspaceId={ws}/>);await screen.findByRole('link',{name:'info@revivementors.com'});expect(screen.queryByRole('button')).toBeNull();view.unmount();
  mocks.invoke.mockResolvedValueOnce({data:{canBuy:false,reason:'not_owner',current:[],options:[]},error:null});
  render(<LockedPage page="scheduling" workspaceId={ws}/>);await screen.findByText('Ask your account owner to add this.');expect(screen.queryByRole('button')).toBeNull();
+});
+it('uses the test copy on previews only',()=>{
+ expect(upgradeFunction('deploy-preview-80--rev11.netlify.app')).toBe('rev-workspace-upgrade-test');expect(upgradeFunction('rev11.netlify.app')).toBe('rev-workspace-upgrade');
 });
 it('says what happened after coming back from paying, once',async()=>{
  window.history.replaceState(null,'','/?rev_upgrade=done');mocks.rpc.mockResolvedValue({data:{...row(es,['growth']),managed:true},error:null});

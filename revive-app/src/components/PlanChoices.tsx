@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import '@/styles/rev-brand.css';
+import '@/styles/rev-business-hub.css';
 import { loadPlanOptions, startUpgrade, type PlanOptions } from '@/services/planUpgrade';
 
 const EMAIL = 'info@revivementors.com';
 const plain = (label: string) => label.replace(/^REV /, '');
 const money = (p: number) => `£${(p / 100).toLocaleString('en-GB', { minimumFractionDigits: p % 100 ? 2 : 0 })}`;
 
-/** The plans that would add a section, or more of it, to this account. If they can't be loaded, it offers our email instead. */
-export function PlanChoices({ workspaceId, page }: { workspaceId: string; page: string }) {
+/** The plans that would add a section, or more of it, to this account. With no section, every plan it can buy. If they can't be loaded, it offers our email instead. */
+export function PlanChoices({ workspaceId, page }: { workspaceId: string; page?: string }) {
   const [plans, setPlans] = useState<PlanOptions | 'loading' | 'failed'>('loading');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -18,9 +20,9 @@ export function PlanChoices({ workspaceId, page }: { workspaceId: string; page: 
     return () => { current = false; };
   }, [workspaceId]);
   if (plans === 'loading') return <p role="status">Loading prices…</p>;
-  const options = plans === 'failed' ? [] : plans.options.filter(o => o.modules.includes(page)).sort((a, b) => a.monthly - b.monthly);
+  const options = plans === 'failed' ? [] : plans.options.filter(o => !page || o.modules.includes(page)).sort((a, b) => a.monthly - b.monthly);
   if (plans !== 'failed' && !plans.canBuy && plans.reason === 'not_owner') return <p>Ask your account owner to add this.</p>;
-  if (plans === 'failed' || !plans.canBuy || !options.length) return <p>To add this, email <a className="rev-link" href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>;
+  if (plans === 'failed' || !plans.canBuy || !options.length) return <p>{page ? 'To add this' : 'To start it again'}, email <a className="rev-link" href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>;
   const buy = async (product: string) => {
     setBusy(product); setMessage('');
     // The same key on a second tap, so one choice can never become two payments.
