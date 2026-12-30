@@ -289,7 +289,7 @@ const CHECKOUT_EVENTS = new Set(['checkout.session.completed', 'checkout.session
 const id = (v) => (v && typeof v === 'object' ? v.id : v) ?? null;
 
 // Creates (or reuses) the owner's login, then the workspace, then sends the set-password email.
-export async function provisionPurchase(purchaseId, { db, auth, invites, alert }) {
+export async function provisionPurchase(purchaseId, { db, auth, invites, alert, later, waitMs }) {
   const owner = await db.ownerLookup(purchaseId);
   if (!owner) throw new Error('unknown_purchase');
   // Website-only orders need no REV login: just record the paid order and the build job.
@@ -304,7 +304,7 @@ export async function provisionPurchase(purchaseId, { db, auth, invites, alert }
   let invite = 'not_needed';
   if (result.created) {
     if (result.joined) await tellMikeAboutJoin(purchaseId, owner, result, alert);
-    if (invites.enabled) invite = await sendLogin(purchaseId, owner, existing, { db, auth, alert }, result);
+    if (invites.enabled) invite = await sendLogin(purchaseId, owner, existing, { db, auth, alert, later, waitMs }, result);
     else invite = 'held';
   }
   return { workspace: result.workspace, created: result.created, invite };
@@ -322,7 +322,10 @@ async function tellMikeAboutJoin(purchaseId, owner, result, alert) {
 
 // Sends the login email once, right after the workspace is made. The workspace already exists, so a
 // failed email never fails the purchase: it falls back to the plain Supabase email, then alerts Mike.
-async function sendLogin(purchaseId, owner, existing, { db, auth, alert }, result = {}) {
+// Supabase sends one recovery email per address a minute, and making the welcome link uses that up,
+// so after a refused welcome email the plain email waits a minute in the background (deps.later).
+async function sendLogin(purchaseId, owner, existing, { db, auth, alert, later, waitMs = 62e3 }, result = {}) {
+  const tell = (text) => (alert ? alert(text).catch(() => {}) : null);
   if (auth.sendWelcome) {
     try {
       const info = db.planInfo ? await db.planInfo(purchaseId).catch(() => null) : null;
@@ -330,14 +333,27 @@ async function sendLogin(purchaseId, owner, existing, { db, auth, alert }, resul
       await auth.sendWelcome({ purchase: purchaseId, email: owner.email, contactName: owner.contactName,
         businessName: owner.businessName, plans, existing, ...(result.joined ? { upgrade: { stopped: result.stopped ?? [] } } : {}) });
       return 'welcome';
-    } catch (error) { console.error('rev-purchase welcome email failed', error?.message); }
+    } catch (error) {
+      const why = String(error?.message || 'unknown').slice(0, 200);
+      console.error('rev-purchase welcome email failed', why);
+      await tell(`REV order ${purchaseId}: the ${result.joined ? 'upgrade' : 'welcome'} email was not sent (${why}). ${result.joined ? 'Their upgrade itself worked.' : 'Sending the plain set-password email instead.'}`);
+    }
   }
   // They already sign in to this account, so a "set your password" email would only confuse.
   if (result.joined) return 'failed';
+  const failed = async () => {
+    await tell(`REV order ${purchaseId}: workspace created, but the login email could not be sent. Ask the customer to use "Forgot password" on REV.`);
+    return 'failed';
+  };
   try { await auth.sendSetPasswordEmail(owner.email); return 'sent'; }
   catch (error) {
-    if (alert) await alert(`REV order ${purchaseId}: workspace created, but the login email could not be sent. Ask the customer to use "Forgot password" on REV.`).catch(() => {});
-    return 'failed';
+    if (error?.code !== 'rate_limited' || !later) return failed();
+    later(async () => {
+      await new Promise((ok) => setTimeout(ok, waitMs));
+      try { await auth.sendSetPasswordEmail(owner.email); console.log('rev-purchase login email sent after wait'); }
+      catch (e) { console.error('rev-purchase login email failed after wait', e?.code ?? e?.message); await failed(); }
+    });
+    return 'queued';
   }
 }
 

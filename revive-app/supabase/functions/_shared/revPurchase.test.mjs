@@ -282,5 +282,13 @@ test('welcome email: new buyer gets a set-password link; existing account signs 
   g.auth.sendSetPasswordEmail = async () => { throw new Error('y'); };
   g.alert = async (t) => { alerts.push(t); };
   assert.equal((await handleStripeEvent(completed, g)).provisioned.invite, 'failed');
-  assert.equal(alerts.length, 1);
+  assert.equal(alerts.length, 2); // welcome refused (with reason), then both failed
+  assert.match(alerts[0], /welcome email was not sent \(x\)/);
+  // welcome refused after its link used Supabase's one-a-minute allowance: plain email waits, then goes
+  const h = fakeDeps({ invites: true }); const tasks = []; let tries = 0;
+  h.auth.sendWelcome = async () => { throw new Error('welcome_send_failed_400 validation_error: API key is invalid'); };
+  h.auth.sendSetPasswordEmail = async () => { tries++; if (tries === 1) { const e = new Error('invite_failed'); e.code = 'rate_limited'; throw e; } };
+  h.later = (t) => tasks.push(t); h.waitMs = 0; h.alert = async () => {};
+  assert.equal((await handleStripeEvent(completed, h)).provisioned.invite, 'queued');
+  assert.equal(tasks.length, 1); await tasks[0](); assert.equal(tries, 2);
 });
