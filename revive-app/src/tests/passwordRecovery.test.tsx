@@ -58,7 +58,7 @@ it('requests an email with a same-origin return and no automatic invitation acce
   const { PasswordResetRequest } = await import('@/components/PasswordResetRequest');
   render(<PasswordResetRequest email=" staff@example.test " invitationId={id} />);
   fireEvent.click(screen.getByRole('button'));
-  await screen.findByText(/If this email has an account/);
+  await screen.findByText(/Check your email/);
   const [email, options] = mocks.auth.resetPasswordForEmail.mock.calls[0];
   expect(email).toBe('staff@example.test');
   const url = new URL(options.redirectTo);
@@ -70,12 +70,26 @@ it('validates before requesting and reports email request failures honestly', as
   const { PasswordResetRequest } = await import('@/components/PasswordResetRequest');
   const view = render(<PasswordResetRequest email="" />);
   fireEvent.click(screen.getByRole('button')); expect(mocks.auth.resetPasswordForEmail).not.toHaveBeenCalled();
-  expect(screen.getByRole('status')).toHaveTextContent('Enter your email');
+  expect(screen.getByRole('status')).toHaveTextContent('Type your email address');
   mocks.auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'private provider error' } });
   view.rerender(<PasswordResetRequest email="staff@example.test" />);
   fireEvent.click(screen.getByRole('button'));
-  await screen.findByText(/could not be completed/);
+  await screen.findByText(/could not be sent just now/);
   expect(screen.queryByText('private provider error')).toBeNull();
+  // Supabase allows one email a minute: say so plainly
+  mocks.auth.resetPasswordForEmail.mockResolvedValue({ error: { message: 'x', status: 429 } });
+  fireEvent.click(screen.getByRole('button'));
+  await screen.findByText(/less than a minute ago/);
+});
+it('every password box has an eye button that shows and hides the password', async () => {
+  const { PasswordInput } = await import('@/components/PasswordInput');
+  render(<label>Password<PasswordInput defaultValue="secret-words" /></label>);
+  const box = screen.getByLabelText('Password');
+  expect(box).toHaveAttribute('type', 'password');
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+  expect(box).toHaveAttribute('type', 'text');
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+  expect(box).toHaveAttribute('type', 'password');
 });
 it('shows password setup before an invitation, validates confirmation, saves and returns to the invitation', async () => {
   window.history.replaceState(null, '', '/?rev_auth_recovery=1&rev_team_invite='+id+'#type=recovery&access_token=x&refresh_token=y');
@@ -84,14 +98,14 @@ it('shows password setup before an invitation, validates confirmation, saves and
   await screen.findByLabelText('New password');
   expect(mocks.auth.setSession).toHaveBeenCalledTimes(1);
   fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'New-private-password!' } });
-  fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'Does-not-match!' } });
+  fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'Does-not-match!' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Save password' }).closest('form')!);
-  expect(await screen.findByText('The passwords do not match.')).toBeVisible();
+  expect(await screen.findByText('The two passwords are different. Use the eye button to check them.')).toBeVisible();
   expect(mocks.auth.updateUser).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'New-private-password!' } });
+  fireEvent.change(screen.getByLabelText('Type it again'), { target: { value: 'New-private-password!' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Save password' }).closest('form')!);
   await screen.findByText('Password saved. Opening REV...');
-  expect(mocks.auth.updateUser).toHaveBeenCalledWith({ password: 'New-private-password!' });
+  expect(mocks.auth.updateUser).toHaveBeenCalledWith({ password: 'New-private-password!', data: { needs_password: false } });
   expect(mocks.auth.signOut).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: 'Open REV' })).toHaveAttribute('href', window.location.origin+'/?rev_team_invite='+id);
 });
@@ -100,7 +114,7 @@ it('blocks a write when the signed-in account has changed', async () => {
   mocks.auth.getUser.mockResolvedValue({ data: { user: { id: 'other' } } });
   await expect(saveRecoveryPassword(id, 'a-long-password')).rejects.toThrow('session changed');
   expect(mocks.auth.updateUser).not.toHaveBeenCalled();
-  expect(passwordProblem('😀'.repeat(25), '😀'.repeat(25))).toContain('72 bytes');
+  expect(passwordProblem('😀'.repeat(25), '😀'.repeat(25))).toContain('no more than 72');
 });
 it('does not expose an update error or claim that an uncertain save failed', async () => {
   const { saveRecoveryPassword } = await import('@/services/passwordRecovery');
@@ -123,10 +137,34 @@ it('blocks duplicate password submissions while the first request is pending', a
   const { PasswordRecoveryPanel } = await import('@/components/PasswordRecoveryPanel');
   render(<PasswordRecoveryPanel />);
   await screen.findByLabelText('New password');
-  for (const label of ['New password', 'Confirm new password']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'A-private-password!' } });
+  for (const label of ['New password', 'Type it again']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'A-private-password!' } });
   const form = screen.getByRole('button', { name: 'Save password' }).closest('form')!;
   fireEvent.submit(form); fireEvent.submit(form);
   await waitFor(() => expect(mocks.auth.updateUser).toHaveBeenCalledTimes(1));
   finish({ data: { user: { id } }, error: null });
   await screen.findByText('Password saved. Opening REV...');
+});
+it('keeps asking a new buyer for a password until one is saved', async () => {
+  const { useNeedsPassword, FirstPasswordPanel } = await import('@/components/FirstPasswordPanel');
+  mocks.auth.getUser.mockResolvedValue({ data: { user: { id, email: 'buyer@example.test', user_metadata: { needs_password: true } } }, error: null });
+  let result: readonly [boolean, () => void] = [false, () => {}];
+  function Probe() { result = useNeedsPassword(id); return null; }
+  render(<Probe />);
+  await waitFor(() => expect(result[0]).toBe(true));
+  cleanup();
+  const saved = vi.fn();
+  render(<FirstPasswordPanel email="buyer@example.test" onSaved={saved} />);
+  expect(screen.getByText(/each time you sign in/)).toBeVisible();
+  for (const label of ['New password', 'Type it again']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'A-private-password!' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save password and open REV' }));
+  await waitFor(() => expect(saved).toHaveBeenCalled());
+  expect(mocks.auth.updateUser).toHaveBeenCalledWith({ password: 'A-private-password!', data: { needs_password: false } });
+});
+it('does not ask people who already have a password', async () => {
+  const { useNeedsPassword } = await import('@/components/FirstPasswordPanel');
+  let result: readonly [boolean, () => void] = [true, () => {}];
+  function Probe() { result = useNeedsPassword(id); return null; }
+  render(<Probe />);
+  await waitFor(() => expect(mocks.auth.getUser).toHaveBeenCalled());
+  expect(result[0]).toBe(false);
 });

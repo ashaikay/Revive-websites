@@ -3,6 +3,7 @@ import { supabaseClient } from '@/data/supabaseClient';
 import { acceptWorkspaceInvitation, invitationLink, teamId } from '@/services/workspaceTeam';
 
 import { PasswordResetRequest } from './PasswordResetRequest';
+import { PasswordInput } from './PasswordInput';
 
 export function WorkspaceInvitationPanel({ invitationId, onAccepted }: { invitationId: string; onAccepted: (workspaceId: string) => void }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
@@ -47,12 +48,12 @@ export function WorkspaceInvitationPanel({ invitationId, onAccepted }: { invitat
           const { data, error } = await supabaseClient.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: invitationLink(invitationId, window.location) } });
           if (!alive.current) return;
           setPassword('');
-          if (error) throw new Error('Account could not be created. If you already registered with this email, choose Sign in or use Forgot or need a password? below.');
+          if (error) throw new Error('Account could not be created. If you already registered with this email, choose Sign in or use Forgot your password? below.');
           if (data?.session && data.user) {
             setAccount({ id: data.user.id, email: data.user.email ?? '' });
             setMessage('You are signed in. Accept the invitation below to join your team.');
           } else {
-            setMessage('The account request was received, but a confirmation email is not guaranteed. If you already registered with this email, choose Sign in or use Forgot or need a password? below. For a new account, check your inbox and spam for a confirmation link, then return to this invitation.');
+            setMessage('The account request was received, but a confirmation email is not guaranteed. If you already registered with this email, choose Sign in or use Forgot your password? below. For a new account, check your inbox and spam for a confirmation link, then return to this invitation.');
           }
         } else {
           const { data, error } = await supabaseClient.auth.signInWithPassword({ email: email.trim(), password });
@@ -63,7 +64,7 @@ export function WorkspaceInvitationPanel({ invitationId, onAccepted }: { invitat
         }
       }); }}>
         <label className="block text-sm font-medium">Your email<input type="email" required autoComplete="email" maxLength={320} className="mt-1 w-full rounded border p-3" disabled={busy} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-        <label className="block text-sm font-medium">Password<input type="password" required minLength={mode === 'create' ? 12 : 1} maxLength={72} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} className="mt-1 w-full rounded border p-3" disabled={busy} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+        <label className="block text-sm font-medium">Password<PasswordInput required minLength={mode === 'create' ? 12 : 1} maxLength={72} autoComplete={mode === 'create' ? 'new-password' : 'current-password'} className="w-full rounded border p-3" disabled={busy} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
         {mode === 'create' && <p className="text-sm">Use at least 12 characters. Keep your password private.</p>}
         <button className="btn-primary" disabled={busy}>{busy ? 'Please wait...' : mode === 'create' ? 'Create my account' : 'Sign in to continue'}</button>
       </form>

@@ -25,8 +25,10 @@ import { ProgrammeHubModule } from '@/components/ProgrammeHubModule';
 
 import { passwordRecoveryEntry } from '@/services/passwordRecoveryBrowser';
 import { PasswordRecoveryPanel } from '@/components/PasswordRecoveryPanel';
+import { FirstPasswordPanel, useNeedsPassword } from '@/components/FirstPasswordPanel';
 import { LockedPage } from '@/components/LockedPage';
 import { PasswordResetRequest } from '@/components/PasswordResetRequest';
+import { PasswordInput } from '@/components/PasswordInput';
 
 type Page = 'home' | 'rev' | 'customers' | 'growth' | 'business' | 'scheduling' | 'programme';
 type LoginError = 'invalid_credentials' | 'configuration' | 'network' | 'workspace';
@@ -45,6 +47,7 @@ function App() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
   const [currentView, setCurrentView] = useState<string | undefined>();
   const [liveSession, setLiveSession] = useState(authProvider.getSession());
+  const [needsPassword, passwordSaved] = useNeedsPassword(dataProviderMode === 'supabase' ? liveSession?.userId : null);
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
   React.useEffect(() => {
@@ -125,6 +128,7 @@ function App() {
   }, []);
 
   if (dataProviderMode === 'supabase' && passwordRecoveryEntry.active) return <PasswordRecoveryPanel />;
+  if (dataProviderMode === 'supabase' && liveSession && needsPassword) return <FirstPasswordPanel email={liveSession.email ?? ''} onSaved={passwordSaved} />;
   const teamInvitationId = invitationFromLocation(window.location.search);
   if (dataProviderMode === 'supabase' && teamInvitationId && !calendarOAuthReturn) {
     return <WorkspaceInvitationPanel invitationId={teamInvitationId} onAccepted={(workspaceId) => window.location.replace(window.location.origin + window.location.pathname + '?rev_team_workspace=' + encodeURIComponent(workspaceId) + '#programme')} />;
@@ -216,7 +220,8 @@ function LoginPanel({ onSignIn, error }: { onSignIn: (email: string, password: s
         <label className="block text-sm font-medium text-neutral-700 mb-2" htmlFor="rev-email">Email</label>
         <input id="rev-email" className="w-full rounded-md border border-neutral-300 px-3 py-2 mb-4" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" required />
         <label className="block text-sm font-medium text-neutral-700 mb-2" htmlFor="rev-password">Password</label>
-        <input id="rev-password" className="w-full rounded-md border border-neutral-300 px-3 py-2 mb-6" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+        <PasswordInput id="rev-password" className="w-full rounded-md border border-neutral-300 px-3 py-2" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+        <div className="mb-6" />
         <button className="btn-primary w-full" type="submit">Sign in</button>
         <PasswordResetRequest email={email} />
       </form>

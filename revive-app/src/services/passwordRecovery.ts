@@ -18,17 +18,19 @@ export function verifyRecovery() {
 export async function requestPassword(email: string, invitationId?: string | null) {
   if (!supabaseClient) throw new Error('Password setup is unavailable.');
   const { error } = await supabaseClient.auth.resetPasswordForEmail(email.trim(), { redirectTo: recoveryUrl(window.location, invitationId).href });
-  if (error) throw new Error('The email request could not be completed. Please wait and try again.');
+  if (error) throw new Error(error.status === 429
+    ? 'A link was sent less than a minute ago. Check your email, or wait a minute and try again.'
+    : 'The email could not be sent just now. Please wait a minute and try again.');
 }
 export function passwordProblem(password: string, confirmation: string) {
-  if (password.length < 12 || new TextEncoder().encode(password).length > 72) return 'Use at least 12 characters and no more than 72 bytes.';
-  if (password !== confirmation) return 'The passwords do not match.';
+  if (password.length < 12 || new TextEncoder().encode(password).length > 72) return 'Your password needs at least 12 characters (and no more than 72).';
+  if (password !== confirmation) return 'The two passwords are different. Use the eye button to check them.';
   return '';
 }
 export async function saveRecoveryPassword(userId: string, password: string) {
   if (!supabaseClient) throw new Error('Password setup is unavailable.');
   const checked = await supabaseClient.auth.getUser();
   if (checked.error || checked.data.user?.id !== userId) throw new Error('Your session changed or expired. Request a new password link.');
-  const { data, error } = await supabaseClient.auth.updateUser({ password });
+  const { data, error } = await supabaseClient.auth.updateUser({ password, data: { needs_password: false } });
   if (error || data.user?.id !== userId) throw new Error('Password change not confirmed. Try signing in with your new password before requesting another link.');
 }
