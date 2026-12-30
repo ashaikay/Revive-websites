@@ -23,6 +23,7 @@ import { ProgrammeHubModule } from '@/components/ProgrammeHubModule';
 
 import { passwordRecoveryEntry } from '@/services/passwordRecoveryBrowser';
 import { PasswordRecoveryPanel } from '@/components/PasswordRecoveryPanel';
+import { FirstPasswordPanel, useNeedsPassword } from '@/components/FirstPasswordPanel';
 import { PasswordResetRequest } from '@/components/PasswordResetRequest';
 import { PasswordInput } from '@/components/PasswordInput';
 
@@ -43,6 +44,7 @@ function App() {
   const [currentPage, setCurrentPage] = useState<Page>('home');
   const [currentView, setCurrentView] = useState<string | undefined>();
   const [liveSession, setLiveSession] = useState(authProvider.getSession());
+  const [needsPassword, passwordSaved] = useNeedsPassword(dataProviderMode === 'supabase' ? liveSession?.userId : null);
   const [loginError, setLoginError] = useState<LoginError | null>(null);
 
   React.useEffect(() => {
@@ -123,6 +125,7 @@ function App() {
   }, []);
 
   if (dataProviderMode === 'supabase' && passwordRecoveryEntry.active) return <PasswordRecoveryPanel />;
+  if (dataProviderMode === 'supabase' && liveSession && needsPassword) return <FirstPasswordPanel email={liveSession.email ?? ''} onSaved={passwordSaved} />;
   const teamInvitationId = invitationFromLocation(window.location.search);
   if (dataProviderMode === 'supabase' && teamInvitationId && !calendarOAuthReturn) {
     return <WorkspaceInvitationPanel invitationId={teamInvitationId} onAccepted={(workspaceId) => window.location.replace(window.location.origin + window.location.pathname + '?rev_team_workspace=' + encodeURIComponent(workspaceId) + '#programme')} />;

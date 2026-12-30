@@ -31,6 +31,6 @@ export async function saveRecoveryPassword(userId: string, password: string) {
   if (!supabaseClient) throw new Error('Password setup is unavailable.');
   const checked = await supabaseClient.auth.getUser();
   if (checked.error || checked.data.user?.id !== userId) throw new Error('Your session changed or expired. Request a new password link.');
-  const { data, error } = await supabaseClient.auth.updateUser({ password });
+  const { data, error } = await supabaseClient.auth.updateUser({ password, data: { needs_password: false } });
   if (error || data.user?.id !== userId) throw new Error('Password change not confirmed. Try signing in with your new password before requesting another link.');
 }
