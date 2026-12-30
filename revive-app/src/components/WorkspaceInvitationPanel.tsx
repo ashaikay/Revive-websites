@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { supabaseClient } from '@/data/supabaseClient';
 import { acceptWorkspaceInvitation, invitationLink, teamId } from '@/services/workspaceTeam';
 
+import { RevSky } from './RevSky';
 import { PasswordResetRequest } from './PasswordResetRequest';
 import { PasswordInput } from './PasswordInput';
 
@@ -34,9 +35,9 @@ export function WorkspaceInvitationPanel({ invitationId, onAccepted }: { invitat
     try { await action(); } catch (failure: unknown) { if (alive.current) setError(failure instanceof Error ? failure.message : 'The request could not be completed.'); }
     finally { busyRef.current = false; if (alive.current) setBusy(false); }
   };
-  if (!teamId.test(invitationId)) return <main className="mx-auto max-w-xl p-8"><h1 className="text-2xl font-bold">Invitation unavailable</h1><p className="mt-3">Ask your organisation manager for a valid invitation link.</p></main>;
-  return <main className="mx-auto max-w-xl space-y-4 px-6 py-12">
-    <h1 className="text-2xl font-bold">Join your REV team</h1>
+  if (!teamId.test(invitationId)) return <RevSky><main><h1 className="rev-sky-title">Invitation unavailable</h1><p>Ask your manager for a new invitation link.</p></main></RevSky>;
+  return <RevSky><main className="space-y-4">
+    <h1 className="rev-sky-title">Join your REV team</h1>
     <p>Use the email address your manager invited. Programme access is assigned separately after you join.</p>
     {checking && <p role="status">Checking your account...</p>}
     {error && <p role="alert" className="rounded border p-3">{error}</p>}{message && <p role="status" className="rounded border p-3">{message}</p>}
@@ -79,5 +80,5 @@ export function WorkspaceInvitationPanel({ invitationId, onAccepted }: { invitat
         if (alive.current) { setAccount(null); setPassword(''); }
       })}>Use another account</button>
     </div>}
-  </main>;
+  </main></RevSky>;
 }
