@@ -243,7 +243,7 @@ const CHECKOUT_EVENTS = new Set(['checkout.session.completed', 'checkout.session
 const id = (v) => (v && typeof v === 'object' ? v.id : v) ?? null;
 
 // Creates (or reuses) the owner's login, then the workspace, then sends the set-password email.
-export async function provisionPurchase(purchaseId, { db, auth, invites }) {
+export async function provisionPurchase(purchaseId, { db, auth, invites, alert }) {
   const owner = await db.ownerLookup(purchaseId);
   if (!owner) throw new Error('unknown_purchase');
   // Website-only orders need no REV login: just record the paid order and the build job.
@@ -252,14 +252,34 @@ export async function provisionPurchase(purchaseId, { db, auth, invites }) {
     return { workspace: null, created: r.created, invite: 'not_needed' };
   }
   let userId = owner.userId;
+  const existing = !!userId;
   if (!userId) userId = await auth.createUser(owner.email, { name: owner.contactName, business: owner.businessName });
   const result = await db.provision(purchaseId, userId);
   let invite = 'not_needed';
   if (result.created) {
-    if (invites.enabled) { await auth.sendSetPasswordEmail(owner.email); invite = 'sent'; }
+    if (invites.enabled) invite = await sendLogin(purchaseId, owner, existing, { db, auth, alert });
     else invite = 'held';
   }
   return { workspace: result.workspace, created: result.created, invite };
+}
+
+// Sends the login email once, right after the workspace is made. The workspace already exists, so a
+// failed email never fails the purchase: it falls back to the plain Supabase email, then alerts Mike.
+async function sendLogin(purchaseId, owner, existing, { db, auth, alert }) {
+  if (auth.sendWelcome) {
+    try {
+      const info = db.planInfo ? await db.planInfo(purchaseId).catch(() => null) : null;
+      const plans = (info?.items ?? []).filter((x) => !String(x.product).startsWith('care_')).map((x) => x.label);
+      await auth.sendWelcome({ purchase: purchaseId, email: owner.email, contactName: owner.contactName,
+        businessName: owner.businessName, plans, existing });
+      return 'welcome';
+    } catch (error) { console.error('rev-purchase welcome email failed', error?.message); }
+  }
+  try { await auth.sendSetPasswordEmail(owner.email); return 'sent'; }
+  catch (error) {
+    if (alert) await alert(`REV order ${purchaseId}: workspace created, but the login email could not be sent. Ask the customer to use "Forgot password" on REV.`).catch(() => {});
+    return 'failed';
+  }
 }
 
 export async function handleStripeEvent(event, deps) {

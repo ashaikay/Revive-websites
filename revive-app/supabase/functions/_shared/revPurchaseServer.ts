@@ -12,7 +12,12 @@ const client = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'
   auth: { persistSession: false, autoRefreshToken: false },
 });
 export const db = makePurchaseDb(client);
-export const auth = makePurchaseAuth(client, env('REV_APP_URL'));
+// Welcome email after purchase, sent through Resend (RESEND_API_KEY). The sender defaults to the
+// address already verified for REV login emails.
+export const auth = makePurchaseAuth(client, env('REV_APP_URL'), {
+  key: env('RESEND_API_KEY').trim(),
+  from: env('REV_WELCOME_FROM').trim() || 'REV WEB <no-reply@auth.revivementors.com>',
+});
 
 // Alerts Mike in the existing REV Telegram chat (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Never throws.
 export async function alert(text: string) {

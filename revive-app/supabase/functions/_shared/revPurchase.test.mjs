@@ -247,3 +247,40 @@ test('trial converted to paid raises the lead allowance once; other subscription
   assert.equal((await handleStripeEvent(ev('active', { items: {} }), deps)).action, 'ignored');
   assert.equal(calls.length, 1);
 });
+
+test('welcome email: new buyer gets a set-password link; existing account signs in as usual; repeat-safe fallbacks', async () => {
+  const { welcomeEmail } = await import('./revWelcomeEmail.mjs');
+  const fresh = welcomeEmail({ contactName: 'Sam Lee', businessName: 'Test <Garage>', email: 'sam@garage.test',
+    plans: ['REV Lead Gen Taster (30 leads a month)'], existing: false, link: 'https://x.test/verify?t=1&type=recovery', appUrl: 'https://rev11.netlify.app' });
+  assert.equal(fresh.subject, 'Your REV account is ready');
+  assert.match(fresh.html, /Set my password/);
+  assert.match(fresh.html, /Test &lt;Garage&gt;/);
+  assert.match(fresh.html, /sam@garage\.test/);
+  assert.match(fresh.html, /REV Lead Gen Taster/);
+  assert.match(fresh.text, /Forgot password/);
+  assert.doesNotMatch(fresh.html + fresh.text, /password:\s*(?!https:)\S{6,}/i);
+  const old = welcomeEmail({ contactName: '', businessName: 'Rev WeB', email: 'a@b.test', plans: [], existing: true,
+    link: 'https://x.test/l', appUrl: 'https://rev11.netlify.app' });
+  assert.equal(old.subject, 'Your new REV workspace is ready');
+  assert.match(old.html, /Sign in to REV/);
+  assert.match(old.html, /password you already use/);
+  assert.match(old.html, /Set a new password/);
+
+  // provision: welcome used when available, with existing flag and plan names (care plans left out)
+  const d = fakeDeps({ invites: true, userId: 'u-existing' });
+  d.db.planInfo = async () => ({ items: [{ product: 'lead_taster', label: 'Taster' }, { product: 'care_growth', label: 'Care' }] });
+  d.auth.sendWelcome = async (x) => { d.log.push(['welcome', x.existing, x.plans.join()]); };
+  const r = await handleStripeEvent(completed, d);
+  assert.equal(r.provisioned.invite, 'welcome');
+  assert.deepEqual(d.log.filter(x => x[0] === 'welcome'), [['welcome', true, 'Taster']]);
+  // welcome fails -> plain Supabase email; both fail -> one alert, purchase still succeeds
+  const f = fakeDeps({ invites: true });
+  f.auth.sendWelcome = async () => { throw new Error('x'); };
+  assert.equal((await handleStripeEvent(completed, f)).provisioned.invite, 'sent');
+  const g = fakeDeps({ invites: true }); const alerts = [];
+  g.auth.sendWelcome = async () => { throw new Error('x'); };
+  g.auth.sendSetPasswordEmail = async () => { throw new Error('y'); };
+  g.alert = async (t) => { alerts.push(t); };
+  assert.equal((await handleStripeEvent(completed, g)).provisioned.invite, 'failed');
+  assert.equal(alerts.length, 1);
+});

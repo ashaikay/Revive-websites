@@ -1,6 +1,7 @@
 // Database and Supabase Auth adapters for the REV self-serve purchase.
 // `client` is a service-role Supabase client; it is only ever created on the server.
 import { InputError } from './revPurchase.mjs';
+import { welcomeEmail } from './revWelcomeEmail.mjs';
 
 export function makePurchaseDb(client) {
   const rpc = async (name, args) => {
@@ -28,8 +29,23 @@ export function makePurchaseDb(client) {
   };
 }
 
-export function makePurchaseAuth(client, appUrl) {
+// mail: { key, from, fetch } for Resend. Without a key, sendWelcome is not offered and the plain
+// Supabase "set your password" email is used instead.
+export function makePurchaseAuth(client, appUrl, mail = {}) {
   return {
+    ...(mail.key ? {
+      // Our own welcome email: what was bought, the workspace, the sign-in email, and a one-time link.
+      async sendWelcome(details) {
+        const { data, error } = await client.auth.admin.generateLink({ type: 'recovery', email: details.email, options: { redirectTo: appUrl } });
+        const link = data?.properties?.action_link;
+        if (error || !link) throw new Error('welcome_link_failed');
+        const msg = welcomeEmail({ ...details, link, appUrl });
+        const r = await (mail.fetch ?? fetch)('https://api.resend.com/emails', { method: 'POST',
+          headers: { Authorization: `Bearer ${mail.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `rev-welcome-${details.purchase}` },
+          body: JSON.stringify({ from: mail.from, to: [details.email], reply_to: 'info@revivementors.com', subject: msg.subject, html: msg.html, text: msg.text }) });
+        if (!r.ok) throw new Error('welcome_send_failed_' + r.status);
+      },
+    } : {}),
     async createUser(email, meta) {
       const { data, error } = await client.auth.admin.createUser({ email, email_confirm: true, user_metadata: meta });
       if (error || !data?.user) throw new Error('create_user_failed');
