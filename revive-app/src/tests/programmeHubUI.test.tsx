@@ -1437,6 +1437,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
   it('defaults an ES to their caseload and keeps manager-only navigation absent', async () => {
     setRows('member', true);
     render(<ProgrammeHubModule workspaceId={workspaceId} userId={adviserId} />);
+    await screen.findByRole('navigation', { name: 'Employment support areas' });
     expect(areaButton('My caseload')).toHaveAttribute('aria-current', 'page');
     expect(areaButton('My team')).toBeNull();
     expect(areaButton('Settings')).toBeNull();
