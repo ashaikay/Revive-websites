@@ -6,9 +6,9 @@ export function verifyRecovery() {
   if (!verification) verification = (async () => {
     const credentials = passwordRecoveryEntry.credentials;
     passwordRecoveryEntry.credentials = null;
-    if (!supabaseClient || !credentials) throw new Error('This password link is unavailable or has expired. Request a new link below.');
+    if (!supabaseClient || !credentials) throw new Error('This link has already been used or has expired. If you have set your password, sign in with it. Otherwise, request a new link below.');
     const result = 'code' in credentials ? await supabaseClient.auth.exchangeCodeForSession(credentials.code) : await supabaseClient.auth.setSession(credentials);
-    if (result.error || !result.data.session) throw new Error('This password link is unavailable or has expired. Request a new link below.');
+    if (result.error || !result.data.session) throw new Error('This link has already been used or has expired. If you have set your password, sign in with it. Otherwise, request a new link below.');
     const checked = await supabaseClient.auth.getUser();
     if (checked.error || !checked.data.user || checked.data.user.id !== result.data.session.user.id) throw new Error('Your account could not be verified. Request a new password link.');
     return { id: checked.data.user.id, email: checked.data.user.email ?? '' };

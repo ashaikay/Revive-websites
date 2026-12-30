@@ -90,10 +90,10 @@ it('shows password setup before an invitation, validates confirmation, saves and
   expect(mocks.auth.updateUser).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'New-private-password!' } });
   fireEvent.submit(screen.getByRole('button', { name: 'Save password' }).closest('form')!);
-  await screen.findByText('Password saved. Sign in to continue.');
+  await screen.findByText('Password saved. Opening REV...');
   expect(mocks.auth.updateUser).toHaveBeenCalledWith({ password: 'New-private-password!' });
-  expect(mocks.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
-  expect(screen.getByRole('link')).toHaveAttribute('href', window.location.origin+'/?rev_team_invite='+id);
+  expect(mocks.auth.signOut).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'Open REV' })).toHaveAttribute('href', window.location.origin+'/?rev_team_invite='+id);
 });
 it('blocks a write when the signed-in account has changed', async () => {
   const { saveRecoveryPassword, passwordProblem } = await import('@/services/passwordRecovery');
@@ -111,7 +111,8 @@ it('keeps an invalid or refreshed callback out of the password form', async () =
   window.history.replaceState(null, '', '/?rev_auth_recovery=1&rev_team_invite='+id);
   const { PasswordRecoveryPanel } = await import('@/components/PasswordRecoveryPanel');
   render(<PasswordRecoveryPanel />);
-  await screen.findByText(/This password link is unavailable/);
+  await screen.findByText(/This link has already been used or has expired/);
+  expect(screen.getByRole('link', { name: 'Go to sign in' })).toBeVisible();
   expect(screen.queryByLabelText('New password')).toBeNull();
   expect(mocks.auth.updateUser).not.toHaveBeenCalled();
 });
@@ -127,5 +128,5 @@ it('blocks duplicate password submissions while the first request is pending', a
   fireEvent.submit(form); fireEvent.submit(form);
   await waitFor(() => expect(mocks.auth.updateUser).toHaveBeenCalledTimes(1));
   finish({ data: { user: { id } }, error: null });
-  await screen.findByText('Password saved. Sign in to continue.');
+  await screen.findByText('Password saved. Opening REV...');
 });
