@@ -27,6 +27,12 @@ export const LEAD_SECTORS = {
   // Places with water systems that must have Legionella risk assessments: one search per kind, in turn.
   legionella_sites: { label: 'Sites that need Legionella checks', sic: ['87100', '55100', '85310', '93110', '68320'],
     query: 'care home', queries: ['care home', 'hotel', 'leisure centre swimming pool', 'school', 'property management company', 'nursing home', 'student accommodation'] },
+  // Places where flammable liquids, gases or dust are likely, so DSEAR may apply. Whether it does is for a specialist to say.
+  dsear_sites: { label: 'Sites that may need DSEAR checks', sic: ['45200', '10710', '10611', '11050', '11010', '16230', '31090'],
+    query: 'car body repair paint shop', queries: ['car body repair paint shop', 'wholesale bakery', 'joinery workshop', 'brewery', 'food manufacturer', 'furniture manufacturer', 'distillery', 'flour mill', 'printing company', 'powder coating'] },
+  // Who to ask about new factories, plant rooms and gas or battery installations before they open.
+  dsear_new_builds: { label: 'New builds: contractors and gas installers', sic: ['41201', '43210', '43220'],
+    query: 'industrial building contractor', queries: ['industrial building contractor', 'mechanical and electrical contractor', 'commercial gas installation contractor', 'battery storage installer'] },
   custom: { label: 'Other', sic: [], query: '' },
 };
 

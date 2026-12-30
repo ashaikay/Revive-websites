@@ -2,12 +2,13 @@
 // The database decides whether it is scheduled, held for a person or only shown (practice).
 import { checkCompany, CompaniesHouseDown } from './companyCheck.mjs';
 import { checkSite } from './siteCheck.mjs';
+import { personalPieces } from './aiEmail.mjs';
 
 const GENERIC = /^(info|hello|contact|contactus|enquir(y|ies)|office|admin|sales|bookings?|reception|mail|team|service|workshop|garage|manager|smile|appointments)$/i;
 
 /** Normal sentences in short paragraphs, with no forced line breaks: the email app wraps them to fit the screen. */
-export function writeEmail(finding, closing) {
-  return { subject: finding.subject, body: `Hello,\n\nWe checked your website and noticed something you may want to fix.\n\n${finding.lines.join(' ')}\n\n${closing.trim()}` };
+export function writeEmail(finding, closing, opener = null) {
+  return { subject: finding.subject, body: `Hello,\n\n${opener ? `${opener}\n\n` : ''}We checked your website and noticed something you may want to fix.\n\n${finding.lines.join(' ')}\n\n${closing.trim()}` };
 }
 
 /** The address must belong to the business: on its own domain as a shared box, or printed on its own site. */
@@ -31,9 +32,10 @@ export async function checkLead(lead, deps) {
   if (!email) return { ...facts, reason: lead.email ? 'email_unsure' : 'no_email' };
   facts.email = email;
   if (!site.finding) return { ...facts, reason: 'no_finding' };
-  const { subject, body } = writeEmail(site.finding, lead.closing);
+  const pieces = await personalPieces({ business: lead.business, fault: site.finding.lines.join(' '), siteText: site.text }, { apiKey: deps.openAiKey, fetcher: deps.fetcher, neverSay: await deps.neverSay?.(lead.workspaceId) });
+  const { subject, body } = writeEmail(site.finding, lead.closing, pieces?.opener);
   if (/[[\]{}]/.test(subject + body)) return { ...facts, reason: 'check_failed' };
-  return { ...facts, subject, body, observation: site.finding.lines.join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name } };
+  return { ...facts, subject, body, observation: site.finding.lines.join(' ').slice(0, 500), finding: site.finding.kind, evidence: { ...site.finding.evidence, company: company.name, ...(pieces ? { followUp: pieces.followUp } : {}) } };
 }
 
 // One at a time, every 5 minutes: a very large website that runs out of computing time can't take others down with it.

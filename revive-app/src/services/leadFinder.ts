@@ -24,6 +24,8 @@ export const LEAD_SECTORS: { id: string; label: string }[] = [
   { id: 'universities', label: 'Universities and colleges' },
   { id: 'airports', label: 'Airports' },
   { id: 'legionella_sites', label: 'Sites that need Legionella checks' },
+  { id: 'dsear_sites', label: 'Sites that may need DSEAR checks' },
+  { id: 'dsear_new_builds', label: 'New builds: contractors and gas installers' },
   { id: 'custom', label: 'Something else (type it)' },
 ];
 
