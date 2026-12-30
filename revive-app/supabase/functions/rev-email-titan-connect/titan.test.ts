@@ -4,7 +4,7 @@ import { handleTitan, saveTitan, type TitanInput } from './connectBoundary.ts';
 import { SequenceRefusal } from '../_shared/emailSequenceBoundary.ts';
 import { composeEmail } from '../rev-email-sequence-run/composeEmail.ts';
 import { buildMessage, newPart, parseMessage } from '../rev-email-sequence-run/mimeMessage.ts';
-import { MailLoginRefused, findTitanServer, openTitanSender } from '../rev-email-sequence-run/titanMailSender.ts';
+import { MailLoginRefused, findTitanServer, isYahooAddress, openTitanSender } from '../rev-email-sequence-run/titanMailSender.ts';
 import { fakeTitan, inbox } from './fakeTitan.testkit.ts';
 import { titanMailbox } from '../rev-email-sequence-run/titanConnection.ts';
 const box = { email: 'hello@family.example', password: 'p"a\\ss', server: 'global' as const, senderName: 'Family Légacy' };
@@ -87,6 +87,23 @@ test('a mailbox bought from 123 Reg or GoDaddy is found on their servers, and us
   assert.equal(titanMailbox({ email: box.email, password: 'x', server: 'toString' }), null);
 });
 
+test('Yahoo: only Yahoo is shown the password, and mail goes and comes through its servers', async () => {
+  const email = 'oak.garage@yahoo.co.uk', password = 'abcdefghijklmnop', t = fakeTitan({ home: 'yahoo', email, password, mails: [inbox({ uid: 1, from: 'info@oakcare.example' }), inbox({ uid: 2, from: 'mailer-daemon@yahoo.com', subject: 'Failure Notice', body: '<gone@elm.example>: 550 5.1.1 user unknown' })] });
+  assert.equal(await findTitanServer(email, password, t.connect), 'yahoo');
+  assert.deepEqual(t.hosts, ['imap.mail.yahoo.com:993', 'smtp.mail.yahoo.com:465']);
+  const s = await openTitanSender(titanMailbox({ email, password, server: 'yahoo', sender_name: 'Oak Garage', allowed: true })!, t.connect, async () => ['info@oakcare.example']);
+  await s.send(composed); assert.match(t.sent[0], /<oak\.garage@yahoo\.co\.uk>/);
+  const found = await s.readInbox('2026-12-24T09:00:00.000Z');
+  assert.equal(found.messages.length, 1); assert.deepEqual(found.bounces.map((b) => b.emails), [['gone@elm.example']]);
+  const refused = fakeTitan({ home: 'yahoo', email, password });
+  await assert.rejects(findTitanServer(email, 'normal-password', refused.connect), MailLoginRefused);
+  assert.ok(refused.hosts.every((h) => h.includes('yahoo')), 'never tried on Titan');
+  const titan = fakeTitan({ home: 'godaddy' }); await findTitanServer(box.email, box.password, titan.connect);
+  assert.ok(!titan.hosts.some((h) => h.includes('yahoo')), 'a Titan password is never tried on Yahoo');
+  for (const yes of ['a@yahoo.com', 'a@yahoo.co.uk', 'a@ymail.com', 'a@rocketmail.com', 'a@yahoo.fr']) assert.ok(isYahooAddress(yes), yes);
+  for (const no of ['a@yahoo.co.jp', 'a@notyahoo.com', 'a@yahoo.com.evil.example', 'yahoo.com@family.example']) assert.ok(!isYahooAddress(no), no);
+});
+
 test('answering a lead stays in the same conversation', async () => {
   const t = fakeTitan(); const s = await openTitanSender(box, t.connect, async () => []);
   await s.reply({ email: 'info@oakcare.example', subject: 'Re: hello', messageId: '<m1@x.example>' }, 'Hi <Jo>\nTuesday?', '<p>Nat</p>', 'Nat');
@@ -118,12 +135,18 @@ test('connect: checks who is asking first, saves only a password that works, and
   await assert.rejects(saveTitan(input, async () => { throw new SequenceRefusal('not_allowed'); }, async () => { calls.push('login'); return 'eu'; }), (e: SequenceRefusal) => e.code === 'not_allowed');
   assert.ok(!calls.includes('login') && !calls.includes('save_rev_titan_mailbox'));
 
+  calls.length = 0;
+  for (const email of ['jo@hotmail.co.uk', 'jo@outlook.com', 'jo@live.com', 'jo@msn.com']) await assert.rejects(saveTitan({ ...input, email }, rpc, async () => { calls.push('login'); return 'eu'; }), (e: SequenceRefusal) => e.code === 'use_outlook');
+  assert.deepEqual(calls, [], 'a Microsoft password is never tried anywhere');
+
   const saved: TitanInput[] = [];
   const post = (body: unknown, origin = 'https://rev11.netlify.app') => handleTitan(new Request('https://x/f', { method: 'POST', headers: { Origin: origin, Authorization: 'Bearer t', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     { allowedOrigin: 'https://rev11.netlify.app', getUserId: async () => user, save: async (i) => { saved.push(i); return { sender_email: box.email }; } });
   const ok = await post({ action: 'connect', workspaceId: ws, email: ' Hello@Family.example ', password: 'secret-pw' });
   assert.equal(ok.status, 200); assert.ok(!(await ok.text()).includes('secret-pw'));
   assert.deepEqual(saved[0], { ...input });
+  await post({ action: 'connect', workspaceId: ws, email: 'Oak@Yahoo.com', password: ' abcd efgh ijkl mnop ' });
+  assert.equal((saved[1] as { password: string }).password, 'abcdefghijklmnop');
   assert.equal((await post({ action: 'disconnect', workspaceId: ws })).status, 200);
   for (const bad of [{ action: 'connect', workspaceId: ws, email: 'nope', password: 'x' }, { action: 'connect', workspaceId: ws, email: box.email, password: '' }, { action: 'connect', workspaceId: ws, email: box.email, password: 'a\r\nb' },
     { action: 'connect', workspaceId: ws, email: box.email, password: 'x', userId: ws }, { action: 'read', workspaceId: ws }]) assert.equal((await post(bad)).status, 400);
