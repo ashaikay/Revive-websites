@@ -30,7 +30,8 @@ Deno.serve(async (request) => {
         if (titan) {
           if (!titan.allowed) { await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'needs_permission' }); return null; }
           try {
-            const sender = await openTitanSender(titan, connectTls, async (emails) => (await rpc('match_rev_lead_senders', { target_workspace_id: workspaceId, target_senders: emails })) as string[]);
+            const sender = await openTitanSender(titan, connectTls, async (emails) => (await rpc('match_rev_lead_senders', { target_workspace_id: workspaceId, target_senders: emails })) as string[],
+              (spam) => console.log(JSON.stringify({ event: 'titan_spam_folder', workspaceId, spam })));
             open.push(sender);
             await rpc('set_rev_email_sender_status', { target_workspace_id: workspaceId, target_status: 'ok' });
             return { revBrand: isRevMailbox(titan.email), ...sender };

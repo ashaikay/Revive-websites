@@ -5,7 +5,7 @@ import { ADDRESS, buildMessage, fromBinary, parseFrom, parseHeaders, parseMessag
 
 // Sends and reads mail for a business whose mailbox is with Titan or Yahoo: SMTP on 465 and IMAP on 993, both encrypted from
 // the first byte. The password is only ever sent to the servers below, and never logged or put in an error.
-// PRIVACY: the inbox is opened read-only. REV first sees only who each message is from; it opens a message only when
+// PRIVACY: the inbox and the spam folder are opened read-only. REV first sees only who each message is from; it opens a message only when
 // the sender is one of the business's leads (or a colleague), or it is a "could not be delivered" notice.
 // godaddy = Titan mailboxes bought from GoDaddy or 123 Reg, which are reached through GoDaddy's own servers.
 // yahoo = Yahoo Mail, with an app password made in the person's Yahoo account (Yahoo refuses the normal one).
@@ -157,9 +157,25 @@ export class ImapSession {
   }
   // The start of one message: enough for the words, without downloading large attachments. Doesn't mark it as read.
   async open(uid: number): Promise<string | null> { return (await this.command(`UID FETCH ${uid} (UID BODY.PEEK[]<0.300000>)`)).find((l) => l.literals.length)?.literals[0] ?? null; }
+  // Every folder with its flags, such as \Sent or \Junk.
+  private async folders(): Promise<{ flags: string; name: string }[]> {
+    return (await this.command('LIST "" "*"')).flatMap((l) => {
+      const m = l.text.match(/^LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (?:"((?:[^"\\]|\\.)*)"|(\S+))?$/i); const name = m?.[2]?.replace(/\\(.)/g, '$1') ?? m?.[3] ?? l.literals[0];
+      return m && name ? [{ flags: m[1], name }] : [];
+    });
+  }
+  // The spam folder, by its flag or else by its usual names. Null when the mailbox doesn't show one.
+  async spamFolder(): Promise<string | null> {
+    const all = await this.folders();
+    return (all.find((f) => /\\Junk\b/i.test(f.flags)) ?? all.find((f) => /^(?:INBOX[./])?(?:spam|junk|junk e-?mail|bulk(?: mail)?)$/i.test(f.name)))?.name ?? null;
+  }
+  // Opens a folder without being able to change it. Gives its id, which goes with each message number.
+  async examine(folder: string): Promise<string> {
+    return (await this.command(`EXAMINE ${folder === 'INBOX' ? folder : quoted(folder)}`)).map((l) => l.text.match(/UIDVALIDITY (\d+)/i)?.[1]).find(Boolean) ?? '0';
+  }
   async saveToSent(message: string) {
-    const folder = (await this.command('LIST "" "*"')).map((l) => l.text).find((t) => /^LIST \([^)]*\\Sent\b/i.test(t))?.match(/(?:"((?:[^"\\]|\\.)*)"|(\S+))$/);
-    await this.command(`APPEND ${quoted((folder?.[1] ?? folder?.[2] ?? 'Sent').replace(/\\(.)/g, '$1'))} (\\Seen) `, message);
+    const folder = (await this.folders()).find((f) => /\\Sent\b/i.test(f.flags))?.name ?? 'Sent';
+    await this.command(`APPEND ${quoted(folder)} (\\Seen) `, message);
   }
   close() { this.wire.close(); }
 }
@@ -191,7 +207,7 @@ const MAX_OPENED = 200, OVERLAP_MS = 120000;
 interface Scan { since: number; messages: InboxMessage[]; bounces: MailBounce[]; checkedAt: string; }
 
 // One business's mailbox for one run. Signs in for sending straight away, so a wrong password never uses up an email.
-export async function openTitanSender(box: TitanMailbox, connect: Connect, matchSenders: (emails: string[]) => Promise<string[]>) {
+export async function openTitanSender(box: TitanMailbox, connect: Connect, matchSenders: (emails: string[]) => Promise<string[]>, report: (spam: 'checked' | 'not_found') => void = () => undefined) {
   if (!ADDRESS.test(box.email)) throw new Error('Invalid address');
   let smtp = await SmtpSession.open(box, connect), imap: ImapSession | null = null, scan: Scan | null = null;
   const reading = async () => imap ??= await ImapSession.open(box, connect);
@@ -210,20 +226,31 @@ export async function openTitanSender(box: TitanMailbox, connect: Connect, match
     const start = Date.parse(since); if (!Number.isFinite(start)) throw new Error('Invalid time');
     if (scan && scan.since <= start) return scan;
     const now = Date.now(); const session = await reading();
-    const validity = (await session.command('EXAMINE INBOX')).map((l) => l.text.match(/UIDVALIDITY (\d+)/i)?.[1]).find(Boolean) ?? '0';
-    // Mail servers search by whole day in their own time zone, so ask for a day more and then keep the exact time.
-    const fresh = (await session.messagesSince(new Date(start - 86400000))).filter((m) => m.at >= start - (start % 1000) && m.from);
+    // A lead's answer or a delivery failure can land in spam, so look there too. If that folder can't be read, the whole
+    // check fails and nothing is sent this run, so an answer is never missed.
+    const spam = await session.spamFolder(), fresh: { uid: number; at: number; from: string | null; folder: string; validity: string }[] = [];
+    for (const folder of spam ? ['INBOX', spam] : ['INBOX']) {
+      const validity = await session.examine(folder);
+      // Mail servers search by whole day in their own time zone, so ask for a day more and then keep the exact time.
+      for (const m of await session.messagesSince(new Date(start - 86400000))) if (m.at >= start - (start % 1000) && m.from) fresh.push({ ...m, folder, validity });
+    }
+    report(spam ? 'checked' : 'not_found');
+    fresh.sort((a, b) => a.at - b.at);
     const known = new Set((fresh.length ? await matchSenders([...new Set(fresh.map((m) => m.from!))]) : []).map((e) => e.toLowerCase()));
     const wanted = fresh.filter((m) => known.has(m.from!) || BOUNCE_SENDER.test(m.from!));
     const messages: InboxMessage[] = [], bounces: MailBounce[] = [];
-    for (const m of wanted.slice(0, MAX_OPENED)) {
+    // One folder at a time, the spam folder first because it is already open.
+    let open = spam ?? 'INBOX';
+    for (const m of wanted.slice(0, MAX_OPENED).sort((a, b) => Number(a.folder === 'INBOX') - Number(b.folder === 'INBOX'))) {
+      if (m.folder !== open) { await session.examine(m.folder); open = m.folder; }
       const raw = await session.open(m.uid); if (!raw) continue;
       const mail = parseMessage(raw), receivedAt = new Date(m.at).toISOString();
       const bounce = readBounce(mail.subject, mail.report, receivedAt);
       if (bounce) { bounces.push(bounce); continue; }
       if (!known.has(m.from!) || mail.automatic || AUTO_REPLY.test(mail.subject)) continue;
-      messages.push({ id: mail.messageId ?? `uid:${validity}:${m.uid}`, email: m.from!, name: mail.fromName, subject: mail.subject || null, body: mail.body, receivedAt });
+      messages.push({ id: mail.messageId ?? `uid:${m.validity}:${m.uid}`, email: m.from!, name: mail.fromName, subject: mail.subject || null, body: mail.body, receivedAt });
     }
+    messages.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
     // More than we open in one go: carry on from the last one next time. The small overlap catches a message that was
     // still arriving; the database ignores one it already has.
     const done = wanted.length > MAX_OPENED ? wanted[MAX_OPENED - 1].at : now - OVERLAP_MS;

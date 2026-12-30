@@ -49,13 +49,23 @@ export function readBounce(subject: unknown, body: string, receivedAt: string): 
   const emails = [...new Set((body.match(/[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi) ?? []).map((e) => e.toLowerCase()))].slice(0, 20);
   return emails.length ? { emails, permanent: NO_SUCH_ADDRESS.test(body), receivedAt } : null;
 }
+// A lead's answer or a delivery failure can land in junk, so both folders are read. Both must work: if either can't be
+// read the check fails, so an answer is never missed. checkedAt is the folder that got the least far.
+// Junk needs no more permission than the inbox: Mail.Read and Mail.ReadBasic cover the whole mailbox.
+const FOLDERS = ['inbox', 'junkemail'] as const;
+type Folder = typeof FOLDERS[number];
+const earliest = (times: string[]) => times.reduce((a, b) => (a < b ? a : b));
 export interface InboxReply { email: string; receivedAt: string; }
-// Who wrote to the inbox since a time: sender address, time and subject only (never the message body).
-// Reads up to 10 pages of 50. checkedAt is how far it got, so the next run carries on from there.
+// Who wrote to the inbox or junk since a time: sender address, time and subject only (never the message body).
+// Reads up to 10 pages of 50 from each. checkedAt is how far it got, so the next run carries on from there.
 export async function readInboxSenders(accessToken: string, since: string, fetchImpl: typeof fetch = fetch): Promise<{ replies: InboxReply[]; checkedAt: string }> {
+  const found = []; for (const folder of FOLDERS) found.push(await folderSenders(folder, accessToken, since, fetchImpl));
+  return { replies: found.flatMap((f) => f.replies), checkedAt: earliest(found.map((f) => f.checkedAt)) };
+}
+async function folderSenders(folder: Folder, accessToken: string, since: string, fetchImpl: typeof fetch): Promise<{ replies: InboxReply[]; checkedAt: string }> {
   const start = new Date(since); if (!Number.isFinite(start.getTime())) throw new Error('Invalid time');
   const now = new Date().toISOString();
-  let url: string | null = `https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages?${new URLSearchParams({ '$select': 'from,receivedDateTime,subject', '$filter': `receivedDateTime ge ${start.toISOString()}`, '$orderby': 'receivedDateTime asc', '$top': '50' })}`;
+  let url: string | null = `https://graph.microsoft.com/v1.0/me/mailFolders/${folder}/messages?${new URLSearchParams({ '$select': 'from,receivedDateTime,subject', '$filter': `receivedDateTime ge ${start.toISOString()}`, '$orderby': 'receivedDateTime asc', '$top': '50' })}`;
   const replies: InboxReply[] = []; let last: string | null = null;
   for (let page = 0; url && page < 10; page++) {
     if (!url.startsWith('https://graph.microsoft.com/')) throw new Error('Unexpected link');
@@ -91,12 +101,16 @@ export async function sendGraphMail(accessToken: string, email: ComposedEmail, f
 
 export interface InboxMessage { id: string; email: string; name: string | null; subject: string | null; body: string; receivedAt: string; }
 const text = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, max) : '';
-// New messages in the inbox since a time, with just the new part of each message (not the quoted history), as plain text.
-// The database keeps only those from the business's own leads and customers. Up to 10 pages of 25.
+// New messages in the inbox and junk since a time, with just the new part of each message (not the quoted history), as plain text.
+// The database keeps only those from the business's own leads and customers. Up to 10 pages of 25 from each.
 export async function readInboxMessages(accessToken: string, since: string, fetchImpl: typeof fetch = fetch): Promise<{ messages: InboxMessage[]; bounces: MailBounce[]; checkedAt: string }> {
+  const found = []; for (const folder of FOLDERS) found.push(await folderMessages(folder, accessToken, since, fetchImpl));
+  return { messages: found.flatMap((f) => f.messages).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt)), bounces: found.flatMap((f) => f.bounces), checkedAt: earliest(found.map((f) => f.checkedAt)) };
+}
+async function folderMessages(folder: Folder, accessToken: string, since: string, fetchImpl: typeof fetch): Promise<{ messages: InboxMessage[]; bounces: MailBounce[]; checkedAt: string }> {
   const start = new Date(since); if (!Number.isFinite(start.getTime())) throw new Error('Invalid time');
   const now = new Date().toISOString();
-  let url: string | null = `${GRAPH}v1.0/me/mailFolders/inbox/messages?${new URLSearchParams({ '$select': 'id,from,receivedDateTime,subject,uniqueBody,bodyPreview', '$filter': `receivedDateTime ge ${start.toISOString()}`, '$orderby': 'receivedDateTime asc', '$top': '25' })}`;
+  let url: string | null = `${GRAPH}v1.0/me/mailFolders/${folder}/messages?${new URLSearchParams({ '$select': 'id,from,receivedDateTime,subject,uniqueBody,bodyPreview', '$filter': `receivedDateTime ge ${start.toISOString()}`, '$orderby': 'receivedDateTime asc', '$top': '25' })}`;
   const messages: InboxMessage[] = [], bounces: MailBounce[] = []; let last: string | null = null;
   for (let page = 0; url && page < 10; page++) {
     if (!url.startsWith(GRAPH)) throw new Error('Unexpected link');

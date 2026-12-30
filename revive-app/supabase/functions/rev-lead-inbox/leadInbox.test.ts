@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { REV_LOGO_URL, isRevMailbox, signatureHtml } from '../rev-email-sequence-run/emailDesign.ts';
 import { handleLeadInbox, type ReplyInput } from './leadInboxBoundary.ts';
-import { readBounce, readInboxMessages, refreshMailToken, replyToMessage, MailPermissionMissing } from '../rev-email-sequence-run/graphMailSender.ts';
+import { readBounce, readInboxMessages, readInboxSenders, refreshMailToken, replyToMessage, MailPermissionMissing } from '../rev-email-sequence-run/graphMailSender.ts';
 import { runSequences, type RunDependencies } from '../rev-email-sequence-run/runSequences.ts';
 
 const ws = '11111111-1111-4111-8111-111111111111', user = '22222222-2222-4222-8222-222222222222', msg = '33333333-3333-4333-8333-333333333333', req = '44444444-4444-4444-8444-444444444444';
@@ -65,7 +65,7 @@ test('inbox read: new part of each message as text, skips automatic replies, pag
     ], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/next' },
     { value: [{ id: 'm3', from: { emailAddress: { address: 'kim@gamma.co.uk' } }, receivedDateTime: '2026-12-21T11:00:00Z', subject: 'Hello', bodyPreview: 'Preview only' }] },
   ];
-  const f = (async (url: string, init: RequestInit) => { urls.push(url); prefer.push(String((init.headers as Record<string, string>).Prefer)); return new Response(JSON.stringify(pages[urls.length - 1])); }) as unknown as typeof fetch;
+  const f = (async (url: string, init: RequestInit) => { urls.push(url); prefer.push(String((init.headers as Record<string, string>).Prefer)); return new Response(JSON.stringify(pages[urls.length - 1] ?? { value: [] })); }) as unknown as typeof fetch;
   const out = await readInboxMessages('tok', '2026-12-20T09:00:00Z', f);
   assert.deepEqual(out.messages, [
     { id: 'm1', email: 'jo@acme.co.uk', name: 'Jo Smith', subject: 'Re: Quick idea', body: 'Yes please.\n\nCall me.', receivedAt: '2026-12-21T10:00:00.000Z' },
@@ -76,6 +76,27 @@ test('inbox read: new part of each message as text, skips automatic replies, pag
   await assert.rejects(readInboxMessages('tok', 'x', f));
   const evil = (async () => new Response(JSON.stringify({ value: [], '@odata.nextLink': 'https://evil.example/x' }))) as unknown as typeof fetch;
   await assert.rejects(readInboxMessages('tok', '2026-12-20T09:00:00Z', evil), /Unexpected link/);
+});
+
+test('junk is read too: answers and bounces there count, and if it cannot be read the whole check fails', async () => {
+  const at = '2026-12-21T10:00:00.000Z', early = '2026-12-21T09:00:00.000Z';
+  const junk = [{ id: 'j1', from: { emailAddress: { address: 'jo@acme.co.uk' } }, receivedDateTime: early, subject: 'Re: Quick idea', uniqueBody: { content: 'No thanks' } },
+    { id: 'j2', from: { emailAddress: { address: 'postmaster@beta.co.uk' } }, receivedDateTime: early, subject: 'Undeliverable: Quick idea', uniqueBody: { content: "sam@beta.co.uk doesn't exist" } }];
+  const urls: string[] = [];
+  const graph = (over: { status?: number; more?: boolean } = {}) => (async (url: string) => {
+    urls.push(url); const isJunk = url.includes('junkemail');
+    if (isJunk && over.status) return new Response('{}', { status: over.status });
+    return new Response(JSON.stringify({ value: isJunk ? junk : [{ id: 'm1', from: { emailAddress: { address: 'kim@gamma.co.uk' } }, receivedDateTime: at, subject: 'Re: Hi', uniqueBody: { content: 'Yes' } }],
+      ...(isJunk && over.more ? { '@odata.nextLink': 'https://graph.microsoft.com/v1.0/junkemail-next' } : {}) }));
+  }) as unknown as typeof fetch;
+  const out = await readInboxMessages('tok', '2026-12-20T09:00:00Z', graph());
+  assert.deepEqual(out.messages.map((m) => [m.id, m.body]), [['j1', 'No thanks'], ['m1', 'Yes']]);
+  assert.deepEqual(out.bounces.map((b) => b.emails), [['sam@beta.co.uk']]);
+  assert.deepEqual(urls.map((u) => u.match(/mailFolders\/(\w+)\//)?.[1]), ['inbox', 'junkemail']);
+  assert.deepEqual((await readInboxSenders('tok', '2026-12-20T09:00:00Z', graph())).replies.map((r) => r.email), ['kim@gamma.co.uk', 'jo@acme.co.uk']);
+  assert.equal((await readInboxMessages('tok', '2026-12-20T09:00:00Z', graph({ more: true }))).checkedAt, early, 'a full junk folder is carried on next time');
+  await assert.rejects(readInboxMessages('tok', '2026-12-20T09:00:00Z', graph({ status: 403 })), /unavailable/);
+  await assert.rejects(readInboxSenders('tok', '2026-12-20T09:00:00Z', graph({ status: 403 })), /unavailable/);
 });
 
 test('reply goes to the original message as an Outlook reply, text escaped', async () => {
@@ -113,7 +134,7 @@ test('undeliverable notices: wrong address is permanent, a full mailbox is not, 
   assert.equal(readBounce('Delivery Status Notification (Failure)', 'jo@acme.co.uk 550 5.1.1 user unknown', at)?.permanent, true);
   assert.equal(readBounce('Undeliverable: Quick idea', 'jo@acme.co.uk: the mailbox is full. 552 5.2.2', at)?.permanent, false);
   for (const subject of ['Delivery Status Notification (Delay)', 'Re: Quick idea', 'Automatic reply: Quick idea', null]) assert.equal(readBounce(subject, 'jo@acme.co.uk does not exist', at), null);
-  const f = (async () => new Response(JSON.stringify({ value: [
+  const f = (async (url: string) => new Response(JSON.stringify({ value: url.includes('/junkemail/') ? [] : [
     { id: 'b1', from: { emailAddress: { address: 'postmaster@acme.co.uk' } }, receivedDateTime: at, subject: 'Undeliverable: Quick idea', uniqueBody: { content: "jo@acme.co.uk doesn't exist" } },
     { id: 'm1', from: { emailAddress: { address: 'sam@beta.co.uk' } }, receivedDateTime: at, subject: 'Re: Hi', uniqueBody: { content: 'Yes' } }] }))) as unknown as typeof fetch;
   const out = await readInboxMessages('tok', at, f);
