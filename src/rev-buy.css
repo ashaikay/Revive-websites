@@ -55,3 +55,8 @@
 .rb-sum tr.tot td{font-weight:700;font-size:18px;border:0;padding-top:12px}
 .rb-link{color:#a5b4fc}
 .rb-buyer[hidden]{display:none}.rb-buyer{border:0;padding:0;margin:0 0 14px;display:grid;gap:8px}.rb-buyer legend{font-weight:600;margin-bottom:8px;font-size:15px}
+/* After paying: the three steps to a password */
+.rb-next{text-align:left;margin:20px 0}
+.rb-center>img{display:block;margin:0 auto 18px}
+.rb-next ol{margin:0;padding-left:24px;list-style:decimal;display:grid;gap:12px;font-size:17px;line-height:1.5}
+.rb-next p{margin:16px 0 0;font-size:15px;color:rgba(255,255,255,.75)}

@@ -246,6 +246,18 @@
     // Only say "received" when the server has seen Stripe confirm the payment (status paid or later).
     // If the check keeps failing, or Stripe has not confirmed yet, say so plainly instead.
     var tries = 0, lastStatus = null;
+    // A buyer has no password until they use the email, so the steps come before anything else on the page.
+    function nextSteps() {
+      if (document.getElementById('rr-next')) return;
+      var box = document.createElement('div');
+      box.id = 'rr-next';
+      box.className = 'rb-box rb-next';
+      box.innerHTML = '<ol><li><b>Open the email from REV WEB.</b> It goes to the address you paid with. Check spam too.</li>' +
+        '<li><b>Press the password button.</b> You choose your own password. Already use REV? Keep your usual one.</li>' +
+        '<li><b>REV opens.</b> Next time, sign in with your email and that password.</li></ol>' +
+        '<p>No email after a few minutes? <a class="rb-link" href="https://rev11.netlify.app/?new=1">Send it again</a></p>';
+      title.insertAdjacentElement('afterend', box);
+    }
     // What was paid and what happens next, in the customer's own terms: a small extra paid in full is
     // never called a deposit, and a monthly plan always shows its amount and first date.
     function done(s, ready) {
@@ -256,8 +268,8 @@
       }
       // No link into REV here: whoever is already signed in on this browser would open their own workspace,
       // and a new customer has no password yet. The email's button sets the password and opens REV.
-      if (s.hasModules) parts.push(ready ? 'Your REV workspace is ready. Open the email we have just sent you from REV WEB and press its button to set your password. REV then opens and signs you in. Not there in a few minutes? Check your spam folder.'
-        : 'Your REV workspace is being set up. An email from REV WEB will arrive in a few minutes. Press its button to set your password and open REV.');
+      if (s.hasModules) parts.push(ready ? 'Your REV workspace is ready.'
+        : 'Your REV workspace is being set up.');
       var work = s.websiteBuild ? 'your website' : s.designWork ? 'your order' : s.hasWebsite ? 'your order' : '';
       if (work) parts.push('We will be in touch within one working day to start ' + work + '.');
       if (s.monthlyPence > 0 && s.nextMonthly) {
@@ -265,6 +277,7 @@
         parts.push('Your monthly payment of ' + gbp2(s.monthlyPence / 100) + ' starts on ' +
           d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' }) + ' and is taken automatically until you cancel.');
       }
+      if (s.hasModules) nextSteps();
       show(s.hasModules ? 'Payment received. Now check your email' : 'Payment received, thank you', parts.join(' '),
         'index.html', 'Back to the website');
     }
