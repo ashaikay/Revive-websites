@@ -3,13 +3,13 @@ import { TITAN_SERVERS, type Connect, type TitanServer } from '../rev-email-sequ
 
 // A made-up Titan: speaks just enough SMTP and IMAP to test against. Every name and message here is invented.
 export interface Mail { uid: number; at: string; raw: string; }
-export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Mail[]; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean } = {}) {
+export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Mail[]; spam?: Mail[]; spamName?: string; spamBroken?: boolean; dropAfter?: number; hangUpSmtp?: boolean; chunk?: number; down?: boolean; noSent?: boolean } = {}) {
   const log: string[] = [], sent: string[] = [], copies: string[] = [], hosts: string[] = [];
   const home = TITAN_SERVERS[o.home ?? 'global'], password = o.password ?? 'p"a\\ss';
   const connect: Connect = async (host, port) => {
     hosts.push(`${host}:${port}`);
     if (o.down) throw new Error('down');
-    let out = '', ended = false, wake: (() => void) | null = null, buffer = '', stage = 'line', dataText = '', literal = 0, held = '';
+    let out = '', ended = false, wake: (() => void) | null = null, buffer = '', stage = 'line', dataText = '', literal = 0, held = '', box: Mail[] = [];
     const say = (v: string) => { out += v; wake?.(); };
     const mine = host === home.imap || host === home.smtp;
     const smtp = (l: string) => {
@@ -25,17 +25,20 @@ export function fakeTitan(o: { password?: string; home?: TitanServer; mails?: Ma
       const [tag, ...rest] = l.split(' '), cmd = rest.join(' ');
       log.push(`I ${cmd.startsWith('LOGIN') ? 'LOGIN' : cmd}`);
       if (cmd.startsWith('LOGIN')) { const pass = cmd.match(/^LOGIN "[^"]*" "(.*)"$/)?.[1].replace(/\\(.)/g, '$1') ?? cmd.replace(/^LOGIN \S+ /, ''); return say(mine && Buffer.from(pass, 'latin1').toString() === password ? `${tag} OK in\r\n` : `${tag} NO [AUTHENTICATIONFAILED] no\r\n`); }
-      if (cmd.startsWith('EXAMINE')) return say(`* 3 EXISTS\r\n* OK [UIDVALIDITY 77] ok\r\n${tag} OK [READ-ONLY] done\r\n`);
-      if (cmd.startsWith('UID SEARCH')) return say(`* SEARCH ${(o.mails ?? []).map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
+      if (cmd.startsWith('EXAMINE')) {
+        const isSpam = cmd !== 'EXAMINE INBOX'; if (isSpam && o.spamBroken) return say(`${tag} NO not now\r\n`);
+        box = (isSpam ? o.spam : o.mails) ?? []; return say(`* 3 EXISTS\r\n* OK [UIDVALIDITY 77] ok\r\n${tag} OK [READ-ONLY] done\r\n`);
+      }
+      if (cmd.startsWith('UID SEARCH')) return say(`* SEARCH ${box.map((m) => m.uid).join(' ')}\r\n${tag} OK done\r\n`);
       if (cmd.startsWith('UID FETCH')) {
         const uids = cmd.split(' ')[2].split(',').map(Number);
-        for (const m of (o.mails ?? []).filter((x) => uids.includes(x.uid))) {
+        for (const m of box.filter((x) => uids.includes(x.uid))) {
           const part = cmd.includes('HEADER.FIELDS') ? (m.raw.match(/^From:.*(\r\n[ \t].*)*/im)?.[0] ?? '') + '\r\n\r\n' : m.raw;
           say(`* ${m.uid} FETCH (UID ${m.uid} INTERNALDATE "${m.at}" BODY[X] {${part.length}}\r\n${part})\r\n`);
         }
         return say(`${tag} OK done\r\n`);
       }
-      if (cmd.startsWith('LIST')) return say(o.noSent ? `${tag} NO nope\r\n` : `* LIST (\\HasNoChildren) "/" INBOX\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent Items"\r\n${tag} OK done\r\n`);
+      if (cmd.startsWith('LIST')) return say(o.noSent ? `${tag} NO nope\r\n` : `* LIST (\\HasNoChildren) "/" INBOX\r\n* LIST (\\HasNoChildren \\Sent) "/" "Sent Items"\r\n${o.spam ? `* LIST (\\HasNoChildren${o.spamName ? '' : ' \\Junk'}) "/" "${o.spamName ?? 'Bulk Mail'}"\r\n` : ''}${tag} OK done\r\n`);
       if (cmd.startsWith('APPEND')) { copies.push(lit); return say(`${tag} OK done\r\n`); }
       say(`${tag} BAD\r\n`);
     };

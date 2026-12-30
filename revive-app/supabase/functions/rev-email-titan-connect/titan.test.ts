@@ -66,6 +66,33 @@ test('privacy: only leads and delivery failures are opened, everyone else is see
   assert.ok(Date.parse(found.checkedAt) < Date.now());
 });
 
+test("a lead's answer or a delivery failure in the spam folder counts, and other spam is never opened", async () => {
+  const mails = [inbox({ uid: 1, from: 'info@oakcare.example', at: '24-Dec-2026 13:00:00 +0000' })];
+  const spam = [
+    inbox({ uid: 1, from: 'win@prize.example', subject: 'You won' }),
+    { ...inbox({ uid: 2, from: 'info@elm.example', body: 'No thanks' }), raw: inbox({ uid: 2, from: 'info@elm.example', body: 'No thanks' }).raw.replace('<m2@x.example>', '<spam2@x.example>') },
+    inbox({ uid: 3, from: 'mailer-daemon@titan.email', subject: 'Undelivered Mail Returned to Sender', body: '<gone@ash.example>: 550 5.1.1 user unknown' }),
+  ];
+  for (const spamName of [undefined, 'Spam', 'INBOX.Junk']) {
+    const seen: string[] = [], t = fakeTitan({ mails, spam, spamName });
+    const s = await openTitanSender(box, t.connect, async () => ['info@oakcare.example', 'info@elm.example'], (x) => seen.push(x));
+    const found = await s.readInbox('2026-12-24T09:00:00.000Z');
+    assert.deepEqual(found.messages.map((m) => [m.id, m.body]), [['<spam2@x.example>', 'No thanks'], ['<m1@x.example>', found.messages[1].body]]);
+    assert.deepEqual(found.bounces.map((b) => b.emails), [['gone@ash.example']]);
+    assert.deepEqual(seen, ['checked']);
+    const opened = t.log.filter((l) => l.startsWith('I EXAMINE') || l.includes('BODY.PEEK[]')).map((l) => l.startsWith('I EXAMINE') ? l.slice(10) : Number(l.split(' ')[3]));
+    assert.deepEqual(opened, ['INBOX', `"${spamName ?? 'Bulk Mail'}"`, 2, 3, 'INBOX', 1], 'the prize email is never opened');
+    assert.ok(!t.log.some((l) => /SELECT|STORE|EXPUNGE|BODY\[/.test(l)), 'read-only');
+  }
+});
+
+test('a spam folder that cannot be read fails the check, and a mailbox without one still works', async () => {
+  const broken = await openTitanSender(box, fakeTitan({ spam: [], spamBroken: true }).connect, async () => []);
+  await assert.rejects(broken.readReplies('2026-12-24T09:00:00.000Z'), /Mailbox unavailable/);
+  const seen: string[] = [], none = await openTitanSender(box, fakeTitan({ mails: [inbox({ from: 'info@oakcare.example' })] }).connect, async () => ['info@oakcare.example'], (x) => seen.push(x));
+  assert.equal((await none.readReplies('2026-12-24T09:00:00.000Z')).replies.length, 1); assert.deepEqual(seen, ['not_found']);
+});
+
 test('a wrong password is told apart from Titan being down, on both sets of servers', async () => {
   await assert.rejects(openTitanSender({ ...box, password: 'x' }, fakeTitan().connect, async () => []), MailLoginRefused);
   const eu = fakeTitan({ home: 'eu' });
