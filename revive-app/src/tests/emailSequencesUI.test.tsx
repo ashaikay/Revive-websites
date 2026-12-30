@@ -41,6 +41,28 @@ describe('Follow-up emails panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(a.call).toHaveBeenCalledWith('rev-email-titan-connect', { workspaceId: ws, action: 'disconnect' }));
   });
+  it('connects Yahoo with an app password, and says so plainly when Yahoo refuses', async () => {
+    const a = api(state({ titan: null }), { ok: false, code: 'login_refused' }); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Yahoo' }));
+    expect(screen.getByRole('link', { name: 'Yahoo account security' })).toHaveAttribute('href', 'https://login.yahoo.com/account/security');
+    const type = (email: string) => { fireEvent.change(screen.getByLabelText('Yahoo email address'), { target: { value: email } }); fireEvent.change(screen.getByLabelText('Yahoo app password'), { target: { value: 'abcd efgh ijkl mnop' } }); fireEvent.click(screen.getByRole('button', { name: 'Connect' })); };
+    type('jo@oak.example');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is not a Yahoo address');
+    expect(a.call).not.toHaveBeenCalled();
+    type('jo@yahoo.co.uk');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Use an app password made in your Yahoo account'));
+    expect(a.call).toHaveBeenCalledWith('rev-email-titan-connect', { workspaceId: ws, action: 'connect', email: 'jo@yahoo.co.uk', password: 'abcd efgh ijkl mnop' });
+  });
+  it('holds free addresses to 20 emails a day, and leaves business Outlook at 200', async () => {
+    const yahoo = { connectionId: tok, email: 'jo@yahoo.co.uk' };
+    const show = async (over: Partial<EmailSequencesState>, email: string) => { render(<EmailSequencesPanel workspaceId={ws} api={api(state({ ...over, settings: { ...DEFAULT_SETTINGS, senderConnectionId: tok, senderEmail: email, senderStatus: 'ok' } }))} />); fireEvent.click(await screen.findByRole('button', { name: 'Sender and limits' })); };
+    await show({ titan: yahoo }, yahoo.email);
+    expect(screen.getByText('· Yahoo')).toBeInTheDocument(); expect(screen.getByLabelText('Emails a day (max 20)')).toBeInTheDocument(); cleanup();
+    await show({ mailboxes: [{ connectionId: tok, email: 'jo@hotmail.co.uk' }] }, 'jo@hotmail.co.uk');
+    expect(screen.getByLabelText('Emails a day (max 20)')).toBeInTheDocument(); cleanup();
+    await show({ mailboxes: [{ connectionId: tok, email: 'info@oak.example' }] }, 'info@oak.example');
+    expect(screen.getByLabelText('Emails a day (max 200)')).toBeInTheDocument();
+  });
   it('hides Titan until its database update has been run', async () => {
     render(<EmailSequencesPanel workspaceId={ws} api={api(state())} />);
     await screen.findByRole('status');
@@ -166,9 +188,9 @@ describe('Send from mailbox', () => {
   const box = { connectionId: tok, email: 'info@revivementors.com' };
   it('offers Outlook first and Titan second when there is no mailbox', async () => {
     const a = api(state({ titan: null })); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
-    const outlook = await screen.findByRole('button', { name: 'Connect Outlook' });
+    const outlook = await screen.findByRole('button', { name: 'Connect Outlook or Hotmail' });
     const names = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(names.indexOf('Connect Titan')).toBe(names.indexOf('Connect Outlook') + 1);
+    expect(names.indexOf('Connect Titan')).toBe(names.indexOf('Connect Outlook or Hotmail') + 1);
     fireEvent.click(outlook);
     expect(await screen.findByRole('alert')).toHaveTextContent('Outlook could not be opened');
     expect(a.connectOutlook).toHaveBeenCalledWith(ws);

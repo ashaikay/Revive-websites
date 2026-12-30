@@ -94,7 +94,7 @@ export function OutlookConnectionPanel({workspaceId,userId,callback=false,return
       {message&&<p role="status" className="my-3">{message}</p>}
       {connected.length===0&&<div className="my-3">
         <p>{visit.unfinished?<><strong>Outlook isn't connected yet.</strong> You came back before finishing on Microsoft's page. If it said "Need admin approval", ask whoever manages your Microsoft 365.</>:"Connect Outlook so REV can see when you're busy. You sign in on Microsoft's page, so REV never sees your password."}</p>
-        {accounts.length===0&&<button className="btn-primary mt-3" disabled={off} onClick={()=>void connect()}>{visit.opening?'Opening…':visit.unfinished?'Try again':'Connect Outlook'}</button>}
+        {accounts.length===0&&<button className="btn-primary mt-3" disabled={off} onClick={()=>void connect()}>{visit.opening?'Opening…':visit.unfinished?'Try again':'Connect Outlook or Hotmail'}</button>}
       </div>}
       {connected.length>0&&visit.unfinished&&<p role="status" className="my-3">{visit.unfinished==='allow'?"REV can't add meetings yet. You came back before saying yes on Microsoft's page.":"That Outlook isn't connected yet. You came back before finishing on Microsoft's page."}</p>}
       {calendars.length>0&&<label className="block my-3 font-medium">Calendar REV uses

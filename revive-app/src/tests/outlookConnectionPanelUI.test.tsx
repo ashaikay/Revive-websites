@@ -121,9 +121,9 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   }));
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
   expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
-  expect(screen.queryByRole('button',{name:'Connect Outlook'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Connect Outlook or Hotmail'})).toBeNull();
   await act(async()=>{readResolvers.forEach(resolve=>resolve());});
-  expect(await screen.findByRole('button',{name:'Connect Outlook'})).toBeInTheDocument();
+  expect(await screen.findByRole('button',{name:'Connect Outlook or Hotmail'})).toBeInTheDocument();
  });
 
  it('shows connection-loading errors without offering creation until retry succeeds',async()=>{
@@ -200,8 +200,8 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   connectionRows=[unfinishedRow(pendingId),unfinishedRow(pendingId2)];calendarRows=[];
   mocks.invoke.mockImplementation(opensMicrosoft);
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  const connect=await screen.findByRole('button',{name:'Connect Outlook'});
-  expect(screen.getAllByRole('button').map(b=>b.textContent)).toEqual(['Connect Outlook']);
+  const connect=await screen.findByRole('button',{name:'Connect Outlook or Hotmail'});
+  expect(screen.getAllByRole('button').map(b=>b.textContent)).toEqual(['Connect Outlook or Hotmail']);
   expect(screen.queryByText(/disconnected/i)).toBeNull();
   fireEvent.click(connect);
   await vi.waitFor(()=>expect(names()).toEqual(['rev-calendar-reconnect','rev-calendar-oauth-start']));
@@ -214,7 +214,7 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   connectionRows=[];calendarRows=[];
   mocks.invoke.mockImplementation(opensMicrosoft);
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  await press('Connect Outlook');
+  await press('Connect Outlook or Hotmail');
   await vi.waitFor(()=>expect(names()).toHaveLength(2));
   await comeBack();
   expect(screen.getByText("Outlook isn't connected yet.")).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   mocks.invoke.mockImplementation(opensMicrosoft);
   const view=render(<BusinessMore workspaceId={workspaceA} userId={userId} pages={['growth','business']}/>);
   expect(screen.getByText('Outlook settings').closest('details')).not.toHaveAttribute('open');
-  await press('Connect Outlook');
+  await press('Connect Outlook or Hotmail');
   await vi.waitFor(()=>expect(names()).toHaveLength(2));
   view.unmount();
   render(<BusinessMore workspaceId={workspaceA} userId={userId} pages={['growth','business']}/>);
@@ -255,7 +255,7 @@ describe('mounted customer-managed Outlook connection panel',()=>{
    return opensMicrosoft(name,options);
   });
   const first=render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId} returnHref="/#business/outlook"/>);
-  await press('Connect Outlook');
+  await press('Connect Outlook or Hotmail');
   await vi.waitFor(()=>expect(names()).toHaveLength(2));
   first.unmount();
   const returned={code:'mock-oauth-code',state:callbackState,failed:false};

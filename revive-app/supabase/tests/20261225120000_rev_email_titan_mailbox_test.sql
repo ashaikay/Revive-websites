@@ -105,5 +105,18 @@ DO $$ BEGIN ASSERT NOT EXISTS (SELECT 1 FROM public.email_titan_mailboxes) AND N
 SELECT public.save_rev_titan_mailbox(pg_temp.g('ws2'), pg_temp.g('outsider'), 'hello@two.ttn.example', 'eu', 'fifth-secret');
 DELETE FROM public.email_titan_mailboxes WHERE workspace_id = pg_temp.g('ws2');
 DO $$ BEGIN ASSERT NOT EXISTS (SELECT 1 FROM vault.decrypted_secrets WHERE decrypted_secret = 'fifth-secret'), 'no password left behind'; END $$;
+
+-- Yahoo is saved the same way. Free addresses stay at 20 a day, business ones keep their own limits.
+SELECT public.save_rev_titan_mailbox(pg_temp.g('ws'), pg_temp.g('owner'), 'oak.garage@yahoo.co.uk', 'yahoo', 'sixth-secret');
+UPDATE public.email_sending_settings SET enabled = true, daily_limit = 200, campaign_daily_limit = 500 WHERE workspace_id = pg_temp.g('ws');
+DO $$ DECLARE s public.email_sending_settings; BEGIN
+  SELECT * INTO s FROM public.email_sending_settings WHERE workspace_id = pg_temp.g('ws');
+  ASSERT s.daily_limit = 20 AND s.campaign_daily_limit = 20 AND public.load_rev_titan_sender(pg_temp.g('ws'))->>'server' = 'yahoo', 'Yahoo works, held at 20';
+  UPDATE public.email_sending_settings SET sender_connection_id = gen_random_uuid(), sender_email = 'oak@hotmail.co.uk', daily_limit = 200, campaign_daily_limit = 500 WHERE workspace_id = pg_temp.g('ws') RETURNING * INTO s;
+  ASSERT s.daily_limit = 20 AND s.campaign_daily_limit = 20, 'Hotmail held at 20';
+  UPDATE public.email_sending_settings SET sender_connection_id = gen_random_uuid(), sender_email = 'info@oak.ttn.example', daily_limit = 200, campaign_daily_limit = 500 WHERE workspace_id = pg_temp.g('ws') RETURNING * INTO s;
+  ASSERT s.daily_limit = 200 AND s.campaign_daily_limit = 500, 'business Outlook unchanged';
+  ASSERT NOT rev_email_private.is_free_address('a@notyahoo.com') AND NOT rev_email_private.is_free_address('a@live.example') AND NOT rev_email_private.is_free_address(null) AND rev_email_private.is_free_address('A@MSN.com'), 'only the free ones';
+END $$;
 ROLLBACK;
 \echo 'Titan mailbox: PASS'

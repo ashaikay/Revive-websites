@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); window.sessionStorage.clear(); vi.useRealTimers(); 
 describe('Coming back from Microsoft without finishing', () => {
   it('unpresses the button when Back restores the page, says what happened, and lets the owner try again', async () => {
     const a = api(); render(<EmailSequencesPanel workspaceId={ws} api={a} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect Outlook' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Outlook or Hotmail' }));
     expect(await screen.findByRole('button', { name: 'Opening…' })).toBeDisabled();
     await comeBack();
     expect(screen.getByText("Outlook isn't connected yet.")).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe('Coming back from Microsoft without finishing', () => {
   it("unpresses the button when Microsoft's page never opened", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     render(<EmailSequencesPanel workspaceId={ws} api={api()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect Outlook' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Outlook or Hotmail' }));
     await screen.findByRole('button', { name: 'Opening…' });
     await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
     expect(screen.getByRole('button', { name: 'Try Outlook again' })).toBeEnabled();
@@ -45,7 +45,7 @@ describe('Coming back from Microsoft without finishing', () => {
   });
   it('shows nothing extra to someone who has not started, or who started long ago', async () => {
     left('connect', Date.now() - 700000); render(<EmailSequencesPanel workspaceId={ws} api={api()} />);
-    expect(await screen.findByRole('button', { name: 'Connect Outlook' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Connect Outlook or Hotmail' })).toBeEnabled();
     expect(screen.queryByText("Outlook isn't connected yet.")).toBeNull();
   });
 });
