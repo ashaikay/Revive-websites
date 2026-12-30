@@ -43,7 +43,12 @@ export function makePurchaseAuth(client, appUrl, mail = {}) {
         const r = await (mail.fetch ?? fetch)('https://api.resend.com/emails', { method: 'POST',
           headers: { Authorization: `Bearer ${mail.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `rev-welcome-${details.purchase}` },
           body: JSON.stringify({ from: mail.from, to: [details.email], reply_to: 'info@revivementors.com', subject: msg.subject, html: msg.html, text: msg.text }) });
-        if (!r.ok) throw new Error('welcome_send_failed_' + r.status);
+        if (!r.ok) {
+          // Resend's reason (e.g. validation_error: API key is invalid), with any address removed. Never the key.
+          const body = await r.json().catch(() => null);
+          const why = `${body?.name ?? ''}: ${body?.message ?? ''}`.replace(/[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+/g, '[address]').slice(0, 160);
+          throw new Error(`welcome_send_failed_${r.status} ${why}`);
+        }
       },
     } : {}),
     async createUser(email, meta) {
@@ -54,7 +59,12 @@ export function makePurchaseAuth(client, appUrl, mail = {}) {
     // Uses the existing "set a new password" email, which rev11 already handles.
     async sendSetPasswordEmail(email) {
       const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
-      if (error) throw new Error('invite_failed');
+      if (error) {
+        // Supabase allows one recovery email per address a minute, and making the welcome link counts as one.
+        const e = new Error('invite_failed');
+        if (error.status === 429 || error.code === 'over_email_send_rate_limit') e.code = 'rate_limited';
+        throw e;
+      }
     },
   };
 }

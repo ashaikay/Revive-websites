@@ -19,6 +19,14 @@ export const auth = makePurchaseAuth(client, env('REV_APP_URL'), {
   from: env('REV_WELCOME_FROM').trim() || 'REV WEB <no-reply@auth.revivementors.com>',
 });
 
+// Runs a task after the response has gone back to Stripe (Supabase keeps the function alive for it).
+export function later(task: () => Promise<void>) {
+  const p = task().catch((e) => console.error('rev-purchase background task failed', e?.message));
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p);
+}
+
 // Alerts Mike in the existing REV Telegram chat (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Never throws.
 export async function alert(text: string) {
   const token = env('TELEGRAM_BOT_TOKEN').trim(), chat = env('TELEGRAM_CHAT_ID').trim();
