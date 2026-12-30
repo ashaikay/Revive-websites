@@ -57,6 +57,8 @@ jobs:
           docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261225120000_rev_email_titan_mailbox_test.sql
           docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261227120000_rev_sales_stages_lead_import_test.sql
           docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261227200000_rev_sales_auto_test.sql
+          docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261230190000_rev_service_user_auto_id_test.sql
+          docker exec -i supabase_db_revive-app psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/tests/20261230200000_rev_lead_writer_approval_alert_test.sql
           node src/tests/email_sequences_local_validation.mjs
           node --experimental-strip-types src/tests/email_sequences_e2e_local.mts
           node src/tests/lead_inbox_local_validation.mjs

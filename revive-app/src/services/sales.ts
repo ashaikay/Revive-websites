@@ -91,3 +91,19 @@ export function readLeads(text: string): ImportLead[] {
 }
 export const importLeads = (workspaceId: string, batchId: string, leads: ImportLead[], preview: boolean) =>
   callSales<ImportResult>('import_rev_leads', { target_workspace_id: workspaceId, batch_id: batchId, leads, preview });
+
+/** AI help for one lead. It only suggests: nothing is saved until the person presses Save. */
+export interface AiHelp { callBrief: string[]; observation: string; improvement: string; subject: string; body: string; websiteRead: boolean }
+/** False when AI writing is off, or can't be reached, so the button stays hidden. */
+export async function aiReady(workspaceId: string): Promise<boolean> {
+  try { const r = await supabaseClient?.functions.invoke('rev-lead-ai-write', { body: { workspaceId } }); return r?.data?.available === true; } catch { return false; }
+}
+export async function writeWithAi(workspaceId: string, opportunityId: string): Promise<AiHelp> {
+  if (!supabaseClient) throw new Error('Unavailable');
+  const { data, error } = await supabaseClient.functions.invoke('rev-lead-ai-write', { body: { workspaceId, opportunityId } });
+  if (error) {
+    const said = await (error as { context?: Response }).context?.json?.().catch(() => null) as { error?: string } | null | undefined;
+    throw new SalesRefused(typeof said?.error === 'string' ? said.error : 'The AI draft didn’t work. Try again.');
+  }
+  return data as AiHelp;
+}

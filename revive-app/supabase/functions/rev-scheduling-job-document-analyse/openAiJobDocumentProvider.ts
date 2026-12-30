@@ -1,4 +1,4 @@
-export const jobDocumentModel='gpt-4.1-mini-2025-04-14';
+export const jobDocumentModel='gpt-6-luna';
 export interface ProviderDocument{filename:string;mimeType:'application/pdf'|'text/plain';base64:string;}
 export interface ProviderJobContext{title:string;startAt:string;endAt:string;timezone:string;location:string;requiredSkills:string[];}
 export interface ProviderExtraction{requirements:unknown;inputTokens:number;outputTokens:number;providerResponseId:string;}
@@ -31,7 +31,7 @@ export async function extractJobDocumentWithOpenAI(input:{apiKey:string;document
  if(input.document.mimeType==='application/pdf')fileItem.detail='low';
  let response:Response;
  try{response=await fetcher('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${input.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({
-  model:jobDocumentModel,store:false,max_output_tokens:5000,
+  model:jobDocumentModel,store:false,reasoning:{effort:'low'},max_output_tokens:9000,
   input:[
    {role:'system',content:[{type:'input_text',text:systemInstruction}]},
    {role:'user',content:[fileItem,{type:'input_text',text:`Existing REV job metadata is context only and may differ from the document. Do not treat it as document evidence: ${JSON.stringify(input.job)}`}]},

@@ -18,9 +18,9 @@ const draft = { draftId: requestId, rootDraftId: requestId, revision: 1, subject
 const claimed = { attemptId: requestId, status: 'claimed' as const, shouldAttempt: true, errorCode: null, draft: null, source };
 const succeeded = { attemptId: requestId, status: 'succeeded' as const, shouldAttempt: false, errorCode: null, draft };
 const deps = (patch: Partial<EmployerOutreachDependencies> = {}): EmployerOutreachDependencies => ({
-  allowedOrigin: 'http://localhost:5180', providerConfigured: true, model: 'gpt-4.1-mini-2025-04-14', dailyLimit: 10,
+  allowedOrigin: 'http://localhost:5180', providerConfigured: true, model: 'gpt-6-luna', dailyLimit: 10,
   getUserId: async () => userId, canAccessProgramme: async () => true, claim: async () => claimed,
-  prepare: async () => ({ subject: draft.subject, body: draft.body, model: 'gpt-4.1-mini-2025-04-14', providerResponseId: 'resp_test', inputTokens: 100, outputTokens: 40 }),
+  prepare: async () => ({ subject: draft.subject, body: draft.body, model: 'gpt-6-luna', providerResponseId: 'resp_test', inputTokens: 100, outputTokens: 40 }),
   complete: async () => succeeded,
   fail: async (input) => ({ ...claimed, status: 'failed', shouldAttempt: false, errorCode: input.errorCode, source: undefined }),
   ...patch,
@@ -43,7 +43,7 @@ test('prepares one evidence-backed draft and returns not-sent state', async () =
   let calls = 0;
   const response = await handleEmployerOutreachDraft(request(body), deps({ prepare: async () => {
     calls++;
-    return { subject: draft.subject, body: draft.body, model: 'gpt-4.1-mini-2025-04-14', providerResponseId: 'resp_test', inputTokens: 100, outputTokens: 40 };
+    return { subject: draft.subject, body: draft.body, model: 'gpt-6-luna', providerResponseId: 'resp_test', inputTokens: 100, outputTokens: 40 };
   } }));
   assert.equal(response.status, 200);
   assert.equal(calls, 1);

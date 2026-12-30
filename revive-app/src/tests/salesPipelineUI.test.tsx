@@ -4,8 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ws = '11111111-1111-4111-8111-111111111111', opp = '55555555-5555-4555-8555-555555555555';
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock('@/data/supabaseClient', () => ({ supabaseClient: { rpc: mocks.rpc, functions: { invoke: vi.fn() },
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), invoke: vi.fn() }));
+vi.mock('@/data/supabaseClient', () => ({ supabaseClient: { rpc: mocks.rpc, functions: { invoke: mocks.invoke },
   from: () => { const c: Record<string, unknown> = { select: () => c, eq: () => c, order: () => c, limit: () => c, range: async () => ({ data: [], error: null }) }; c.then = (ok: (v: unknown) => void) => ok({ data: [], error: null }); return c; } } }));
 import { LeadFinder } from '@/components/LeadFinder';
 import { draftProposal } from '@/services/sales';
@@ -43,6 +43,22 @@ describe('Sales page', () => {
     expect(screen.getByText(/check TPS first/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Source' })).toBeNull();
     expect(screen.getByText('Verification required', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('hides AI writing until it is switched on', async () => {
+    mocks.invoke.mockResolvedValue({ data: { available: false }, error: null });
+    await openLead(); await waitFor(() => expect(mocks.invoke).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'WRITE WITH AI' })).toBeNull();
+  });
+
+  it('AI fills in the email and call brief without saving anything', async () => {
+    const help = { callBrief: ['They fix cars', 'Mention the phone link', 'Ask who runs the site'], observation: 'the phone link is wrong', improvement: 'a corrected link', subject: 'Your phone link', body: 'Hi, a draft', websiteRead: true };
+    mocks.invoke.mockImplementation(async (_n: string, { body }: { body: Record<string, string> }) => ({ data: body.opportunityId ? help : { available: true }, error: null }));
+    await openLead(); fireEvent.click(await screen.findByRole('button', { name: 'WRITE WITH AI' }));
+    expect(await screen.findByText('Mention the phone link')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email', { selector: 'textarea' })).toHaveValue('Hi, a draft'); expect(screen.getByLabelText('Subject')).toHaveValue('Your phone link');
+    expect(screen.getByText(/Check every fact/)).toBeInTheDocument();
+    expect(mocks.rpc.mock.calls.some(([n]) => /save_rev_sales|approve_rev_sales|send_rev/.test(n))).toBe(false);
   });
 
   it('no call link for a listed number', async () => {

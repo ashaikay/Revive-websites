@@ -44,7 +44,7 @@ export async function handleJobDocumentAnalysis(request:Request,deps:AnalysisDep
  if(!body||typeof body!=='object'||Array.isArray(body)||!id(body.workspaceId)||!id(body.jobId))return reply(400,{error:'Valid analysis request required.'});
  const userId=await deps.getUserId(authorization);if(!id(userId))return reply(401,{error:'Authentication required.'});
  if(!await deps.canManage(authorization,body.workspaceId as string,userId))return reply(403,{error:'Job document analysis unavailable.'});
- if(body.action==='status'&&Object.keys(body).sort().join(',')==='action,jobId,workspaceId')return reply(200,{available:deps.providerConfigured,model:deps.providerConfigured?'gpt-4.1-mini-2025-04-14':null});
+ if(body.action==='status'&&Object.keys(body).sort().join(',')==='action,jobId,workspaceId')return reply(200,{available:deps.providerConfigured,model:deps.providerConfigured?'gpt-6-luna':null});
  if(Object.keys(body).sort().join(',')!=='action,documentId,documentVersion,jobId,jobVersion,requestId,workspaceId'||body.action!=='analyse'||!id(body.documentId)||!id(body.requestId)||body.documentVersion!==1||!Number.isInteger(body.jobVersion)||(body.jobVersion as number)<1)return reply(400,{error:'Valid analysis request required.'});
  if(!deps.providerConfigured)return reply(503,{status:'unavailable',code:'provider_not_configured',requestId:body.requestId});
  let claimed:AnalysisClaim;

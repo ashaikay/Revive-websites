@@ -84,7 +84,7 @@ beforeEach(() => {
   mocks.outreachAvailable = false;
   mocks.invoke.mockReset().mockImplementation(async (name: string, { body }: { body: Record<string, unknown> }) => {
     if (name === 'rev-programme-employer-discovery' && body.action === 'status') return { data: { available: mocks.discoveryAvailable, provider: 'Companies House' }, error: null };
-    if (name === 'rev-programme-employer-outreach-draft' && body.action === 'status') return { data: { available: mocks.outreachAvailable, model: mocks.outreachAvailable ? 'gpt-4.1-mini-2025-04-14' : null }, error: null };
+    if (name === 'rev-programme-employer-outreach-draft' && body.action === 'status') return { data: { available: mocks.outreachAvailable, model: mocks.outreachAvailable ? 'gpt-6-luna' : null }, error: null };
     throw new Error(`Unexpected provider call: ${name}:${String(body.action ?? '')}`);
   });
   vi.stubGlobal('crypto', { randomUUID: () => searchId });
