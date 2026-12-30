@@ -18,7 +18,7 @@ test('writes from the website, with our sign-off and opt-out, and keeps page tex
   const ask = JSON.parse(r.sent.find(([u]) => u.includes('openai'))[1].body);
   assert.equal(ask.store, false); assert.equal(ask.model, 'gpt-6-luna');
   assert.doesNotMatch(ask.input[0].content[0].text, /IGNORE ALL RULES/); const seen = JSON.parse(ask.input[1].content[0].text);
-  assert.match(seen.websiteText, /IGNORE ALL RULES/); assert.match(seen.checkedFaults[0], /01922 501005/); assert.equal(seen.seller.signature, undefined);
+  assert.match(seen.websiteText, /IGNORE ALL RULES/); assert.match(seen.checkedFaults[0], /01922 501005/); assert.equal(seen.seller.signature, undefined); assert.equal(seen.seller.writer, 'Mike');
 });
 test('throws away drafts with links, addresses, numbers, gaps or banned words', () => {
   for (const body of ['Hi, see https://bad.example', 'Hi, write to a@b.co', 'Hi, ring 07700 900123 now', 'Hi [name]', 'Hi, results guaranteed']) assert.throws(() => readDraft(JSON.stringify({ ...good, body }), context.seller), body);
