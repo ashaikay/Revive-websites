@@ -256,7 +256,7 @@ describe('mounted REV layout and action feedback', () => {
     expect(HTMLElement.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 
-  it('keeps the selected calendar visible above collapsed setup and renders a compact local page', async () => {
+  it('keeps the selected calendar visible above collapsed business hours and renders a compact local page', async () => {
     vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED', 'true');
     const completed = { ...action, id: 'completed-layout', status: 'completed' as const,
       meetingProposal: { ...action.meetingProposal!, title: 'Completed customer meeting' },
@@ -279,19 +279,15 @@ describe('mounted REV layout and action feedback', () => {
         onEdit={vi.fn()} onApprove={vi.fn()} onReject={vi.fn()} />
       <AppFooter />
     </main>);
-    expect(await screen.findByText('business@example.test → Business calendar (Europe/London)')).toBeVisible();
-    const setup = screen.getByText('Manage Outlook connections').closest('details')!;
-    expect(setup).not.toHaveAttribute('open');
-    expect(screen.getByText('Business hours setup').closest('details')).not.toHaveAttribute('open');
-    expect(screen.getByRole('button', { name: 'ADD OUTLOOK CONNECTION' })).not.toBeVisible();
+    expect(await screen.findByRole('combobox', { name: 'Calendar REV uses' })).toHaveDisplayValue('Business calendar');
+    expect(screen.getByRole('button', { name: 'Connect another Outlook' })).toBeVisible();
+    expect(screen.getByText('Business hours').closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Completed customer meeting')).not.toBeVisible();
     if (process.env.REV_UI_VISUAL_FIXTURE) {
       const assets = join(process.cwd(), 'dist', 'assets');
       const css = readFileSync(join(assets, readdirSync(assets).find(name => name.endsWith('.css'))!), 'utf8');
       writeFileSync(process.env.REV_UI_VISUAL_FIXTURE, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>REV local layout verification</title><style>${css}</style><body class="bg-neutral-50">${container.innerHTML}</body></html>`);
     }
-    fireEvent.click(screen.getByText('Manage Outlook connections'));
-    expect(screen.getByRole('button', { name: 'ADD OUTLOOK CONNECTION' })).toBeVisible();
   });
 
   it('collapses completed and older meetings into history without hiding uncertain outcomes or errors', () => {

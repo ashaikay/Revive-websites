@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ATTACHMENT_ACCEPT, DEFAULT_SETTINGS, MAX_ATTACHMENT_BYTES, emailSequencesApi, type EmailSequencesApi, type EmailSequencesState, type SendingSettings, type Sequence, type SequenceStep } from '@/services/emailSequencesClient';
+import { useOutlookVisit } from './useOutlookVisit';
 import '@/styles/rev-brand.css';
 
 // Follow-up emails (Email Automation). Leads are added from the Leads list; this panel sets up the
@@ -55,7 +56,9 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
   const [state, setState] = useState<EmailSequencesState | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [working, setBusy] = useState(false);
+  const outlook = useOutlookVisit(workspaceId, 'email');
+  const busy = working || outlook.opening;
   const [settings, setSettings] = useState<SendingSettings>(DEFAULT_SETTINGS);
   const [editing, setEditing] = useState<{ id: string | null; name: string; active: boolean; version: number; steps: SequenceStep[] } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -95,9 +98,8 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
     if (await run({ action: 'connect', email: email.trim(), password }, 'Titan mailbox connected.', 'rev-email-titan-connect')) setTitanForm(null);
   };
   const openOutlook = async (address: () => Promise<string>) => {
-    setBusy(true); setNotice(null);
-    try { window.location.assign(await address()); }
-    catch { setBusy(false); setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' }); }
+    setNotice(null);
+    if (!await outlook.open(address)) setNotice({ tone: 'error', text: 'Outlook could not be opened. Try again.' });
   };
   // Put a lead field at the cursor in the box last typed in for that email (the message if none yet).
   const insertField = (index: number, token: string) => {
@@ -176,9 +178,10 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
           <button type="button" className="btn-secondary" disabled={busy} title="Deletes the password from REV and turns sending off" onClick={() => void run({ action: 'disconnect' }, 'Titan disconnected. Sending is off.', 'rev-email-titan-connect')}>Disconnect</button>
         </div>}
         {choosing && <>
-          <p className="text-neutral-600 text-sm">Which email does your business use?</p>
+          {outlook.unfinished ? <p role="status" className="text-sm"><strong>Outlook isn't connected yet.</strong> You came back before finishing on Microsoft's page. If it said "Need admin approval", ask whoever manages your Microsoft 365.</p>
+            : <p className="text-neutral-600 text-sm">Which email does your business use?</p>}
           <div className="flex flex-wrap gap-2 mt-2">
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => void openOutlook(() => api.connectOutlook(workspaceId))}>{busy ? 'Opening…' : 'Connect Outlook'}</button>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => void openOutlook(() => api.connectOutlook(workspaceId))}>{outlook.opening ? 'Opening…' : outlook.unfinished ? 'Try Outlook again' : 'Connect Outlook'}</button>
             {state.titan !== undefined && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect Titan</button>}
           </div>
           <p className="text-neutral-600 text-sm mt-2">Outlook opens a Microsoft page. It asks twice: once for your calendar, once for your email. Say yes to both.</p>
@@ -190,6 +193,7 @@ export const EmailSequencesPanel: React.FC<{ workspaceId: string; api?: EmailSeq
             </select>
             {!onTitan && saved.senderConnectionId && <button type="button" className={outlookReady ? 'btn-secondary' : 'btn-primary'} disabled={busy} onClick={() => void openOutlook(() => api.allowSending(workspaceId, saved.senderConnectionId!))}>{outlookReady ? 'Reconnect' : 'Allow sending'}</button>}
           </div>}
+        {outlook.unfinished === 'allow' && !onTitan && !outlookReady && saved.senderStatus !== 'needs_permission' && saved.senderConnectionId && <p role="status" className="text-sm mt-2"><strong>REV can't send from Outlook yet.</strong> Press Allow sending, then say yes on Microsoft's page.</p>}
         {state.titan !== undefined && state.mailboxes.length > 0 && !onTitan && !titanForm && <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => setTitanForm({ email: '', password: '' })}>Connect Titan instead</button>}
         {titanForm && <form className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Connect Titan" onSubmit={(e) => { e.preventDefault(); void connectTitan(); }}>
           <p className="text-sm text-neutral-600 sm:col-span-2">First, in Titan: open Settings, then press "Enable Titan on Other Apps". If you use two-factor sign-in, make an application password there and use it here. Can't see that button? Your Titan may not need it, for example if you bought it from 123 Reg or GoDaddy. Use your normal password.</p>

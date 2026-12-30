@@ -27,11 +27,9 @@ vi.mock('@/services/calendarOAuthBrowser',async importOriginal=>{
 });
 
 import {OutlookConnectionPanel} from '@/components/OutlookConnectionPanel';
-import {startCalendarOAuth} from '@/services/calendarOAuthBrowser';
-
-async function openConnectionSetup(){
- fireEvent.click(await screen.findByText('Manage Outlook connections'));
-}
+import {OutlookEmailReturn} from '@/components/email/OutlookEmailReturn';
+import {emailSetupFor} from '@/services/outlookEmailSetup';
+import {BusinessMore} from '@/components/BusinessMore';
 
 let connectionRows:Record<string,unknown>[];
 let calendarRows:Record<string,unknown>[];
@@ -40,7 +38,7 @@ beforeEach(()=>{
  vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','false');
  mocks.invoke.mockReset();
  mocks.read.mockClear();
- window.sessionStorage.removeItem('rev-calendar-oauth-pending');
+ window.sessionStorage.clear();
  mocks.membership={data:{role:'owner',status:'active'},error:null};
  connectionRows=[{id:connectionId,connection_status:'connected',provider_account_reference:'client@example.test',authorized_by_user_id:userId,calendar_write_consent_at:null}];
  calendarRows=[{id:calendarId,connection_id:connectionId,display_name:'Client calendar',timezone:'Europe/London',is_selected:true,active:true}];
@@ -50,7 +48,7 @@ beforeEach(()=>{
   return{data:table==='workspace_calendar_connections'?connectionRows:calendarRows,error:null};
  });
 });
-afterEach(()=>{cleanup();window.sessionStorage.removeItem('rev-calendar-oauth-pending');vi.unstubAllEnvs();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();window.sessionStorage.clear();vi.unstubAllEnvs();vi.restoreAllMocks();});
 
 describe('mounted customer-managed Outlook connection panel',()=>{
  it('keeps the panel unavailable when the feature flag is off, including its callback route',()=>{
@@ -59,7 +57,7 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   expect(mocks.read).not.toHaveBeenCalled();
   cleanup();
   const {container:callback}=render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId} callback/>);
-  expect(callback).toHaveTextContent('Outlook connection setup is unavailable.');
+  expect(callback).toHaveTextContent('Connecting Outlook is not available here.');
   expect(mocks.invoke).not.toHaveBeenCalled();
  });
 
@@ -68,9 +66,8 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   mocks.membership={data:{role,status:'active'},error:null};
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
   expect(await screen.findByText('client@example.test')).toBeInTheDocument();
-  await openConnectionSetup();
-  expect(screen.getByText('Client calendar')).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'ADD OUTLOOK CONNECTION'})).toBeInTheDocument();
+  expect(screen.getByRole('combobox',{name:'Calendar REV uses'})).toHaveDisplayValue('Client calendar');
+  expect(screen.getByRole('button',{name:'Connect another Outlook'})).toBeInTheDocument();
   const metadataReads=mocks.read.mock.calls.filter(call=>call[0]==='workspace_calendar_connections'||call[0]==='workspace_calendars') as [string,string,[string,unknown][]][];
   expect(metadataReads.length).toBeGreaterThanOrEqual(2);
   expect(metadataReads).toEqual(expect.arrayContaining([
@@ -83,25 +80,23 @@ describe('mounted customer-managed Outlook connection panel',()=>{
  it('offers a separately initiated write-consent flow only for the selected calendar',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  await openConnectionSetup();
-  expect(await screen.findByRole('button',{name:'AUTHORIZE CALENDAR CHANGES'})).toBeInTheDocument();
-  expect(screen.getByText('This separately asks Outlook to allow calendar changes for the selected calendar. It does not enable bookings.')).toBeInTheDocument();
+  expect(await screen.findByRole('button',{name:'Let REV add meetings'})).toBeInTheDocument();
+  expect(screen.getByText("REV can look at this calendar but can't add meetings.")).toBeInTheDocument();
  });
 
  it('shows the saved write-consent status instead of offering another upgrade',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
   connectionRows=[{...connectionRows[0],calendar_write_consent_at:'2026-10-09T12:00:00Z'}];
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  expect(await screen.findByText('Outlook calendar-change permission is authorized. Bookings remain disabled.')).toBeInTheDocument();
-  expect(screen.queryByRole('button',{name:'AUTHORIZE CALENDAR CHANGES'})).toBeNull();
+  expect(await screen.findByText('REV may add meetings you approve to this calendar.')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Let REV add meetings'})).toBeNull();
  });
 
  it('lets an active workspace manager initiate consent without changing connection ownership',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
   connectionRows=[{...connectionRows[0],authorized_by_user_id:'55555555-5555-4555-8555-555555555555'}];
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  await openConnectionSetup();
-  expect(await screen.findByRole('button',{name:'AUTHORIZE CALENDAR CHANGES'})).toBeInTheDocument();
+  expect(await screen.findByRole('button',{name:'Let REV add meetings'})).toBeInTheDocument();
  });
 
  it.each([
@@ -125,21 +120,19 @@ describe('mounted customer-managed Outlook connection panel',()=>{
    readResolvers.push(()=>resolve({data:table==='workspace_calendar_connections'?connectionRows:calendarRows,error:null}));
   }));
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  expect(await screen.findByRole('status')).toHaveTextContent('Loading Outlook connections...');
-  expect(screen.queryByRole('button',{name:'CONNECT OUTLOOK'})).toBeNull();
+  expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
+  expect(screen.queryByRole('button',{name:'Connect Outlook'})).toBeNull();
   await act(async()=>{readResolvers.forEach(resolve=>resolve());});
-  await openConnectionSetup();
-  expect(await screen.findByText('No Outlook connections saved.')).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'CONNECT OUTLOOK'})).toBeInTheDocument();
+  expect(await screen.findByRole('button',{name:'Connect Outlook'})).toBeInTheDocument();
  });
 
  it('shows connection-loading errors without offering creation until retry succeeds',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
   mocks.read.mockImplementation(()=>({data:null,error:new Error('metadata unavailable')}));
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Calendar connections could not be loaded.');
-  expect(screen.queryByRole('button',{name:'ADD OUTLOOK CONNECTION'})).toBeNull();
-  expect(screen.getByRole('button',{name:'RETRY LOADING CONNECTIONS'})).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your Outlook settings could not be loaded.');
+  expect(screen.queryByRole('button',{name:'Connect another Outlook'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Try again'})).toBeInTheDocument();
  });
 
  it('reuses delegated OAuth to add another connection and reports start errors',async()=>{
@@ -152,12 +145,12 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   });
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
   await screen.findByText('client@example.test');
-  await openConnectionSetup();
-  const addButton=screen.getByRole('button',{name:'ADD OUTLOOK CONNECTION'});
+  const addButton=screen.getByRole('button',{name:'Connect another Outlook'});
   fireEvent.click(addButton);
-  expect(screen.getByRole('button',{name:'CONNECTING...'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Opening…'})).toBeDisabled();
+  await vi.waitFor(()=>expect(mocks.invoke).toHaveBeenCalled());
   await act(async()=>{resolveCreate({data:{connectionId:mocks.invoke.mock.calls[0][1].body.requestId,connectionStatus:'disconnected'},error:null});});
-  expect(await screen.findByRole('status')).toHaveTextContent('Outlook connection could not be started. Please try again.');
+  expect(await screen.findByRole('status')).toHaveTextContent('Outlook could not be opened. Please try again.');
   expect(mocks.invoke.mock.calls.map(([name])=>name)).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start']);
   const createRequest=mocks.invoke.mock.calls[0][1].body;
   expect(Object.keys(createRequest).sort()).toEqual(['requestId','workspaceId']);
@@ -176,99 +169,131 @@ describe('mounted customer-managed Outlook connection panel',()=>{
   });
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
   await screen.findByText('client@example.test');
-  await openConnectionSetup();
-  fireEvent.click(screen.getByRole('button',{name:'DISCONNECT OUTLOOK'}));
+  fireEvent.click(screen.getByRole('button',{name:'Disconnect'}));
   const confirmation=screen.getByRole('group',{name:'Confirm Outlook disconnect'});
-  fireEvent.click(within(confirmation).getByRole('button',{name:'CONFIRM DISCONNECT'}));
-  expect(await screen.findByText('Outlook disconnected from REV. Stored access was removed. Existing calendar events are unchanged.')).toBeInTheDocument();
-  expect(screen.getByText('Status: revoked')).toBeInTheDocument();
-  expect(screen.queryByRole('button',{name:'DISCONNECT OUTLOOK'})).toBeNull();
+  fireEvent.click(within(confirmation).getByRole('button',{name:'Yes, disconnect'}));
+  expect(await screen.findByText('Outlook is disconnected. The events in your calendar have not changed.')).toBeInTheDocument();
+  expect(screen.getByText('Not connected')).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Disconnect'})).toBeNull();
   expect(mocks.invoke).toHaveBeenCalledTimes(1);
  });
 
- it('offers the safe duplicate-account message and removes only the unfinished connection',async()=>{
+ const microsoft=(scope='Calendars.Read')=>{
+  const u=new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
+  u.search=new URLSearchParams({client_id:userId,state:callbackState,redirect_uri:`${window.location.origin}/calendar/outlook/callback`,response_type:'code',code_challenge_method:'S256',code_challenge:'b'.repeat(43),scope:`offline_access https://graph.microsoft.com/${scope}`}).toString();
+  return u.href;
+ };
+ const pendingId='55555555-5555-4555-8555-555555555555',pendingId2='66666666-6666-4666-8666-666666666666';
+ const unfinishedRow=(id:string)=>({id,connection_status:'disconnected',provider_account_reference:null,authorized_by_user_id:userId,calendar_write_consent_at:null});
+ const press=async(name:string)=>{fireEvent.click(await screen.findByRole('button',{name}));};
+ const names=()=>mocks.invoke.mock.calls.map(([name])=>name);
+ const opensMicrosoft=async(name:string,{body}:{body:Record<string,string>})=>{
+  if(name==='rev-calendar-connection-create'){connectionRows=[...connectionRows,unfinishedRow(body.requestId)];return{data:{connectionId:body.requestId,connectionStatus:'disconnected'},error:null};}
+  if(name==='rev-calendar-reconnect')return{data:{connectionId:body.connectionId,connectionStatus:'disconnected'},error:null};
+  if(name==='rev-calendar-oauth-start')return{data:{authorizationUrl:microsoft(body.accessMode==='write'?'Calendars.ReadWrite':undefined)},error:null};
+  return null as never;
+ };
+ const comeBack=(persisted=true)=>act(async()=>{window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted}));});
+
+ it('hides unfinished attempts and uses one of them again instead of adding another',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
-  const pendingConnectionId='55555555-5555-4555-8555-555555555555';
-  connectionRows=[
-   {id:connectionId,connection_status:'connected',provider_account_reference:'client@example.test',authorized_by_user_id:userId,calendar_write_consent_at:null},
-   {id:pendingConnectionId,connection_status:'disconnected',provider_account_reference:null,authorized_by_user_id:userId,calendar_write_consent_at:null},
-  ];
-  mocks.invoke.mockImplementation(async(name:string,options:{body:Record<string,string>})=>{
-   if(name==='rev-calendar-discover')return{data:null,error:{context:new Response(JSON.stringify({error:'Calendar connection unavailable.',code:'outlook_account_already_connected'}),{status:409,headers:{'Content-Type':'application/json'}})}};
-   expect(name).toBe('rev-calendar-disconnect');
-   expect(options).toEqual({body:{workspaceId:workspaceA,connectionId:pendingConnectionId}});
-   connectionRows=connectionRows.map(row=>row.id===pendingConnectionId?{...row,connection_status:'revoked'}:row);
-   return{data:{connectionId:pendingConnectionId,connectionStatus:'revoked'},error:null};
-  });
+  connectionRows=[unfinishedRow(pendingId),unfinishedRow(pendingId2)];calendarRows=[];
+  mocks.invoke.mockImplementation(opensMicrosoft);
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  await screen.findByText('client@example.test');
-  await openConnectionSetup();
-  const pending=screen.getByText('Status: disconnected').closest('.border');
-  expect(pending).not.toBeNull();
-  fireEvent.click(within(pending as HTMLElement).getByRole('button',{name:'DISCOVER CALENDARS'}));
-  expect(await screen.findByRole('status')).toHaveTextContent('This Outlook account is already connected. Use the existing connection.');
-  fireEvent.click(within(pending as HTMLElement).getByRole('button',{name:'REMOVE UNFINISHED CONNECTION'}));
-  const confirmation=within(pending as HTMLElement).getByRole('group',{name:'Confirm Outlook disconnect'});
-  expect(within(confirmation).getByText('Remove only this unfinished Outlook connection from REV? The existing connected account and its selected calendar will not be changed.')).toBeInTheDocument();
-  fireEvent.click(within(confirmation).getByRole('button',{name:'CONFIRM REMOVE CONNECTION'}));
-  expect(await screen.findByText('Outlook disconnected from REV. Stored access was removed. Existing calendar events are unchanged.')).toBeInTheDocument();
-  expect(within(pending as HTMLElement).getByText('Status: revoked')).toBeInTheDocument();
-  expect(screen.getByText('client@example.test')).toBeInTheDocument();
-  expect(screen.getByText('Client calendar')).toHaveTextContent('Selected');
-  expect(mocks.invoke.mock.calls.map(([name])=>name)).toEqual(['rev-calendar-discover','rev-calendar-disconnect']);
-  expect(mocks.invoke.mock.calls[1][1].body).toEqual({workspaceId:workspaceA,connectionId:pendingConnectionId});
+  const connect=await screen.findByRole('button',{name:'Connect Outlook'});
+  expect(screen.getAllByRole('button').map(b=>b.textContent)).toEqual(['Connect Outlook']);
+  expect(screen.queryByText(/disconnected/i)).toBeNull();
+  fireEvent.click(connect);
+  await vi.waitFor(()=>expect(names()).toEqual(['rev-calendar-reconnect','rev-calendar-oauth-start']));
+  expect(mocks.invoke.mock.calls[0][1].body).toEqual({workspaceId:workspaceA,connectionId:pendingId});
+  expect(connectionRows).toHaveLength(2);
  });
 
- it('completes mocked authorization, returns to the panel, and discovers without reconnect or cleanup',async()=>{
+ it('lets the owner try again after coming back from Microsoft without finishing',async()=>{
   vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
   connectionRows=[];calendarRows=[];
-  const authorizationUrl=new URL('https://login.microsoftonline.com/common/oauth2/v2.0/authorize');
-  authorizationUrl.searchParams.set('client_id',userId);
-  authorizationUrl.searchParams.set('state',callbackState);
-  authorizationUrl.searchParams.set('redirect_uri',`${window.location.origin}/calendar/outlook/callback`);
-  authorizationUrl.searchParams.set('response_type','code');
-  authorizationUrl.searchParams.set('code_challenge_method','S256');
-  authorizationUrl.searchParams.set('code_challenge','b'.repeat(43));
-  authorizationUrl.searchParams.set('scope','offline_access https://graph.microsoft.com/Calendars.Read');
+  mocks.invoke.mockImplementation(opensMicrosoft);
+  render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
+  await press('Connect Outlook');
+  await vi.waitFor(()=>expect(names()).toHaveLength(2));
+  await comeBack();
+  expect(screen.getByText("Outlook isn't connected yet.")).toBeInTheDocument();
+  await press('Try again');
+  await vi.waitFor(()=>expect(names()).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start','rev-calendar-reconnect','rev-calendar-oauth-start']));
+  expect(connectionRows).toHaveLength(1);
+ });
+
+ it('opens the settings again in Business when the page was reloaded on the way back',async()=>{
+  vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
+  connectionRows=[];calendarRows=[];
+  mocks.invoke.mockImplementation(opensMicrosoft);
+  const view=render(<BusinessMore workspaceId={workspaceA} userId={userId} pages={['growth','business']}/>);
+  expect(screen.getByText('Outlook settings').closest('details')).not.toHaveAttribute('open');
+  await press('Connect Outlook');
+  await vi.waitFor(()=>expect(names()).toHaveLength(2));
+  view.unmount();
+  render(<BusinessMore workspaceId={workspaceA} userId={userId} pages={['growth','business']}/>);
+  expect(screen.getByText('Outlook settings').closest('details')).toHaveAttribute('open');
+  expect(await screen.findByRole('button',{name:'Try again'})).toBeVisible();
+ });
+
+ it('finishes by itself after Microsoft says yes: finds the calendars, chooses one and returns to settings',async()=>{
+  vi.stubEnv('VITE_REV_CALENDAR_OAUTH_UI_ENABLED','true');
+  connectionRows=[];calendarRows=[];
   mocks.invoke.mockImplementation(async(name:string,options:{body:Record<string,string>})=>{
-   const body=options.body;
-   if(name==='rev-calendar-connection-create'){
-    connectionRows=[{id:body.requestId,connection_status:'disconnected',provider_account_reference:null,authorized_by_user_id:null,calendar_write_consent_at:null}];
-    return{data:{connectionId:body.requestId,connectionStatus:'disconnected'},error:null};
-   }
-   if(name==='rev-calendar-oauth-start')return{data:{authorizationUrl:authorizationUrl.href},error:null};
+   const body=options.body,id=connectionRows[0]?.id as string;
    if(name==='rev-calendar-oauth-complete'){
-    expect(body).toEqual({workspaceId:workspaceA,connectionId:connectionRows[0].id,state:callbackState,code:'mock-oauth-code'});
-    connectionRows=[{...connectionRows[0],authorized_by_user_id:userId}];
-    return{data:{connectionId:connectionRows[0].id,connectionStatus:'disconnected',status:'authorization_saved'},error:null};
+    expect(body).toEqual({workspaceId:workspaceA,connectionId:id,state:callbackState,code:'mock-oauth-code'});
+    return{data:{connectionId:id,connectionStatus:'disconnected',status:'authorization_saved'},error:null};
    }
    if(name==='rev-calendar-discover'){
-    expect(body).toEqual({workspaceId:workspaceA,connectionId:connectionRows[0].id,timezone:expect.any(String)});
-    connectionRows=[{...connectionRows[0],connection_status:'connected'}];
-    return{data:{connectionId:connectionRows[0].id,connectionStatus:'connected',calendarCount:1},error:null};
+    connectionRows=[{...connectionRows[0],connection_status:'connected',provider_account_reference:'client@example.test'}];
+    calendarRows=[{id:calendarId,connection_id:id,display_name:'Calendar',timezone:'Europe/London',is_selected:false,active:true}];
+    return{data:{connectionId:id,connectionStatus:'connected',calendarCount:1},error:null};
    }
-   throw new Error(`Unexpected endpoint ${name}`);
+   if(name==='rev-calendar-select'){calendarRows=[{...calendarRows[0],is_selected:true}];return{data:{calendarId,connectionId:id,selected:true},error:null};}
+   return opensMicrosoft(name,options);
   });
-  await startCalendarOAuth(workspaceA,userId,window.sessionStorage,async(name,body)=>{
-   const{data,error}=await mocks.invoke(name,{body});
-   if(error)throw error;
-   return data;
-  },Date.now());
-  expect(mocks.invoke.mock.calls.map(([name])=>name)).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start']);
-
-  const callbackView=render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId} callback/>);
-  fireEvent.click(screen.getByRole('button',{name:'SAVE OUTLOOK AUTHORIZATION'}));
-  expect(await screen.findByText('Outlook authorization saved. Return to REV and discover calendars to finish setting up read access.')).toBeInTheDocument();
-  expect(mocks.invoke.mock.calls.map(([name])=>name)).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start','rev-calendar-oauth-complete']);
+  const first=render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId} returnHref="/#business/outlook"/>);
+  await press('Connect Outlook');
+  await vi.waitFor(()=>expect(names()).toHaveLength(2));
+  first.unmount();
+  const returned={code:'mock-oauth-code',state:callbackState,failed:false};
+  const setup=emailSetupFor(returned,window.sessionStorage)!;
+  const go=vi.fn(),leave=vi.fn();
+  const callbackView=render(<OutlookEmailReturn setup={setup} returned={returned} userId={userId} go={go} leave={leave}/>);
+  await vi.waitFor(()=>expect(leave).toHaveBeenCalledWith('/#business/outlook'));
+  expect(go).not.toHaveBeenCalled();
+  expect(names()).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start','rev-calendar-oauth-complete','rev-calendar-discover','rev-calendar-select']);
   callbackView.unmount();
-
   render(<OutlookConnectionPanel workspaceId={workspaceA} userId={userId}/>);
-  await openConnectionSetup();
-  const discoverButton=await screen.findByRole('button',{name:'DISCOVER CALENDARS'});
-  expect(mocks.invoke.mock.calls.map(([name])=>name)).not.toContain('rev-calendar-reconnect');
-  fireEvent.click(discoverButton);
-  expect(await screen.findByText('1 calendar discovered. No calendar is selected and bookings remain disabled.')).toBeInTheDocument();
-  expect(mocks.invoke.mock.calls.map(([name])=>name)).toEqual(['rev-calendar-connection-create','rev-calendar-oauth-start','rev-calendar-oauth-complete','rev-calendar-discover']);
-  expect(mocks.invoke.mock.calls.some(([name])=>name==='rev-calendar-reconnect'||name==='rev-calendar-disconnect')).toBe(false);
+  expect(await screen.findByText('client@example.test')).toBeInTheDocument();
+  expect(screen.getByText('Connected')).toBeInTheDocument();
+  expect(screen.queryByText(/isn't connected yet/)).toBeNull();
+ });
+
+ it('sends the owner back to where they started when the Back button brings the callback page up again',async()=>{
+  const setup={state:callbackState,workspaceId:workspaceA,connectionId,purpose:'email' as const,step:'allow' as const,back:'/#growth/emails',createdAt:Date.now()};
+  const leave=vi.fn();
+  render(<OutlookEmailReturn setup={setup} returned={{code:'',state:'',failed:true}} userId={userId} leave={leave}/>);
+  expect(leave).toHaveBeenCalledWith('/#growth/emails');
+  expect(mocks.invoke).not.toHaveBeenCalled();
+ });
+
+ it('opens the second Microsoft page once, and goes back to the emails if this screen is drawn again',async()=>{
+  const state='d'.repeat(43),setup={state,workspaceId:workspaceA,connectionId,purpose:'email' as const,step:'connect' as const,back:'/#growth/emails',createdAt:Date.now()};
+  window.sessionStorage.setItem('rev-calendar-oauth-pending',JSON.stringify({workspaceId:workspaceA,userId,connectionId,state,createdAt:Date.now()}));
+  mocks.invoke.mockImplementation(async(name:string)=>{
+   if(name==='rev-calendar-oauth-complete')return{data:{connectionId,connectionStatus:'disconnected',status:'authorization_saved'},error:null};
+   if(name==='rev-calendar-discover')return{data:{connectionId,connectionStatus:'connected',calendarCount:1},error:null};
+   if(name==='rev-calendar-oauth-start')return{data:{authorizationUrl:microsoft('Calendars.ReadWrite https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/Mail.Read')},error:null};
+   return{data:{},error:null};
+  });
+  const go=vi.fn(),leave=vi.fn(),props={setup,returned:{code:'mock-oauth-code',state,failed:false},userId,go,leave};
+  const view=render(<OutlookEmailReturn {...props}/>);
+  await vi.waitFor(()=>expect(go).toHaveBeenCalledTimes(1));
+  view.unmount();render(<OutlookEmailReturn {...props}/>);
+  await vi.waitFor(()=>expect(leave).toHaveBeenCalledWith('/#growth/emails'));
+  expect(go).toHaveBeenCalledTimes(1);
  });
 });
