@@ -23,6 +23,7 @@ import { ProgrammeHubModule } from '@/components/ProgrammeHubModule';
 
 import { passwordRecoveryEntry } from '@/services/passwordRecoveryBrowser';
 import { PasswordRecoveryPanel } from '@/components/PasswordRecoveryPanel';
+import { LockedPage } from '@/components/LockedPage';
 import { PasswordResetRequest } from '@/components/PasswordResetRequest';
 
 type Page = 'home' | 'rev' | 'customers' | 'growth' | 'business' | 'scheduling' | 'programme';
@@ -151,13 +152,16 @@ function App() {
   }
 
 
-  const renderWorkspace = (allowedPages?: string[], allowedPage: Page = currentPage) => (
+  const renderWorkspace = (allowedPages?: string[], allowedPage: Page = currentPage, locked: string[] = []) => {
+    const isLocked = locked.includes(allowedPage);
+    return (
     <div className="rev-app-shell">
-      <Navigation activePage={allowedPages && underBusiness(allowedPage, allowedPages) ? 'business' : allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={navPages(allowedPages)} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
+      <Navigation activePage={allowedPages && underBusiness(allowedPage, allowedPages) ? 'business' : allowedPage} accountName={liveSession?.displayName} accountEmail={liveSession?.email} allowedPages={navPages(allowedPages)} lockedPages={locked} onSignOut={dataProviderMode === 'supabase' ? handleSignOut : undefined} />
 
       <div className="rev-app-body">
       {/* Main Content */}
       <main id="rev-main-content" className="rev-app-content" tabIndex={-1}>
+        {isLocked ? <LockedPage key={`${currentWorkspaceId}:${allowedPage}`} page={allowedPage} workspaceId={currentWorkspaceId} /> : <>
         {dataProviderMode === 'supabase' && allowedPage === 'rev' && liveSession && <OutlookConnectionPanel key={currentWorkspaceId} workspaceId={currentWorkspaceId} userId={liveSession.userId} />}
         {allowedPage === 'home' && <HomeDashboard key={currentWorkspaceId} workspaceId={currentWorkspaceId} pages={allowedPages} user={liveSession ?? undefined} />}
         {allowedPage === 'rev' && <REVInterface workspaceId={currentWorkspaceId} />}
@@ -176,13 +180,15 @@ function App() {
         {allowedPage === 'programme' && (dataProviderMode === 'supabase' && liveSession
           ? <ProgrammeHubModule key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} />
           : <div className="p-6">Outcomes / Programme Hub requires a signed-in workspace.</div>)}
+        </>}
       </main>
 
       <AppFooter />
       </div>
     </div>
-  );
-  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page) => calendarOAuthReturn ? (pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={!pages.includes('growth') ? '/#rev' : pages.includes('business') ? '/#business' : '/#growth'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page)}</WorkspaceModuleGate>;
+    );
+  };
+  if (dataProviderMode === 'supabase' && liveSession) return <WorkspaceModuleGate key={`${currentWorkspaceId}:${liveSession.userId}`} workspaceId={currentWorkspaceId} userId={liveSession.userId} page={calendarOAuthReturn ? 'growth' : currentPage} onSignOut={handleSignOut}>{(pages,page,locked) => calendarOAuthReturn ? (pages.includes('rev') || pages.includes('growth') ? <OutlookConnectionPanel workspaceId={currentWorkspaceId} userId={liveSession.userId} callback returnHref={!pages.includes('growth') ? '/#rev' : pages.includes('business') ? '/#business' : '/#growth'} /> : <main className="p-6">Calendar connection access is unavailable for this account.</main>) : renderWorkspace(pages,page as Page,locked)}</WorkspaceModuleGate>;
   return renderWorkspace();
 }
 

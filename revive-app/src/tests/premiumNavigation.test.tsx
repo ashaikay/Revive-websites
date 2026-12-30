@@ -26,7 +26,7 @@ it('shows only permitted destinations, the real identity and no fabricated appro
 it('uses the gated destination for active navigation and preserves hash routing',()=>{
  render(<Navigation activePage="programme" allowedPages={['programme','scheduling']}/>);
  const nav=screen.getByRole('navigation',{name:'Primary'});
- fireEvent.click(within(nav).getByRole('button',{name:'Calendar'}));
+ fireEvent.click(within(nav).getByRole('button',{name:'Scheduling'}));
  expect(window.location.hash).toBe('#scheduling');
  expect(within(nav).getByRole('button',{name:'Outcomes'})).toHaveAttribute('aria-current','page');
 });
@@ -42,7 +42,7 @@ it('opens a modal mobile menu, focuses close, navigates and restores focus',()=>
  const dialog=screen.getByRole('dialog',{name:'Workspace navigation'});
  expect(within(dialog).getByRole('button',{name:'Close navigation'})).toHaveFocus();
  expect(menu).toHaveAttribute('aria-expanded','true');expect(document.body.style.overflow).toBe('hidden');
- fireEvent.click(within(dialog).getByRole('button',{name:'Calendar'}));
+ fireEvent.click(within(dialog).getByRole('button',{name:'Scheduling'}));
  expect(window.location.hash).toBe('#scheduling');expect(menu).toHaveFocus();expect(menu).toHaveAttribute('aria-expanded','false');
  expect(document.body.style.overflow).toBe('');
 });
@@ -60,11 +60,17 @@ it('cleans up scroll lock when the shell unmounts and supports skip-to-content w
 });
 
 it.each([
-  ['Home',''],['REV','#rev'],['Customers','#customers'],['Outcomes','#programme'],
-  ['Calendar','#scheduling'],['Growth','#growth'],['Business','#business'],
+  ['Home',''],['Bookings','#rev'],['Customers','#customers'],['Outcomes','#programme'],
+  ['Scheduling','#scheduling'],['Growth','#growth'],['Business','#business'],
 ])('routes %s to its existing destination', (label, hash) => {
   render(<Navigation/>);
   const nav = screen.getByRole('navigation',{name:'Primary'});
   fireEvent.click(within(nav).getByRole('button',{name:label}));
   expect(window.location.hash).toBe(hash);
+});
+
+it('lists locked sections apart from the plan, and says they are locked',()=>{
+ render(<Navigation allowedPages={['home','growth','customers']} lockedPages={['scheduling','rev']}/>);
+ const nav=screen.getByRole('navigation',{name:'Primary'});expect(within(nav).getByText('Add to your plan')).toBeInTheDocument();
+ fireEvent.click(within(nav).getByRole('button',{name:'Scheduling, locked'}));expect(window.location.hash).toBe('#scheduling');
 });
