@@ -59,7 +59,7 @@ export const buyerType = (purchase, buyer) =>
 // - Monthly only (the Taster): a subscription whose first month is paid today.
 // - One-off only: a payment.
 // No payment_method_types: Stripe shows card, Klarna etc. as enabled in the dashboard.
-export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'individual') {
+export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'individual', returns = null) {
   const f = new URLSearchParams();
   const plan = purchase.monthly > 0 && purchase.setup > 0;
   const subscription = purchase.monthly > 0 && !plan;
@@ -84,6 +84,9 @@ export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'indivi
   if (plan) notes.push(`You pay ${gbp(purchase.firstPayment)} today. Then ${gbp(purchase.monthly)} a month, ` +
     `taken automatically from ${longDate(monthlyStart(now))} from the card you pay with now, until you cancel.`);
   if (deposit) notes.push('Items marked deposit are half paid today; the rest is due when your website is finished.');
+  // Upgrades from inside REV: say what stops and what has been taken off.
+  if (purchase.setupCredit > 0) notes.push(`${gbp(purchase.setupCredit)} of setup you have already paid has been taken off.`);
+  if (purchase.replaces?.length) notes.push(`This replaces ${purchase.replaces.map((x) => x.label).join(' and ')}, which stops today, so you never pay for both.`);
   if (notes.length) f.set('custom_text[submit][message]', notes.join(' '));
   // Pay later: Klarna is for individuals only and Billie for businesses only (Stripe rules), so each
   // order offers at most one. REV software is sold to businesses, so a basket with a REV module always
@@ -108,8 +111,8 @@ export function checkoutForm(purchase, origin, now = Date.now(), buyer = 'indivi
       i++;
     }
   }
-  f.set('success_url', `${origin}/rev-purchase-return.html?session_id={CHECKOUT_SESSION_ID}`);
-  f.set('cancel_url', `${origin}/rev-purchase-return.html?cancelled=1`);
+  f.set('success_url', returns?.success ?? `${origin}/rev-purchase-return.html?session_id={CHECKOUT_SESSION_ID}`);
+  f.set('cancel_url', returns?.cancel ?? `${origin}/rev-purchase-return.html?cancelled=1`);
   return f;
 }
 
@@ -159,6 +162,42 @@ export async function ensureMonthlyPlan(purchaseId, deps) {
   }
 }
 
+// Stops the old monthly plans this order replaced, so the customer never pays for both. Nothing is
+// refunded or charged: the old plan ends today and the new one's first monthly payment is a month away.
+// If the old order also pays for other things, only the replaced lines are removed. Safe to repeat.
+export async function endReplacedPlans(purchaseId, deps) {
+  const { db, alert } = deps;
+  const endings = await db.planEndings(purchaseId);
+  let failure = null;
+  for (const e of endings ?? []) {
+    try {
+      if (e.subscription) await stopLines(deps.stripe, e);
+      else if (e.planStatus === 'pending') throw new Error('old_plan_still_starting'); // retry once it exists
+      await db.planEndingResult(purchaseId, e.oldPurchase, null);
+    } catch (error) {
+      failure = error;
+      const code = String(error?.code || error?.message || 'ending_failed').slice(0, 80);
+      const r = await db.planEndingResult(purchaseId, e.oldPurchase, code).catch(() => null);
+      if (r?.firstFailure && alert) await alert(`REV order ${purchaseId}: the customer upgraded, but their old monthly plan ${e.subscription ?? ''} could not be stopped in Stripe (${code}). It will retry; if it keeps failing, cancel it in Stripe by hand so they don't pay twice.`).catch(() => {});
+    }
+  }
+  if (failure) throw failure; // Stripe sends the event again
+  return endings?.length ?? 0;
+}
+
+async function stopLines(stripe, e) {
+  const sub = await stripe.getSubscription(e.subscription);
+  if (sub.metadata?.purchase !== e.oldPurchase) throw new Error('old_plan_mismatch');
+  if (sub.status === 'canceled' || sub.status === 'incomplete_expired') return;
+  if (!e.keeps) { await stripe.cancelSubscription(e.subscription); return; }
+  const items = sub.items?.data ?? [];
+  const productOf = (item) => (item.price?.product && typeof item.price.product === 'object' ? item.price.product.id : item.price?.product);
+  if (sub.items?.has_more || items.some((item) => !String(productOf(item)).startsWith('rev_'))) throw new Error('old_plan_lines_unknown');
+  const gone = items.filter((item) => e.products.includes(String(productOf(item)).slice(4)));
+  if (gone.length && gone.length === items.length) throw new Error('old_plan_lines_unknown'); // the kept lines should be there
+  for (const item of gone) await stripe.removeSubscriptionItem(item.id);
+}
+
 export function makeStripe(key, fetchImpl = fetch, live = false) {
   assertKey(key, live);
   const call = async (method, path, form, idempotencyKey, version = '2025-09-30.clover') => {
@@ -181,6 +220,9 @@ export function makeStripe(key, fetchImpl = fetch, live = false) {
       catch (e) { if (e.code !== 'resource_already_exists') throw e; }
     },
     createSubscription: (form, idempotencyKey) => call('POST', 'subscriptions', form, idempotencyKey),
+    getSubscription: (id) => call('GET', `subscriptions/${encodeURIComponent(id)}`),
+    cancelSubscription: (id) => call('DELETE', `subscriptions/${encodeURIComponent(id)}`), // ends now; no refund, no extra invoice
+    removeSubscriptionItem: (id) => call('DELETE', `subscription_items/${encodeURIComponent(id)}?proration_behavior=none`),
   };
 }
 
@@ -192,7 +234,11 @@ function checkSession(s, purchase, live = false) {
 // POST {requestKey,email,contactName,businessName,products} -> {url}
 export async function startCheckout(body, { db, stripe, origin, live = false }) {
   const input = parsePurchaseInput(body);
-  const purchase = await db.start(input);
+  return openCheckout(await db.start(input), { db, stripe, origin, live, buyer: input.buyer });
+}
+
+// Opens (or reopens) the Stripe page for a recorded order. Shared with upgrades from inside REV.
+export async function openCheckout(purchase, { db, stripe, origin, live = false, buyer = 'individual', returns = null }) {
   if (purchase.status !== 'new' && purchase.status !== 'checkout') throw new InputError('purchase_closed');
   if (purchase.session) {
     const existing = await stripe.getSession(purchase.session);
@@ -200,7 +246,7 @@ export async function startCheckout(body, { db, stripe, origin, live = false }) 
     if (existing.status !== 'open' || !existing.url) throw new InputError('purchase_closed');
     return { url: existing.url };
   }
-  const session = await stripe.createSession(checkoutForm(purchase, origin, Date.now(), input.buyer), `rev-purchase-${purchase.id}`);
+  const session = await stripe.createSession(checkoutForm(purchase, origin, Date.now(), buyer, returns), `rev-purchase-${purchase.id}`);
   checkSession(session, purchase, live);
   if (!String(session.url ?? '').startsWith('https://checkout.stripe.com/')) throw new Error('unexpected_session');
   await db.bind(purchase.id, session.id, session.amount_total);
@@ -257,24 +303,37 @@ export async function provisionPurchase(purchaseId, { db, auth, invites, alert }
   const result = await db.provision(purchaseId, userId);
   let invite = 'not_needed';
   if (result.created) {
-    if (invites.enabled) invite = await sendLogin(purchaseId, owner, existing, { db, auth, alert });
+    if (result.joined) await tellMikeAboutJoin(purchaseId, owner, result, alert);
+    if (invites.enabled) invite = await sendLogin(purchaseId, owner, existing, { db, auth, alert }, result);
     else invite = 'held';
   }
   return { workspace: result.workspace, created: result.created, invite };
 }
 
+// Only the cases worth a look: a repeat order placed on the website, or something they already had.
+async function tellMikeAboutJoin(purchaseId, owner, result, alert) {
+  if (!alert) return;
+  const lines = [];
+  if (result.fromWebsite) lines.push(`${owner.businessName} bought again on the website, so it was added to their existing REV account.`);
+  if (result.stopped?.length && result.fromWebsite) lines.push(`It replaces: ${result.stopped.join(', ')}.`);
+  if (result.overlap?.length) lines.push(`They already had: ${result.overlap.join(', ')}. Check in Stripe whether they are now paying twice, and refund if so.`);
+  if (lines.length) await alert(`REV order ${purchaseId}: ${lines.join(' ')}`).catch(() => {});
+}
+
 // Sends the login email once, right after the workspace is made. The workspace already exists, so a
 // failed email never fails the purchase: it falls back to the plain Supabase email, then alerts Mike.
-async function sendLogin(purchaseId, owner, existing, { db, auth, alert }) {
+async function sendLogin(purchaseId, owner, existing, { db, auth, alert }, result = {}) {
   if (auth.sendWelcome) {
     try {
       const info = db.planInfo ? await db.planInfo(purchaseId).catch(() => null) : null;
       const plans = (info?.items ?? []).filter((x) => !String(x.product).startsWith('care_')).map((x) => x.label);
       await auth.sendWelcome({ purchase: purchaseId, email: owner.email, contactName: owner.contactName,
-        businessName: owner.businessName, plans, existing });
+        businessName: owner.businessName, plans, existing, ...(result.joined ? { upgrade: { stopped: result.stopped ?? [] } } : {}) });
       return 'welcome';
     } catch (error) { console.error('rev-purchase welcome email failed', error?.message); }
   }
+  // They already sign in to this account, so a "set your password" email would only confuse.
+  if (result.joined) return 'failed';
   try { await auth.sendSetPasswordEmail(owner.email); return 'sent'; }
   catch (error) {
     if (alert) await alert(`REV order ${purchaseId}: workspace created, but the login email could not be sent. Ask the customer to use "Forgot password" on REV.`).catch(() => {});
@@ -296,7 +355,11 @@ export async function handleStripeEvent(event, deps) {
     if (r.action === 'provision') out = { ...r, provisioned: await provisionPurchase(r.purchase, deps) };
     // Paid today with a monthly plan to follow: start the plan (also on a retry after a failure).
     if ((r.status === 'paid' || r.status === 'provisioned') && deps.db.planInfo) {
-      out = { ...out, ...(await ensureMonthlyPlan(r.purchase, deps)) };
+      // Old plans stop even if the new one can't start yet; either problem makes Stripe retry.
+      let failure = null;
+      try { out = { ...out, ...(await ensureMonthlyPlan(r.purchase, deps)) }; } catch (error) { failure = error; }
+      if (deps.db.planEndings) await endReplacedPlans(r.purchase, deps);
+      if (failure) throw failure;
     }
     return out;
   }

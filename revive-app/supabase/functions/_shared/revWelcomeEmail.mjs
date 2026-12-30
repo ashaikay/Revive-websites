@@ -1,16 +1,22 @@
 // Welcome email after a REV software purchase (Mike, 30 Dec 2026: the plain "Choose your password"
 // email did not say what was bought or how to sign in). Never contains a password.
 // - New account: a one-time "Set my password" link that opens REV.
+// - Upgrade or add-on: what was added, what it replaces, and that nothing in the account was lost.
 // - Existing account: sign in with the usual password; the set-password link is offered as a backup.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FONT = "'Helvetica Neue',Helvetica,Arial,sans-serif";
 
-export function welcomeEmail({ contactName, businessName, email, plans = [], existing = false, link, appUrl }) {
+export function welcomeEmail({ contactName, businessName, email, plans = [], existing = false, upgrade = null, link, appUrl }) {
   const first = String(contactName ?? '').trim().split(/\s+/)[0] || 'there';
+  const hello = upgrade ? `Hi ${first}, it's ready.` : `Hi ${first}, you're in.`;
   const planText = plans.length ? plans.join(', ') : 'REV';
-  const subject = existing ? 'Your new REV workspace is ready' : 'Your REV account is ready';
-  const intro = existing
+  const subject = upgrade ? 'Your REV account has been updated' : existing ? 'Your new REV workspace is ready' : 'Your REV account is ready';
+  const stopped = upgrade?.stopped ?? [];
+  const intro = upgrade
+    ? `Thank you for buying ${planText}. It has been added to ${businessName}, and everything already in your account is still there.`
+      + (stopped.length ? ` It replaces ${stopped.join(' and ')}, which has stopped, so you won't pay for both.` : '')
+    : existing
     ? `Thank you for buying ${planText}. Your new workspace, ${businessName}, has been added to your REV account.`
     : `Thank you for buying ${planText}. Your workspace, ${businessName}, is ready.`;
   const howTo = existing
@@ -33,8 +39,8 @@ export function welcomeEmail({ contactName, businessName, email, plans = [], exi
 <tr><td align="center" bgcolor="#010524" style="background-color:#010524;padding:36px 24px 32px"><img src="https://rev11.netlify.app/email/rev-web-logo.gif" width="170" height="162" alt="REV WEB" style="display:block;border:0;color:#ffffff;font:700 24px ${FONT};letter-spacing:4px"></td></tr>
 <tr><td height="3" bgcolor="#0ea5e9" style="height:3px;font-size:0;line-height:0;background-color:#0ea5e9;background-image:linear-gradient(90deg,#4f46e5,#22d3ee)">&nbsp;</td></tr>
 <tr><td class="pad" style="padding:44px 56px 40px">
-<p style="margin:0 0 16px;font:600 11px/16px ${FONT};letter-spacing:3px;text-transform:uppercase;color:#4f46e5">Welcome to REV</p>
-<h1 class="h1" style="margin:0 0 18px;font:400 32px/1.2 Georgia,'Times New Roman',serif;color:#010524">Hi ${esc(first)}, you're in.</h1>
+<p style="margin:0 0 16px;font:600 11px/16px ${FONT};letter-spacing:3px;text-transform:uppercase;color:#4f46e5">${upgrade ? 'Your REV account' : 'Welcome to REV'}</p>
+<h1 class="h1" style="margin:0 0 18px;font:400 32px/1.2 Georgia,'Times New Roman',serif;color:#010524">${esc(hello)}</h1>
 ${p(esc(intro))}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;background-color:#f4f5f9;border-radius:4px"><tr><td style="padding:16px 18px;font:400 15px/1.7 ${FONT};color:#454b5e">
 <strong style="color:#010524">Workspace:</strong> ${esc(businessName)}<br>
@@ -51,7 +57,7 @@ ${existing ? `<p style="margin:0 0 6px;font:400 13px/1.6 ${FONT};color:#6b7183;t
 <p style="margin:0;font:400 12px/1.7 ${FONT};color:#6b7183">Questions? <a href="mailto:info@revivementors.com" style="color:#010524;text-decoration:underline">info@revivementors.com</a><br><a href="https://revivementors.com" style="color:#010524;text-decoration:none">revivementors.com</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 
-  const text = [`Hi ${first}, you're in.`, '', intro, '', `Workspace: ${businessName}`, `You bought: ${planText}`,
+  const text = [hello, '', intro, '', `Workspace: ${businessName}`, `You bought: ${planText}`,
     `Sign in with: ${email}`, `Sign in at: ${appUrl}`, '', howTo, '',
     existing ? `Sign in: ${appUrl}` : `Set my password: ${link}`, '', after, ...(existing ? [`Set a new password: ${link}`] : []), '',
     'We will never email you a password. Your receipt comes separately from Stripe.', '', 'Questions? info@revivementors.com'].join('\n');

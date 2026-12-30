@@ -455,3 +455,9 @@ verify_jwt = false
 
 [functions.rev-stripe-webhook]
 verify_jwt = false
+
+[functions.rev-workspace-upgrade]
+verify_jwt = true
+
+[functions.rev-workspace-upgrade-test]
+verify_jwt = true
