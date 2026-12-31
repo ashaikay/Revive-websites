@@ -14,6 +14,15 @@ const WHY: Record<string, string> = {
 };
 export const whyText = (reason: string | null) => reason ? WHY[reason] ?? `${reason}.` : '';
 
+const NEXT: Record<string, string> = {
+  no_company: 'look them up on Companies House, then answer “Limited company?” in their details. If they’re a sole trader, ring instead.', company_closed: 'leave them, unless you know they’re still trading.',
+  no_website: 'ring them, or add their website.', site_down: 'try their website yourself, then press Check again.', no_finding: 'skip them, or add something you noticed yourself.', no_email: 'ring them, or add an email address.',
+  email_unsure: 'check the address with them before using it.', check_failed: 'press Check again.', companies_house_down: 'press Check again later.',
+};
+/** What the person can do about it, in one line. */
+export const nextText = (reason: string | null) => reason ? NEXT[reason] ?? '' : '';
+export const companiesHouse = (business: string) => `https://find-and-update.company-information.service.gov.uk/search/companies?q=${encodeURIComponent(business)}`;
+
 /** Null when this business doesn't have autopilot, or its database update hasn't been run. */
 export async function loadAuto(workspaceId: string): Promise<SalesAuto | null> {
   try {

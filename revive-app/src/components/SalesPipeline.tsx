@@ -4,7 +4,7 @@ import {
   aiReady, approveSales, draftProposal, importLeads, IMPORT_LABEL, loadSales, moveSales, PAGE, readLeads, SALES_GROUPS, SALES_LABEL, SalesRefused, saveContact, saveSales, writeWithAi,
   type AiHelp, type ImportResult, type SalesLead, type SalesPage, type SalesStage,
 } from '@/services/sales';
-import { loadAuto, sendWhen, sendSales, stopAuto, type SalesAuto } from '@/services/salesAuto';
+import { companiesHouse, loadAuto, sendWhen, sendSales, stopAuto, type SalesAuto } from '@/services/salesAuto';
 import { SalesAutoPanel } from '@/components/SalesAutoPanel';
 
 const INPUT = 'rounded-lg border border-neutral-300 bg-white px-3 py-2';
@@ -50,6 +50,22 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
     const next = { ...filter, offset: 0, ...f };
     setFilter(next); setMessage('');
     refresh(next).catch(() => setMessage('The list could not be loaded. Try again.'));
+  };
+  // Autopilot's OPEN: go straight to this lead's details, below the lists, instead of only filtering a list the person can't see.
+  const detailsAt = useRef<HTMLElement | null>(null);
+  const jump = useRef(false);
+  useEffect(() => {
+    if (!jump.current || !open) return;
+    jump.current = false; detailsAt.current?.scrollIntoView?.({ block: 'start' }); detailsAt.current?.focus({ preventScroll: true });
+  }, [open]);
+  const openLead = async (opportunityId: string, business: string) => {
+    const next = { stage: '', industry: '', search: business, offset: 0 };
+    setFilter(next); setTyped(business); setMessage(''); setHistory(null);
+    try {
+      const lead = (await refresh(next))?.leads.find(l => l.opportunityId === opportunityId);
+      if (!lead) { setMessage(`${business} couldn’t be found. Try searching for them below.`); return; }
+      jump.current = true; setOpen({ lead, form: formOf(lead) });
+    } catch { setMessage(`${business} couldn’t be opened. Try again.`); }
   };
   useEffect(() => {
     if (typed === filter.search) return;
@@ -158,6 +174,7 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
           <fieldset className="grid sm:grid-cols-2 gap-3"><legend className="font-semibold mb-2">1. Check them</legend>
             {pick('corporateStatus', 'Limited company?', [['not_checked', 'Not checked'], ['company', 'Yes, on Companies House'], ['not_company', 'No, sole trader or partnership']])}
             {box('companyNumber', 'Company number', { maxLength: 8 })}
+            <p className="text-sm sm:col-span-2 text-neutral-700">REV doesn’t check this answer: it records yours. <a className="underline" target="_blank" rel="noreferrer noopener" href={companiesHouse(lead.business)}>Look them up on Companies House</a>, then choose Yes only if the name and address match.</p>
             {pick('websiteStatus', 'Website', [['not_checked', 'Not checked'], ['works', 'Works well'], ['needs_work', 'Needs work'], ['not_found', 'No website']])}
             {pick('phoneStatus', 'TPS and CTPS (before calling)', [['not_checked', 'Not checked'], ['clear', 'Not listed, fine to call'], ['listed', 'Listed, do not call']])}
             {box('phone', 'Phone', { type: 'tel', maxLength: 20 })}{box('email', 'Email', { type: 'email', maxLength: 254 })}
@@ -226,7 +243,7 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
   return (
     <section aria-label="Sales" className="flex flex-col gap-4">
       {auto && <SalesAutoPanel workspaceId={workspaceId} auto={auto} onChanged={async () => { await Promise.all([reloadAuto(), refresh()]); onChanged(); }}
-        onOpen={business => { setTyped(business); show({ stage: '', industry: '', search: business }); }} />}
+        onOpen={(opportunityId, business) => void openLead(opportunityId, business)} />}
       <div className="rev-hub-surface flex flex-wrap gap-3 items-end">
         <label className="text-sm flex flex-col grow">Search<input className={INPUT} type="search" maxLength={100} placeholder="Name, email, phone or town" value={typed} onChange={e => setTyped(e.target.value)} /></label>
         <label className="text-sm flex flex-col">Stage<select className={INPUT} value={filter.stage} onChange={e => show({ stage: e.target.value })}>
@@ -239,7 +256,7 @@ export function SalesPipeline({ workspaceId, first, onChanged }: { workspaceId: 
       {message && !open && <p role="status" className="text-sm font-medium">{message}</p>}
       <p className="text-sm text-neutral-600">{page.total} lead{page.total === 1 ? '' : 's'}</p>
       {page.leads.map(l => { const isOpen = id === l.opportunityId; return (
-        <article key={l.opportunityId} className="rev-hub-surface flex flex-col gap-3">
+        <article key={l.opportunityId} ref={isOpen ? detailsAt : undefined} tabIndex={-1} className="rev-hub-surface flex flex-col gap-3 scroll-mt-4">
           <div className="flex flex-wrap gap-3 items-start justify-between">
             <div className="min-w-0">
               <h2 className="font-semibold text-neutral-900">{l.business} <span className={`ml-1 text-xs rounded px-2 py-0.5 font-normal ${tone(l.stage)}`}>{SALES_LABEL[l.stage]}</span>

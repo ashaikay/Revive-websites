@@ -8,6 +8,7 @@ import { DoNotContactPanel } from '@/components/DoNotContactPanel';
 import { addDoNotContact, sameCompanyText } from '@/services/doNotContact';
 import { SalesPipeline } from '@/components/SalesPipeline';
 import { loadSales, type SalesPage } from '@/services/sales';
+import { companiesHouse } from '@/services/salesAuto';
 import '@/styles/rev-business-hub.css';
 
 type Tab = 'leads' | 'sales' | 'customers' | 'find' | 'emails' | 'add' | 'blocked';
@@ -123,7 +124,7 @@ export function LeadFinder({ workspaceId, area, view, canFind = true, emails }: 
 
   const markCompany = (lead: Lead, on: boolean) => void run(lead.opportunityId, async () => {
     await setLeadCompany(workspaceId, lead.opportunityId, on);
-    return on ? 'Marked as a limited company.' : 'No longer marked as a limited company.';
+    return on ? 'Saved as a limited company on your word. REV hasn’t checked it, and nothing has been sent. They stay here in Leads.' : 'No longer marked as a limited company. REV won’t start emails to them.';
   }, 'That could not be saved. Refresh and try again.');
 
   const startEmails = (ids: string[], seq: string) => void run(ids.length === 1 ? ids[0] : 'enrol', async () => {
@@ -181,8 +182,9 @@ export function LeadFinder({ workspaceId, area, view, canFind = true, emails }: 
             {onSequence[lead.opportunityId] && <span className="ml-1 text-xs rounded px-2 py-0.5 bg-indigo-50 text-indigo-900">On emails: {onSequence[lead.opportunityId]}</span>}
           </p>
           {lead.kind === 'business' && lead.company && lead.name !== lead.company && <p className="text-sm text-neutral-600">{lead.name}</p>}
-          {lead.kind === 'business' && !lead.companyNumber && <label className="text-xs flex gap-1.5 items-center text-neutral-700">
-            <input type="checkbox" checked={Boolean(lead.isCompany)} disabled={busy !== null} onChange={e => markCompany(lead, e.target.checked)} />Limited company</label>}
+          {lead.kind === 'business' && !lead.companyNumber && <div className="text-xs flex gap-3 items-center text-neutral-700"><label className="flex gap-1.5 items-center">
+            <input type="checkbox" checked={Boolean(lead.isCompany)} disabled={busy !== null} onChange={e => markCompany(lead, e.target.checked)} />Limited company</label>
+            <a className="underline" href={companiesHouse(lead.company ?? lead.name)} target="_blank" rel="noreferrer noopener" aria-label={`Check ${lead.company ?? lead.name} on Companies House`}>Check on Companies House</a></div>}
           <p className="text-sm flex flex-wrap gap-3">
             {lead.phone && <a className="underline" href={`tel:${lead.phone.replace(/[^+0-9]/g, '')}`}>{lead.phone}</a>}
             {lead.email && <a className="underline" href={`mailto:${lead.email}`}>{lead.email}</a>}
@@ -216,7 +218,7 @@ export function LeadFinder({ workspaceId, area, view, canFind = true, emails }: 
         : <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => go('emails')}>Make an email sequence to send to this lead</button>)}
       {emails && !lead.blocked && lead.needsApproval && <p className="text-xs text-neutral-600">REV won’t email them until you approve them. <button type="button" className="underline" onClick={() => go('sales')}>Open Sales</button></p>}
       {emails && !lead.blocked && !lead.needsApproval && lead.email && lead.kind === 'business' && !lead.companyNumber && !lead.isCompany && !onSequence[lead.opportunityId] &&
-        <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails. UK law only allows cold emails to companies.</p>}
+        <p className="text-xs text-neutral-600">Tick Limited company to send follow-up emails, once you’ve checked Companies House. UK rules mean sole traders must agree first.</p>}
       {emails && !lead.email && lead.kind === 'business' && !onSequence[lead.opportunityId] && editing?.id !== lead.opportunityId &&
         <button type="button" className="text-sm underline self-start text-neutral-700" onClick={() => startEdit(lead)}>Add an email to send follow-up emails</button>}
       {editing?.id === lead.opportunityId && <form className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 flex flex-col gap-4" aria-label="Edit lead" onSubmit={e => { e.preventDefault(); saveEdit(); }}>

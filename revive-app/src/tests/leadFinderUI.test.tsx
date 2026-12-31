@@ -277,7 +277,8 @@ describe('Leads', () => {
     rpcAnswers.list_rev_leads = (args?: unknown) => ({ data: (args as { which?: string } | undefined)?.which === 'won' ? [] : [{ ...lead, kind: 'business', company: 'Tick Ltd', isCompany: false }], error: null });
     render(<LeadFinder workspaceId={ws} area="customers" />);
     fireEvent.click(await screen.findByLabelText('Limited company'));
-    await screen.findByText('Marked as a limited company.');
+    await screen.findByText(/on your word. REV hasn’t checked it, and nothing has been sent/);
+    expect(screen.getByRole('link', { name: 'Check Tick Ltd on Companies House' })).toHaveAttribute('href', expect.stringContaining('company-information.service.gov.uk'));
     expect(mocks.rpc).toHaveBeenCalledWith('set_rev_lead_company', { target_workspace_id: ws, target_opportunity_id: opp, is_company: true });
   });
 

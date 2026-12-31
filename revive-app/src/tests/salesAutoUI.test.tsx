@@ -52,6 +52,15 @@ describe('Sales autopilot', () => {
     auto = { ...base, pausedReason: 'bounces', leads: [autoLead({ status: 'needs_you', reason: 'no_company' })] }; show();
     expect(await screen.findByText('Couldn’t prove it’s a limited company.')).toBeInTheDocument(); expect(screen.getByRole('alert')).toHaveTextContent('3 email addresses didn’t exist');
   });
+  it('OPEN on a lead that needs you opens its details, or says it can’t', async () => {
+    auto = { ...base, leads: [autoLead({ status: 'needs_you', reason: 'no_company' })] }; show();
+    expect(await screen.findByText(/^Next: look them up on Companies House/)).toBeInTheDocument();
+    const press = () => fireEvent.click(screen.getByRole('button', { name: 'Open Alpha Garage from autopilot', hidden: true })); press();
+    expect(await screen.findByRole('form', { name: 'Details for Alpha Garage' })).toBeInTheDocument();
+    expect(document.activeElement).toHaveTextContent('Alpha Garage'); expect(called('list_rev_sales').length).toBeGreaterThan(0); cleanup();
+    show(); await screen.findByText(/^Next:/); page = { ...page, leads: [], total: 0 }; press();
+    expect(await screen.findByText(/Alpha Garage couldn’t be found/)).toBeInTheDocument();
+  });
   it('nothing to approve on a lead: one press sends it, using what is on screen', async () => {
     answers.save_rev_sales = { data: { version: 4 }, error: null }; answers.send_rev_sales_email = { data: { sendAt: '2026-12-29T09:00:00Z' }, error: null };
     show(); await screen.findByRole('region', { name: 'Autopilot' }); fireEvent.click(screen.getByRole('button', { name: 'Open Alpha Garage' }));

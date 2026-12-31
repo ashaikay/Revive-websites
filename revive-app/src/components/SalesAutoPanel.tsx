@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SalesRefused } from '@/services/sales';
-import { recheckAuto, sendDay, setAuto, stopAuto, whyText, type AutoLead, type AutoMode, type SalesAuto } from '@/services/salesAuto';
+import { nextText, recheckAuto, sendDay, setAuto, stopAuto, whyText, type AutoLead, type AutoMode, type SalesAuto } from '@/services/salesAuto';
 
 const MODES: [AutoMode, string, string][] = [
   ['off', 'Off', 'Nothing is checked or sent.'],
@@ -9,7 +9,7 @@ const MODES: [AutoMode, string, string][] = [
 ];
 
 /** Checks, writes and schedules new leads by itself. The person only has to step in to stop one. */
-export function SalesAutoPanel({ workspaceId, auto, onChanged, onOpen }: { workspaceId: string; auto: SalesAuto; onChanged: () => Promise<void>; onOpen: (business: string) => void }) {
+export function SalesAutoPanel({ workspaceId, auto, onChanged, onOpen }: { workspaceId: string; auto: SalesAuto; onChanged: () => Promise<void>; onOpen: (opportunityId: string, business: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [editing, setEditing] = useState(false);
@@ -32,12 +32,13 @@ export function SalesAutoPanel({ workspaceId, auto, onChanged, onOpen }: { works
     <li key={l.opportunityId} className="border-t border-neutral-200 py-3 flex flex-col gap-2">
       <div className="flex flex-wrap gap-2 items-center justify-between">
         <div className="min-w-0"><p className="font-medium break-words">{l.business}</p>
-          <p className="text-sm text-neutral-600 break-all">{l.status === 'needs_you' ? whyText(l.reason) : l.status === 'scheduled' ? `Goes ${sendDay(l.at)} to ${l.email}` : l.status === 'sent' ? `Sent ${sendDay(l.at)}` : l.status === 'practice' ? `Would go to ${l.email}` : 'Stopped. It won’t be sent.'}</p></div>
+          <p className="text-sm text-neutral-600 break-all">{l.status === 'needs_you' ? whyText(l.reason) : l.status === 'scheduled' ? `Goes ${sendDay(l.at)} to ${l.email}` : l.status === 'sent' ? `Sent ${sendDay(l.at)}` : l.status === 'practice' ? `Would go to ${l.email}` : 'Stopped. It won’t be sent.'}</p>
+          {l.status === 'needs_you' && nextText(l.reason) && <p className="text-sm">Next: {nextText(l.reason)}</p>}</div>
         <div className="flex flex-wrap gap-2">
           {l.body && l.status !== 'needs_you' && <button type="button" className="btn-secondary text-sm" aria-expanded={reading === l.opportunityId} aria-label={`Read the email to ${l.business}`} onClick={() => setReading(reading === l.opportunityId ? null : l.opportunityId)}>READ</button>}
           {l.status === 'scheduled' && <button type="button" className="btn-primary text-sm" aria-label={`Stop the email to ${l.business}`} disabled={busy}
             onClick={() => void run(async () => (await stopAuto(workspaceId, l.opportunityId)).alreadySent ? 'The first email had already gone. No more will be sent.' : `Stopped. ${l.business} won’t be emailed.`)}>STOP</button>}
-          {(l.status === 'needs_you' || l.status === 'stopped') && <button type="button" className="btn-secondary text-sm" aria-label={`Open ${l.business} from autopilot`} onClick={() => onOpen(l.business)}>OPEN</button>}
+          {(l.status === 'needs_you' || l.status === 'stopped') && <button type="button" className="btn-secondary text-sm" aria-label={`Open ${l.business} from autopilot`} onClick={() => onOpen(l.opportunityId, l.business)}>OPEN</button>}
           {l.status === 'needs_you' && l.reason !== 'in_touch' && l.reason !== 'own_draft' && <button type="button" className="text-sm underline" aria-label={`Check ${l.business} again`} disabled={busy} onClick={() => void run(async () => { await recheckAuto(workspaceId, l.opportunityId); return `${l.business} will be checked again.`; })}>Check again</button>}
         </div>
       </div>
@@ -58,6 +59,7 @@ export function SalesAutoPanel({ workspaceId, auto, onChanged, onOpen }: { works
       {!auto.canChange && <p className="text-sm text-neutral-600">Only the owner can change this.</p>}
       {message && <p role="status" className="text-sm font-medium">{message}</p>}
       <p className="text-sm text-neutral-700">{auto.waiting} waiting. Up to {auto.dailyNew} new each working day{auto.followUps ? `, then ${auto.followUps} follow-up${auto.followUps === 1 ? '' : 's'}` : ''}. Emails stop if they reply or say no.</p>
+      {of('needs_you').length > 0 && <p className="text-sm text-neutral-700"><b>Needs you</b> means REV couldn’t finish the checks, so it won’t email them. OPEN takes you to their details. Leave any you don’t want.</p>}
       {list('Going out next', 'scheduled', true)}{list('Practice emails', 'practice', true)}{list('Needs you', 'needs_you', false)}{list('Stopped', 'stopped', false)}{list('Sent', 'sent', false)}
       {auto.canChange && <button type="button" className="text-sm underline self-start" aria-expanded={editing} onClick={() => { setDaily(String(auto.dailyNew)); setClosing(auto.closing ?? ''); setEditing(!editing); }}>{editing ? 'Close settings' : 'Settings'}</button>}
       {editing && <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); void run(async () => { await setAuto(workspaceId, auto, auto.mode, Number(daily), closing); setEditing(false); return 'Saved. New emails will use this.'; }); }}>
