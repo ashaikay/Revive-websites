@@ -41,9 +41,10 @@ const saveFailure = (cause: unknown) => {
 const retainedUnreadable = 'A retained action plan save could not be read. Nothing new can be saved here; contact support before making another change.';
 const definitiveCodes = new Set(['40001', '42501', '22023']);
 
-export function ParticipantActionPlan({ workspaceId, userId, programmeId, participantId, assignableSpecialists = [], staffLabel = () => 'Staff member', onNavigationLockChange, readOnly = false }: {
+export function ParticipantActionPlan({ workspaceId, userId, programmeId, participantId, assignableSpecialists = [], staffLabel = () => 'Staff member', onNavigationLockChange, readOnly = false, statusLine }: {
   workspaceId: string; userId: string; programmeId: string; participantId: string;
   readOnly?: boolean;
+  statusLine?: React.ReactNode;
   assignableSpecialists?: { userId: string; label: string }[];
   staffLabel?: (userId: string) => string;
   onNavigationLockChange?: (locked: boolean) => void;
@@ -193,18 +194,18 @@ export function ParticipantActionPlan({ workspaceId, userId, programmeId, partic
 
   const viewed = viewing === null ? null : data?.revisions.find((revision) => revision.revision === viewing) ?? null;
 
-  return <section className="mt-4 rounded-xl border border-neutral-200 bg-white p-4" aria-label="Employment action plan">
+  return <section className="rev-step mt-4 rounded-xl border border-neutral-200 bg-white p-4" aria-label="Employment action plan">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h3 className="text-lg font-semibold text-neutral-900">Employment action plan</h3>
-        <p className="text-base text-neutral-700">{summary.status === 'loaded'
+        <h3 className="text-lg font-semibold text-neutral-900">Action plan</h3>
+        {statusLine && summary.status === 'not_loaded' && !loading ? statusLine : <p className="text-base text-neutral-700">{summary.status === 'loaded'
           ? summary.revision === null ? 'No plan saved yet' : `Revision ${summary.revision}`
           : summary.status === 'unavailable' ? 'Action plan unavailable'
-            : loading ? 'Loading action plan...' : 'Action plan not loaded'}</p>
+            : loading ? 'Loading action plan...' : 'Action plan not loaded'}</p>}
       </div>
-      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} disabled={locked} aria-expanded={open}
+      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} disabled={locked} aria-expanded={open} aria-label={open ? 'Close action plan' : 'Open action plan'}
         onClick={() => { if (locked) return; if (open && dirty && !window.confirm('Discard unsaved action plan changes?')) return; if (open) { setData(null); setDirty(false); setError(''); setNotice(''); } setOpen(!open); }}>
-        {open ? 'Close action plan' : 'Open action plan'}
+        {open ? 'Close' : 'Open'}
       </button>
     </div>
     {open && <div className="mt-4 space-y-4">

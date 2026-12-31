@@ -60,14 +60,14 @@ export function ParticipantOpportunityReview({ workspaceId, userId, programmeId,
         || a.opportunity.title.localeCompare(b.opportunity.title))
     : [];
 
-  return <section className="mt-4 rounded-xl border border-neutral-200 bg-white p-4" aria-label="Opportunity review">
+  return <section className="rev-step mt-4 rounded-xl border border-neutral-200 bg-white p-4" aria-label="Opportunity review">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h3 className="text-lg font-semibold text-neutral-900">Opportunities</h3>
-        <p className="text-base text-neutral-700">Review existing jobs from this programme against the current questionnaire.</p>
+        <h3 className="text-lg font-semibold text-neutral-900">Job matches</h3>
+        <p className="text-base text-neutral-700">Compare your jobs with their finished profile</p>
       </div>
-      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} aria-expanded={open}
-        onClick={() => (open ? setState({ status: 'closed' }) : load())}>{open ? 'Close opportunities' : 'Review opportunities'}</button>
+      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} aria-expanded={open} aria-label={open ? 'Close opportunities' : 'Review opportunities'}
+        onClick={() => (open ? setState({ status: 'closed' }) : load())}>{open ? 'Close' : 'Open'}</button>
     </div>
     {open && <div className="mt-4 space-y-4">
       <p className="rounded-lg bg-neutral-50 p-3 text-sm text-neutral-800">For staff review only. Nothing is applied for, sent, or added to the action plan. The Service user decides which opportunities to pursue.</p>

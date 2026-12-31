@@ -17,7 +17,7 @@ const ordinarySections = coreVocationalSections;
 const hasOptionalSupportSection = (sections: Section[]) => sections.some((section) => optionalSupportSection.test(section.title));
 const answered = (value: unknown) => value !== undefined && value !== null && value !== '' && (!Array.isArray(value) || value.length > 0);
 
-export function ParticipantVocationalAssessment({ workspaceId, programmeId, participantId, participantName, caseReference, assignedSpecialists = [], isManager = false, consentAdvisers = [], onReviewQuestionnaire, onStatusChange, readOnly = false }: { workspaceId: string; programmeId: string; participantId: string; participantName?: string; caseReference?: string; assignedSpecialists?: string[]; isManager?: boolean; consentAdvisers?: { userId: string; label: string }[]; onReviewQuestionnaire?: () => void; onStatusChange?: (participantId: string) => void; readOnly?: boolean }) {
+export function ParticipantVocationalAssessment({ workspaceId, programmeId, participantId, participantName, caseReference, assignedSpecialists = [], isManager = false, consentAdvisers = [], onReviewQuestionnaire, onStatusChange, readOnly = false, done = false, statusLine }: { done?: boolean; statusLine?: React.ReactNode; workspaceId: string; programmeId: string; participantId: string; participantName?: string; caseReference?: string; assignedSpecialists?: string[]; isManager?: boolean; consentAdvisers?: { userId: string; label: string }[]; onReviewQuestionnaire?: () => void; onStatusChange?: (participantId: string) => void; readOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [selected, setSelected] = useState('');
@@ -187,12 +187,12 @@ export function ParticipantVocationalAssessment({ workspaceId, programmeId, part
     })}</div>;
     return <span className="text-amber-700">Unsupported question type.</span>;
   };
-  return <section className="mt-4 rounded-xl border border-neutral-200 bg-white p-4" aria-label="Vocational assessment">
+  return <section className={`rev-step mt-4 rounded-xl border border-neutral-200 bg-white p-4${done ? ' is-done' : ''}`} aria-label="Vocational assessment">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="text-lg font-semibold text-neutral-900">Vocational profile</h3>
-        <p className="text-base text-neutral-700">{participantName || 'Service user'}{caseReference ? ` · ${caseReference}` : ''}</p></div>
-      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} disabled={saving || completing} aria-expanded={open} onClick={() => { if (open && dirty && !window.confirm('Discard unsaved answers?')) return; if (open) { setSelected(''); setSnapshots([]); setAssessment(null); setAnswers({}); setDirty(false); setExpandedSection(null); setShowMissing(false); } setOpen(!open); }}>
-        {open ? 'Close profile' : 'Open vocational profile'}
+      <div><h3 className="text-lg font-semibold text-neutral-900">Profile</h3>
+        {statusLine ?? <p className="text-base text-neutral-700">{participantName || 'Service user'}{caseReference ? ` · ${caseReference}` : ''}</p>}</div>
+      <button type="button" className={`rev-outcomes-profile-action ${open ? 'btn-secondary' : 'btn-primary'}`} disabled={saving || completing} aria-expanded={open} aria-label={open ? 'Close profile' : 'Open vocational profile'} onClick={() => { if (open && dirty && !window.confirm('Discard unsaved answers?')) return; if (open) { setSelected(''); setSnapshots([]); setAssessment(null); setAnswers({}); setDirty(false); setExpandedSection(null); setShowMissing(false); } setOpen(!open); }}>
+        {open ? 'Close' : 'Open'}
       </button>
     </div>
     {open && <div className="mt-4 space-y-4">
