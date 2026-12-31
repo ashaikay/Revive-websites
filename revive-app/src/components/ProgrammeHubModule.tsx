@@ -85,6 +85,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
   const [employerLocked, setEmployerLocked] = useState(false);
   const [actionPlanLocked, setActionPlanLocked] = useState(false);
   const [teamLocked, setTeamLocked] = useState(false);
+  const [addFor, setAddFor] = useState('');
   const [employerListOpen, setEmployerListOpen] = useState(false);
   const [staffOpen, setStaffOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -433,9 +434,9 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
     busy={busy} error={error} message={message} pending={!!pending} retry={retryPending}
   /> : null;
   const resetProgramme = () => { setProgrammeEdit(null); setProgrammeDraft(blankProgramme); };
-  const resetEmployer = () => { setEmployerEdit(null); setEmployerDraft(blankEmployer); };
-  const resetContact = () => { setContactEdit(null); setContactDraft({ ...blankContact, employerId: programmeEmployers[0]?.id ?? '' }); };
-  const resetVacancy = () => { setVacancyEdit(null); setVacancyDraft({ ...blankVacancy, employerId: programmeEmployers[0]?.id ?? '' }); };
+  const resetEmployer = () => { setAddFor(''); setEmployerEdit(null); setEmployerDraft(blankEmployer); };
+  const resetContact = () => { setAddFor(''); setContactEdit(null); setContactDraft({ ...blankContact, employerId: programmeEmployers[0]?.id ?? '' }); };
+  const resetVacancy = () => { setAddFor(''); setVacancyEdit(null); setVacancyDraft({ ...blankVacancy, employerId: programmeEmployers[0]?.id ?? '' }); };
   const resetJobAdvert = () => {
     setJobAdvertDraft({ ...blankJobAdvert, employerId: programmeEmployers[0]?.id ?? '' });
     setJobAdvertReview(false);
@@ -692,6 +693,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
           </select></label>}
         <h1>{heroTitle}</h1>
       </header>
+      {window.location.hostname.startsWith('deploy-preview-') && <p role="note" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">This is a preview. Have a look around, but saving and AI only work on the live site.</p>}
 
       {(!feedbackTarget || !localFeedbackAvailable) && <SaveFeedback busy={busy} error={error} message={message} pending={!!pending} retry={retryPending} />}
 
@@ -878,10 +880,14 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             canMaintain={canMaintainEmployerRecords}
             onEmployersChanged={load}
             onNavigationLockChange={setEmployerLocked}
+            vacancies={programmeVacancies}
+            onEditEmployer={(employerId) => { const employer = programmeEmployers.find((item) => item.id === employerId); if (employer) editEmployer(employer); }}
+            onAddContact={(employerId) => { setContactEdit(null); setContactDraft({ ...blankContact, employerId }); setEmployerListOpen(true); setAddFor(`contact:${employerId}:${Date.now()}`); }}
+            onAddJob={(employerId) => { setVacancyEdit(null); setVacancyDraft({ ...blankVacancy, employerId }); setAddFor(`vacancy:${employerId}:${Date.now()}`); changeArea('jobs'); }}
           />
           <details className="card space-y-6 p-5" open={employerListOpen || !!employerEdit || !!contactEdit || ['employer', 'contact'].includes(feedbackTarget)} onToggle={(event) => { if (!event.currentTarget.open && (!!employerEdit || !!contactEdit || (['employer', 'contact'].includes(feedbackTarget) && (busy || !!pending)))) event.currentTarget.open = true; setEmployerListOpen(event.currentTarget.open); }}>
           <summary className="cursor-pointer font-semibold">Add or edit employers and contacts</summary>
-          <RecordSection formLocked={feedbackTarget === 'employer' && (busy || !!pending)} formLabel="Add employer" formOpen={!!employerEdit || (feedbackTarget === 'employer' && (busy || !!pending || !!error || !!message))} title="Employers" empty="No employers have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="employer" noValidate onSubmit={saveEmployer}>
+          <RecordSection goTo={employerEdit ? `${employerEdit.id}:${employerEdit.version}` : addFor.startsWith('employer:') ? addFor : ''} editing={!!employerEdit} formLocked={feedbackTarget === 'employer' && (busy || !!pending)} formLabel="Add employer" formOpen={!!employerEdit || addFor.startsWith('employer:') || (feedbackTarget === 'employer' && (busy || !!pending || !!error || !!message))} title="Employers" empty="No employers have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="employer" noValidate onSubmit={saveEmployer}>
             <Field label="Employer reference (for example, EMP-001)"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.employerKey} onChange={(event) => setEmployerDraft({ ...employerDraft, employerKey: event.target.value })} /></Field>
             <Field label="Employer name"><input disabled={busy || !!pending} required className={inputClass} value={employerDraft.displayName} onChange={(event) => setEmployerDraft({ ...employerDraft, displayName: event.target.value })} /></Field>
             <Field label="Sector (for example, retail)"><input disabled={busy || !!pending} className={inputClass} value={employerDraft.sectorKey} onChange={(event) => setEmployerDraft({ ...employerDraft, sectorKey: event.target.value })} /></Field>
@@ -894,7 +900,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
             ]} />)}
           </RecordSection>
 
-          <RecordSection formLocked={feedbackTarget === 'contact' && (busy || !!pending)} formLabel="Add employer contact" formOpen={!!contactEdit || (feedbackTarget === 'contact' && (busy || !!pending || !!error || !!message))} title="Employer contacts" empty="No employer contacts have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="contact" noValidate onSubmit={saveContact}>
+          <RecordSection goTo={contactEdit ? `${contactEdit.id}:${contactEdit.version}` : addFor.startsWith('contact:') ? addFor : ''} editing={!!contactEdit} formLocked={feedbackTarget === 'contact' && (busy || !!pending)} formLabel="Add employer contact" formOpen={!!contactEdit || addFor.startsWith('contact:') || (feedbackTarget === 'contact' && (busy || !!pending || !!error || !!message))} title="Employer contacts" empty="No employer contacts have been added to this programme." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="contact" noValidate onSubmit={saveContact}>
             <Field label="Employer"><select disabled={busy || !!pending} required className={inputClass} value={contactDraft.employerId} onChange={(event) => setContactDraft({ ...contactDraft, employerId: event.target.value })}><option value="">Select employer</option>{programmeEmployers.map((employer) => <option key={employer.id} value={employer.id}>{employer.displayName}</option>)}</select></Field>
             <Field label="Contact reference (for example, CONTACT-001)"><input disabled={busy || !!pending} required className={inputClass} value={contactDraft.contactKey} onChange={(event) => setContactDraft({ ...contactDraft, contactKey: event.target.value })} /></Field>
             <Field label="Preferred name"><input disabled={busy || !!pending} required className={inputClass} value={contactDraft.preferredName} onChange={(event) => setContactDraft({ ...contactDraft, preferredName: event.target.value })} /></Field>
@@ -920,7 +926,7 @@ export function ProgrammeHubModule({ workspaceId, userId }: { workspaceId: strin
       <div hidden={currentArea !== 'jobs'} className="space-y-6">
         {selectedProgramme && canMaintainEmployerRecords && (
           <>
-          <RecordSection formLocked={feedbackTarget === 'vacancy' && (busy || !!pending)} formLabel="Add a job" formOpen={!!vacancyEdit || (feedbackTarget === 'vacancy' && (busy || !!pending || !!error || !!message))} title="Your jobs" empty="No jobs yet. Add one, or paste a job advert below." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="vacancy" noValidate onSubmit={saveVacancy}>
+          <RecordSection goTo={vacancyEdit ? `${vacancyEdit.id}:${vacancyEdit.version}` : addFor.startsWith('vacancy:') ? addFor : ''} editing={!!vacancyEdit} formLocked={feedbackTarget === 'vacancy' && (busy || !!pending)} formLabel="Add a job" formOpen={!!vacancyEdit || addFor.startsWith('vacancy:') || (feedbackTarget === 'vacancy' && (busy || !!pending || !!error || !!message))} title="Your jobs" empty="No jobs in this programme yet. Add one, or paste a job advert below. Jobs stay in the workspace and programme they were added to." form={<form className="grid gap-3 md:grid-cols-3" data-save-target="vacancy" noValidate onSubmit={saveVacancy}>
             <Field label="Employer"><select disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.employerId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerId: event.target.value, employerContactId: '' })}><option value="">Select employer</option>{programmeEmployers.map((employer) => <option key={employer.id} value={employer.id}>{employer.displayName}</option>)}</select></Field>
             <Field label="Employer contact"><select disabled={busy || !!pending} className={inputClass} value={vacancyDraft.employerContactId} onChange={(event) => setVacancyDraft({ ...vacancyDraft, employerContactId: event.target.value })}><option value="">No contact selected</option>{programmeContacts.filter((contact) => contact.employerId === vacancyDraft.employerId).map((contact) => <option key={contact.id} value={contact.id}>{contact.preferredName}</option>)}</select></Field>
             <Field label="Vacancy reference (for example, VAC-001)"><input disabled={busy || !!pending} required className={inputClass} value={vacancyDraft.vacancyKey} onChange={(event) => setVacancyDraft({ ...vacancyDraft, vacancyKey: event.target.value })} /></Field>
@@ -1055,8 +1061,16 @@ function ConfigurationState({ programme, data }: { programme: ProgrammeHubProgra
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block text-sm font-medium text-neutral-700">{label}<span className="mt-1 block">{children}</span></label>;
 }
-function RecordSection({ title, empty, form, children, formLabel, formOpen, formLocked }: { title: string; empty: string; form: React.ReactNode; children: React.ReactNode; formLabel: string; formOpen: boolean; formLocked: boolean }) {
-  return <section className="card p-5"><h2 className="text-xl font-semibold">{title}</h2><div className="mt-3 space-y-2">{Children.count(children) ? children : <p className="text-sm text-neutral-600">{empty}</p>}</div><details className="rev-outcomes-add mt-4" open={formOpen} onToggle={(event) => { if (!event.currentTarget.open && formLocked) event.currentTarget.open = true; }}><summary className="cursor-pointer font-medium">{formLabel}</summary><div className="mt-3">{form}</div></details></section>;
+function RecordSection({ title, empty, form, children, formLabel, formOpen, formLocked, goTo, editing }: { title: string; empty: string; form: React.ReactNode; children: React.ReactNode; formLabel: string; formOpen: boolean; formLocked: boolean; goTo?: string; editing?: boolean }) {
+  const formRef = useRef<HTMLDetailsElement>(null);
+  // Edit sits on a row that can be far from the form, so take people to it.
+  useEffect(() => {
+    if (!goTo || !formRef.current) return;
+    formRef.current.open = true;
+    formRef.current.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    formRef.current.querySelector<HTMLElement>('input:not([type=checkbox]),select,textarea')?.focus({ preventScroll: true });
+  }, [goTo]);
+  return <section className="card p-5"><h2 className="text-xl font-semibold">{title}</h2><div className="mt-3 space-y-2">{Children.count(children) ? children : <p className="text-sm text-neutral-600">{empty}</p>}</div><details ref={formRef} className="rev-outcomes-add mt-4" open={formOpen} onToggle={(event) => { if (!event.currentTarget.open && formLocked) event.currentTarget.open = true; }}><summary className="cursor-pointer font-medium">{editing ? 'Edit details' : formLabel}</summary><div className="mt-3">{form}</div></details></section>;
 }
 type DetailValue = string | string[] | null | undefined;
 function DetailFields({ fields }: { fields: Array<[string, DetailValue]> }) {

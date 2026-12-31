@@ -246,7 +246,7 @@ async function renderHub(element: React.ReactElement, area = 'Caseload') {
     if (!summary.closest('details')?.open) fireEvent.click(summary);
   }
   for (const label of area === 'Employers' ? ['Add employer', 'Add employer contact'] : area === 'Job opportunities' ? ['Add a job'] : []) {
-    const summary = screen.getByText(label);
+    const summary = screen.getByText(label, { selector: 'summary' });
     if (!summary.closest('details')?.open) fireEvent.click(summary);
   }
   return result;
@@ -1379,7 +1379,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     const employerForm = screen.getByLabelText('Employer name').closest('form')!;
     fireEvent.change(within(employerForm).getByLabelText('Employer name'), { target: { value: 'Keep employer draft' } });
     await navigateHub('Job opportunities');
-    fireEvent.click(screen.getByText('Add a job'));
+    fireEvent.click(screen.getByText('Add a job', { selector: 'summary' }));
     fireEvent.change(screen.getByLabelText('Vacancy title'), { target: { value: 'Keep opportunity draft' } });
     const card = await openServiceUser();
     fireEvent.change(within(card).getByLabelText('Add a note'), { target: { value: 'Keep note draft' } });
@@ -1392,6 +1392,17 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(screen.getByRole('article', { name: /^Alex -/ })).toBeVisible();
     expect(within(card).getByLabelText('Add a note')).toHaveValue('Keep note draft');
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it('takes people to the form when they press Edit on an employer', async () => {
+    setRows('owner', true);
+    mocks.rows.programme_hub_employers = [{ id: savedId, workspace_id: workspaceId, programme_id: programmeId, employer_key: 'EMP-1', display_name: 'Corner Cafe', sector_key: null, primary_geography_key: null, active: true, version: 1 }];
+    await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
+    fireEvent.click(within(screen.getByRole('heading', { name: 'Corner Cafe', level: 3 }).closest('article')!).getByRole('button', { name: 'Edit' }));
+    const reference = screen.getByLabelText('Employer reference (for example, EMP-001)');
+    await waitFor(() => expect(reference).toHaveFocus());
+    expect(reference).toHaveValue('EMP-1');
+    expect(screen.getByText('Edit details', { selector: 'summary' })).toBeVisible();
   });
 
   it('blocks area changes while editing private contact details', async () => {
@@ -1414,8 +1425,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner', true);
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
-    fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
-    fireEvent.change(screen.getByLabelText('Programme offer for employer outreach'), { target: { value: 'We support local employers with recruitment and introductions.' } });
+    fireEvent.change(screen.getByLabelText('What we offer employers', { selector: 'textarea' }), { target: { value: 'We support local employers with recruitment and introductions.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save offer' }));
     const retry = await screen.findByRole('button', { name: 'Retry exact saved change' });
     expect(retry).toBeVisible();
@@ -1424,8 +1434,8 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     expect(areaButton('My team')).toBeDisabled();
     expect(within(nav).getByRole('button', { name: 'Employers' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByLabelText('Choose a programme')).toBeDisabled();
-    const disclosure = screen.getByText('Write an email with AI', { selector: 'summary' }).closest('details')!;
-    fireEvent.click(within(disclosure).getByText('Write an email with AI', { selector: 'summary' }));
+    const disclosure = screen.getByText('What we offer employers', { selector: 'summary' }).closest('details')!;
+    fireEvent.click(within(disclosure).getByText('What we offer employers', { selector: 'summary' }));
     await waitFor(() => expect(disclosure).toHaveAttribute('open'));
     mocks.invoke.mockResolvedValueOnce({ data: { operation: 'outreach_settings', recordId: savedId, workspaceId, programmeId, version: 1, duplicate: false }, error: null });
     fireEvent.click(retry);
@@ -1485,8 +1495,7 @@ describe('Outcomes / Programme Hub employer foundation', () => {
     setRows('owner');
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('network unavailable') });
     const first = await renderHub(<ProgrammeHubModule workspaceId={workspaceId} userId={ownerId} />, 'Employers');
-    fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
-    fireEvent.change(screen.getByLabelText('Programme offer for employer outreach'), { target: { value: 'We help local employers with candidate introductions and recruitment.' } });
+    fireEvent.change(screen.getByLabelText('What we offer employers', { selector: 'textarea' }), { target: { value: 'We help local employers with candidate introductions and recruitment.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save offer' }));
     await screen.findByRole('button', { name: 'Retry exact saved change' });
     const original = mocks.invoke.mock.calls[0][1].body;

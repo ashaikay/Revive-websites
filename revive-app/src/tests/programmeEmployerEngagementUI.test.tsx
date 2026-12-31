@@ -98,7 +98,7 @@ afterEach(() => {
 async function renderEngagement(element: React.ReactElement) {
   const result = render(element);
   fireEvent.click(await screen.findByText('Find employers', { selector: 'summary' }));
-  fireEvent.click(screen.getByText('Write an email with AI', { selector: 'summary' }));
+  expect(screen.getByRole('heading', { name: 'Write an email with AI' })).toBeInTheDocument();
   return result;
 }
 
@@ -197,6 +197,25 @@ describe('Programme Hub employer discovery and engagement', () => {
     expect(list).not.toHaveClass('rev-closed');
   });
 
+  it('writes to an employer typed in by hand, and opens the email ready to send to their contact', async () => {
+    const draftId = '77777777-7777-4777-8777-777777777777';
+    const typed: ProgrammeHubEmployer = { ...employer, employerKey: 'EMP-1', displayName: 'Corner Cafe', sourceProvider: null, sourceIdentity: null, sourceUrl: null, sourceRetrievedAt: null, sourceAddress: null, sourceEvidence: null };
+    mocks.rows.programme_hub_outreach_settings = [{ id: draftId, workspace_id: workspaceId, programme_id: programmeId, offer_summary: 'We provide practical recruitment support to local employers.', version: 1 }];
+    mocks.outreachAvailable = true;
+    const contact = { id: '66666666-6666-4666-8666-666666666666', workspaceId, programmeId, employerId, contactKey: 'C-1', preferredName: 'Sam', roleTitle: null, businessEmail: 'sam@cafe.test', businessPhone: null, suppressed: false, suppressionReasonKey: null, active: true, version: 1 };
+    const view = await renderEngagement(<ProgrammeEmployerEngagement {...props(programme(), [typed])} contacts={[contact]} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Write to Corner Cafe' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Write the email' })).toBeEnabled());
+    expect(screen.getByLabelText('Send it to')).toHaveValue(contact.id);
+    view.unmount();
+    mocks.rows.programme_hub_employer_outreach_drafts = [{ id: draftId, root_draft_id: draftId, workspace_id: workspaceId, programme_id: programmeId, employer_id: employerId, employer_contact_id: null, revision: 1, subject: 'Hiring & help', body: 'Hello Sam,\n\nCould we help with hiring this spring?', status: 'prepared_not_sent', current: true, created_at: '2026-10-10T00:00:00.000Z' }];
+    render(<ProgrammeEmployerEngagement {...props(programme(), [typed])} contacts={[contact]} />);
+    const link = await screen.findByRole('link', { name: 'Open in my email' });
+    await waitFor(() => expect(link).toHaveAttribute('href', `mailto:sam%40cafe.test?subject=Hiring%20%26%20help&body=${encodeURIComponent('Hello Sam,\r\n\r\nCould we help with hiring this spring?')}`));
+    expect(screen.queryByRole('button', { name: /^Write to/ })).toBeNull();
+    expect(mocks.invoke.mock.calls.filter(([, options]) => options.body.action === 'prepare')).toHaveLength(0);
+  });
+
   it('retains and retries the exact engagement plan after an unconfirmed save', async () => {
     mocks.invoke.mockImplementationOnce(async (name: string, { body }: { body: Record<string, unknown> }) => {
       if (name === 'rev-programme-employer-discovery' && body.action === 'status') return { data: { available: true, provider: 'Companies House' }, error: null };
@@ -260,10 +279,9 @@ describe('Programme Hub employer discovery and engagement', () => {
       roleTitle: null, businessEmail: 'contact@example.test', businessPhone: null, suppressed: true,
       suppressionReasonKey: 'do_not_contact', active: true, version: 1,
     }]} />);
-    expect(await screen.findByText('Prepared — not sent')).toBeVisible();
-    const outreach = screen.getByRole('heading', { name: 'Prepare employer outreach' }).closest('section');
+    const outreach = (await screen.findByRole('heading', { name: 'Write an email with AI' })).closest('section');
     if (!outreach) throw new Error('Outreach section missing');
-    expect(within(outreach).getByRole('option', { name: 'Suppressed Contact — suppressed' })).toBeDisabled();
+    expect(within(outreach).getByRole('option', { name: 'Suppressed Contact, contact@example.test (do not contact)' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^send/i })).toBeNull();
   });
   it.each([
@@ -282,7 +300,7 @@ describe('Programme Hub employer discovery and engagement', () => {
     const button = await screen.findByRole('button', { name: buttonName });
     const form = button.closest('form')!;
     if (operation === 'engagement_event') fireEvent.change(within(form).getByLabelText('What happened'), { target: { value: 'Discussed recruitment needs.' } });
-    if (operation === 'outreach_settings') fireEvent.change(within(form).getByLabelText('Programme offer for employer outreach'), { target: { value: 'We support employers with suitable candidate introductions.' } });
+    if (operation === 'outreach_settings') fireEvent.change(within(form).getByLabelText('What we offer employers', { selector: 'textarea' }), { target: { value: 'We support employers with suitable candidate introductions.' } });
     fireEvent.click(button);
     expect(await within(form).findByRole('button', { name: 'Saving...' })).toBeDisabled();
     const call = mocks.invoke.mock.calls.find(([name]) => name === 'rev-programme-employer-engagement-save');
@@ -297,7 +315,7 @@ describe('Programme Hub employer discovery and engagement', () => {
     await renderEngagement(<ProgrammeEmployerEngagement {...props()} />);
     const button = await screen.findByRole('button', { name: 'Save offer' });
     const form = button.closest('form')!;
-    fireEvent.change(within(form).getByLabelText('Programme offer for employer outreach'), { target: { value: 'Too short' } });
+    fireEvent.change(within(form).getByLabelText('What we offer employers', { selector: 'textarea' }), { target: { value: 'Too short' } });
     fireEvent.click(button);
     expect(await within(form).findByRole('alert')).toHaveTextContent('at least 20 characters');
     expect(mocks.invoke.mock.calls.filter(([name]) => name === 'rev-programme-employer-engagement-save')).toHaveLength(0);

@@ -12,6 +12,7 @@ body .rev-outcomes-simple .rev-outcomes-areas { display:grid; grid-template-colu
 .rev-outcomes-back { align-self:flex-start; color:#4338ca; font-weight:700; }
 .rev-outcomes-back::before { content:"\2039"; margin-right:8px; }
 body .rev-outcomes-simple .rev-outcomes-record { padding:0; border:0; background:none; box-shadow:none; display:grid; gap:16px; }
+.rev-outcomes-simple .rev-outcomes-add { scroll-margin-top:90px; }
 .rev-outcomes-title, .rev-steps > h2 { font-size:20px; font-weight:700; letter-spacing:-.02em; }
 .rev-outcomes-next { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--line); }
 .rev-outcomes-next p, .rev-outcomes-find > p { color:#5b6275; }

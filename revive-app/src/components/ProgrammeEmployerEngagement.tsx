@@ -1,3 +1,5 @@
+import { StarField } from './StarField';
+import '@/styles/rev-sky.css';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseClient } from '@/data/supabaseClient';
 import {
@@ -17,6 +19,7 @@ import type {
   ProgrammeHubAdviser,
   ProgrammeHubEmployer,
   ProgrammeHubEmployerContact,
+  ProgrammeHubVacancy,
   ProgrammeHubMember,
   ProgrammeHubProgramme,
 } from '@/domain/programmeHub';
@@ -45,7 +48,7 @@ async function invoke(name: string, body: Record<string, unknown>) {
   if (!error) return { status: 200, data };
   const context = (error as { context?: unknown }).context;
   if (context instanceof Response) return { status: context.status, data: await context.clone().json().catch(() => null) };
-  throw new Error('Request outcome is unknown.');
+  throw new Error('REV could not reach its server, so nothing here can be confirmed. Check your internet, then refresh the page.');
 }
 
 export function ProgrammeEmployerEngagement({
@@ -60,6 +63,10 @@ export function ProgrammeEmployerEngagement({
   canMaintain,
   onEmployersChanged,
   onNavigationLockChange,
+  vacancies = [],
+  onEditEmployer,
+  onAddContact,
+  onAddJob,
 }: {
   workspaceId: string;
   userId: string;
@@ -72,6 +79,10 @@ export function ProgrammeEmployerEngagement({
   canMaintain: boolean;
   onEmployersChanged(): Promise<void>;
   onNavigationLockChange?: (locked: boolean) => void;
+  vacancies?: ProgrammeHubVacancy[];
+  onEditEmployer?: (employerId: string) => void;
+  onAddContact?: (employerId: string) => void;
+  onAddJob?: (employerId: string) => void;
 }) {
   const contextKey = `${workspaceId}:${programme.id}`;
   const contextRef = useRef(contextKey);
@@ -103,6 +114,7 @@ export function ProgrammeEmployerEngagement({
   const [engagementDraft, setEngagementDraft] = useState({ stage: 'to_review', responsibleAdviserUserId: '', nextAction: '', followUpDate: '' });
   const [historyDraft, setHistoryDraft] = useState({ contactId: '', eventType: 'manual_contact', channel: 'email', summary: '' });
   const [draftContactId, setDraftContactId] = useState('');
+  const [copied, setCopied] = useState(false);
   const [draftEdit, setDraftEdit] = useState({ draftId: '', revision: 0, subject: '', body: '' });
 
   const gateway = useMemo<EmployerEngagementInvokeGateway>(() => ({ invoke }), []);
@@ -175,10 +187,11 @@ export function ProgrammeEmployerEngagement({
       followUpDate: engagement?.followUpDate ?? '',
     });
     setHistoryDraft({ contactId: '', eventType: 'manual_contact', channel: 'email', summary: '' });
-    setDraftContactId('');
+    setDraftContactId(contacts.find((item) => item.employerId === selectedEmployerId && item.active && !item.suppressed && item.businessEmail)?.id ?? '');
+    setCopied(false);
     const draft = data.drafts.find((item) => item.employerId === selectedEmployerId);
     setDraftEdit(draft ? { draftId: draft.draftId, revision: draft.revision, subject: draft.subject, body: draft.body } : { draftId: '', revision: 0, subject: '', body: '' });
-  }, [data.drafts, data.engagements, selectedEmployerId]);
+  }, [data.drafts, data.engagements, selectedEmployerId, contacts]);
 
   useEffect(() => {
     setSelectedEmployerId((current) => employers.some((employer) => employer.id === current) ? current : employers[0]?.id ?? '');
@@ -312,6 +325,19 @@ export function ProgrammeEmployerEngagement({
     return plan ? employerEngagementStages.find(([key]) => key === plan.stage)?.[1] ?? 'No next step yet' : 'No next step yet';
   };
 
+  const paused = busy || !!pendingSearch || !!pendingSave || !!pendingDraft;
+  const openEmployer = (employerId: string) => { setSelectedEmployerId(employerId); setFeedbackTarget(''); setError(''); setMessage(''); setEmployerOpen(true); };
+  const unwritten = ready ? employers.filter((employer) => employer.active && !data.drafts.some((item) => item.employerId === employer.id)) : [];
+  const nextToWrite = unwritten.find((employer) => contacts.some((contact) => contact.employerId === employer.id && contact.active && !contact.suppressed && contact.businessEmail)) ?? unwritten[0];
+  const missing = [
+    !data.settings && 'what you offer employers (below)',
+    (!programme.brandingName || !programme.senderDisplayName || !programme.senderReplyTo) && 'your programme name, sender name and reply email (in Settings)',
+  ].filter(Boolean) as string[];
+  const draftContact = selectedContacts.find((contact) => contact.id === draftContactId && !contact.suppressed) ?? null;
+  const mailLink = `mailto:${encodeURIComponent(draftContact?.businessEmail ?? '')}?subject=${encodeURIComponent(draftEdit.subject)}&body=${encodeURIComponent(draftEdit.body.replace(/\r?\n/g, '\r\n'))}`;
+  const sentRecorded = selectedEvents.some((event) => event.summary === `Emailed: ${draftEdit.subject}`);
+  const employerJobs = vacancies.filter((vacancy) => vacancy.employerId === selectedEmployerId);
+
   if (!canMaintain) return <p className="text-sm text-neutral-600">Employer discovery and engagement are available only to authorised Employment Specialists and programme managers.</p>;
 
   const invalid = (message: string) => {
@@ -337,9 +363,16 @@ export function ProgrammeEmployerEngagement({
   return <div className="space-y-5" aria-label="Employer discovery and engagement">
     {renderFeedback('')}
 
+    {nextToWrite && <section className={`rev-ai${workOpen ? ' rev-closed' : ''}`} aria-label="REV AI">
+      <StarField />
+      <h2>REV AI</h2>
+      <p>{unwritten.length === 1 ? '1 employer has no email yet.' : `${unwritten.length} employers have no email yet.`} AI writes it, you check it and send it.</p>
+      <button type="button" disabled={paused} onClick={() => openEmployer(nextToWrite.id)}>Write to {nextToWrite.displayName}</button>
+    </section>}
+
     <div className={`card rev-outcomes-find${workOpen ? ' rev-closed' : ''}`}>
-      <p>Do this next</p><h2>Find local employers</h2>
-      <p>REV looks them up, then AI writes the email for you to check.</p>
+      <h2>Find local employers</h2>
+      <p>REV looks them up on Companies House. Save the good ones and AI can write to them.</p>
     <details className="rev-outcomes-add" onToggle={(event) => { if (!event.currentTarget.open && (pendingSearch || pendingSave?.operation === 'discovery_employer' || (busy && (feedbackTarget === 'search' || feedbackTarget.startsWith('discovery_employer:'))))) event.currentTarget.open = true; }} open={feedbackTarget === 'search' || feedbackTarget.startsWith('discovery_employer:') || !!pendingSearch || pendingSave?.operation === 'discovery_employer'}><summary>Find employers</summary><section className="mt-3" aria-labelledby="find-employers-heading">
       <h3 id="find-employers-heading" className="sr-only">Find employers</h3>
       <p className="mt-1 text-sm text-neutral-600">Searches Companies House, the official list of UK companies.</p>
@@ -417,41 +450,18 @@ export function ProgrammeEmployerEngagement({
       <h2 className="rev-outcomes-title">Your employers</h2>
       {employers.length === 0 ? <p className="mt-3 text-neutral-600">None yet. Find some above, or add one you already know below.</p>
         : <ul className="rev-outcomes-people">{employers.map((employer) => <li key={employer.id}><div><p className="font-semibold">{employer.displayName}{!employer.active ? ' - Inactive' : ''}</p><p className="text-sm text-neutral-600">{employerLine(employer.id)}</p></div>
-          <button type="button" className="rev-outcomes-open" aria-label={`Open ${employer.displayName}`} disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} onClick={() => { setSelectedEmployerId(employer.id); setFeedbackTarget(''); setError(''); setMessage(''); setEmployerOpen(true); }}>Open</button></li>)}</ul>}
+          <button type="button" className="rev-outcomes-open" aria-label={`Open ${employer.displayName}`} disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} onClick={() => openEmployer(employer.id)}>Open</button></li>)}</ul>}
     </section>
 
     <div className={`rev-outcomes-employer space-y-4${workOpen ? '' : ' rev-closed'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="rev-outcomes-title">{selectedEmployer?.displayName ?? 'Employer'}</h2>
         <button type="button" className="rev-outcomes-back" disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} onClick={() => { setEmployerOpen(false); setFeedbackTarget(''); setError(''); setMessage(''); }}>Back to your employers</button></div>
-    <details className="card" onToggle={(event) => { if (!event.currentTarget.open && (pendingDraft || pendingSave?.operation === 'outreach_settings' || pendingSave?.operation === 'draft_revision' || (busy && ['outreach_settings', 'draft_revision', 'draft'].includes(feedbackTarget)))) event.currentTarget.open = true; }} open={feedbackTarget === 'outreach_settings' || feedbackTarget === 'draft_revision' || feedbackTarget === 'draft' || !!pendingDraft || pendingSave?.operation === 'outreach_settings' || pendingSave?.operation === 'draft_revision'}><summary className="cursor-pointer font-semibold">Write an email with AI</summary><section className="mt-3" aria-labelledby="prepare-outreach-heading">
-      <h3 id="prepare-outreach-heading" className="sr-only">Prepare employer outreach</h3>
-      <p className="mt-1 font-medium">Prepared — not sent</p>
-      <p className="text-sm text-neutral-600">AI writes it from what you offer employers and this company’s public details. It never mentions the people you support. Check it, then send it yourself.</p>
-      {isManager && <form className="mt-3 space-y-2" noValidate onSubmit={(event) => {
-        event.preventDefault();
-        setFeedbackTarget('outreach_settings');
-        if (offerSummary.trim().length < 20) {
-          invalid('Enter a programme offer of at least 20 characters before saving.');
-          return;
-        }
-        void retainAndSave({
-          operation: 'outreach_settings', workspaceId, programmeId: programme.id,
-          recordId: data.settings?.id ?? null, requestId: crypto.randomUUID(),
-          expectedVersion: data.settings?.version ?? 0, payload: { offerSummary: offerSummary.trim() },
-        }, 'Programme offer summary saved.');
-      }}>
-        <label className="block text-sm font-medium">Programme offer for employer outreach<textarea disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} className={fieldClass} minLength={20} maxLength={2000} required value={offerSummary} onChange={(event) => setOfferSummary(event.target.value)} /></label>
-        <p className="text-sm text-neutral-600">Enter 20 to 2,000 characters describing your programme's offer to employers.</p>
-        <button className="btn-secondary focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft}>{busy && feedbackTarget === 'outreach_settings' ? 'Saving...' : 'Save offer'}</button>
-        {renderFeedback('outreach_settings')}
-      </form>}
-      {outreachAvailability && !outreachAvailability.available && <div role="status" className="mt-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm">
-        AI draft preparation is not enabled. Your programme offer can still be saved.
-        {isManager && <details className="mt-2"><summary className="cursor-pointer">Manager setup details</summary><p className="mt-2">Configure server-side <code>OPENAI_API_KEY</code>, set <code>REV_PROGRAMME_EMPLOYER_OUTREACH_AI_ENABLED=true</code>, and optionally set <code>REV_PROGRAMME_EMPLOYER_OUTREACH_DAILY_LIMIT</code> (default 10, maximum 50).</p></details>}
-      </div>}
-      {selectedEmployer && <div className="mt-3 space-y-3">
-        <label className="block text-sm font-medium">Employer contact for the draft<select disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} className={fieldClass} value={draftContactId} onChange={(event) => setDraftContactId(event.target.value)}><option value="">No named contact</option>{selectedContacts.map((contact) => <option key={contact.id} value={contact.id} disabled={contact.suppressed}>{contact.preferredName}{contact.suppressed ? ' — suppressed' : ''}</option>)}</select></label>
-        <button className="btn-primary focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={busy || !outreachAvailability?.available || !data.settings || !programme.brandingName || !programme.senderDisplayName || !programme.senderReplyTo || !selectedEmployer.sourceEvidence || !!pendingSearch || !!pendingSave || !!pendingDraft}
+    <section className="card space-y-4" aria-labelledby="prepare-outreach-heading">
+      <div className="rev-ai">
+        <StarField />
+        <h3 id="prepare-outreach-heading">Write an email with AI</h3>
+        <p>{draftEdit.draftId ? 'The email is ready below. Check it, then send it from your own email.' : 'A short, friendly email from what you offer and what you know about them. It never mentions the people you support.'}</p>
+        {selectedEmployer && <button type="button" disabled={paused || !outreachAvailability?.available || missing.length > 0}
           onClick={() => {
             const contact = selectedContacts.find((item) => item.id === draftContactId) ?? null;
             void runDraft({
@@ -460,8 +470,15 @@ export function ProgrammeEmployerEngagement({
               employerVersion: selectedEmployer.version, settingsVersion: data.settings?.version ?? 0,
               contactVersion: contact?.version ?? null,
             });
-          }}>{busy && feedbackTarget === 'draft' ? 'Preparing...' : 'Write the email'}</button>{renderFeedback('draft')}
-        {(!data.settings || !programme.brandingName || !programme.senderDisplayName || !programme.senderReplyTo || !selectedEmployer.sourceEvidence) && <p className="text-sm text-amber-800">Draft preparation needs the programme offer, branding, sender identity and verified employer source evidence.</p>}
+          }}>{busy && feedbackTarget === 'draft' ? 'Writing...' : draftEdit.draftId ? 'Write it again' : 'Write the email'}</button>}
+      </div>
+      {outreachAvailability && !outreachAvailability.available && <div role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+        REV AI is switched off for employer emails. You can still save what you offer.
+        {isManager && <details className="mt-2"><summary className="cursor-pointer">Manager setup details</summary><p className="mt-2">Ask REV support to switch on <code>REV_PROGRAMME_EMPLOYER_OUTREACH_AI_ENABLED</code> with an <code>OPENAI_API_KEY</code>.</p></details>}
+      </div>}
+      {missing.length > 0 && <p className="text-sm text-amber-800">AI needs {missing.join(' and ')} first.{isManager ? '' : ' Ask your manager to add it.'}</p>}
+      {renderFeedback('draft')}
+      {selectedContacts.length > 0 && <label className="block text-sm font-medium">Send it to<select disabled={paused} className={fieldClass} value={draftContactId} onChange={(event) => setDraftContactId(event.target.value)}><option value="">No named contact</option>{selectedContacts.map((contact) => <option key={contact.id} value={contact.id} disabled={contact.suppressed}>{contact.preferredName}{contact.businessEmail ? `, ${contact.businessEmail}` : ''}{contact.suppressed ? ' (do not contact)' : ''}</option>)}</select></label>}
         {draftEdit.draftId ? <form className="space-y-2" noValidate onSubmit={(event) => {
           event.preventDefault();
             setFeedbackTarget('draft_revision');
@@ -475,14 +492,48 @@ export function ProgrammeEmployerEngagement({
             payload: { subject: draftEdit.subject, body: draftEdit.body },
           }, 'Outreach draft revision saved. Nothing was sent.');
         }}>
-          <p className="rounded border border-blue-300 bg-blue-50 p-2 text-sm"><strong>Prepared — not sent.</strong> Review and edit before any separately authorised future sending workflow.</p>
+          <p className="text-sm text-neutral-600">Change anything you like. REV doesn’t send it.</p>
           <label className="block text-sm font-medium">Subject<input disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} required maxLength={200} className={fieldClass} value={draftEdit.subject} onChange={(event) => setDraftEdit({ ...draftEdit, subject: event.target.value })} /></label>
           <label className="block text-sm font-medium">Email body<textarea disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} required minLength={20} maxLength={5000} className={fieldClass} rows={9} value={draftEdit.body} onChange={(event) => setDraftEdit({ ...draftEdit, body: event.target.value })} /></label>
           <button className="btn-secondary focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft}>{busy && feedbackTarget === 'draft_revision' ? 'Saving...' : 'Save email'}</button>
             {renderFeedback('draft_revision')}
-        </form> : <p className="text-sm text-neutral-600">No outreach draft has been prepared for this employer.</p>}
+        </form> : null}
+      {draftEdit.draftId && <div className="flex flex-wrap gap-3">
+        <a className="btn-primary" href={mailLink}>Open in my email</a>
+        <button type="button" className="btn-secondary" onClick={() => { void navigator.clipboard?.writeText(`${draftEdit.subject}\n\n${draftEdit.body}`).then(() => setCopied(true)).catch(() => setCopied(false)); }}>{copied ? 'Copied' : 'Copy'}</button>
+        <button type="button" className="btn-secondary" disabled={paused || sentRecorded} onClick={() => void retainAndSave({
+          operation: 'engagement_event', workspaceId, programmeId: programme.id, recordId: null, requestId: crypto.randomUUID(), expectedVersion: 0,
+          payload: { employerId: selectedEmployerId, contactId: draftContactId, eventType: 'manual_contact', channel: 'email', summary: `Emailed: ${draftEdit.subject}` },
+        }, 'Recorded in the history. Now set a follow-up date.')}>{sentRecorded ? 'Recorded as sent' : 'I’ve sent it'}</button>
       </div>}
-    </section></details>
+      {isManager && <details className="rev-outcomes-row" onToggle={(event) => { if (!event.currentTarget.open && (pendingSave?.operation === 'outreach_settings' || (busy && feedbackTarget === 'outreach_settings'))) event.currentTarget.open = true; }} open={!data.settings || feedbackTarget === 'outreach_settings' || pendingSave?.operation === 'outreach_settings' || undefined}><summary>What we offer employers</summary>
+      <form className="mt-3 space-y-2" noValidate onSubmit={(event) => {
+        event.preventDefault();
+        setFeedbackTarget('outreach_settings');
+        if (offerSummary.trim().length < 20) {
+          invalid('Enter a programme offer of at least 20 characters before saving.');
+          return;
+        }
+        void retainAndSave({
+          operation: 'outreach_settings', workspaceId, programmeId: programme.id,
+          recordId: data.settings?.id ?? null, requestId: crypto.randomUUID(),
+          expectedVersion: data.settings?.version ?? 0, payload: { offerSummary: offerSummary.trim() },
+        }, 'Programme offer summary saved.');
+      }}>
+        <label className="block text-sm font-medium">What we offer employers<textarea disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft} className={fieldClass} minLength={20} maxLength={2000} required value={offerSummary} onChange={(event) => setOfferSummary(event.target.value)} /></label>
+        <p className="text-sm text-neutral-600">Enter 20 to 2,000 characters describing your programme's offer to employers.</p>
+        <button className="btn-secondary focus-visible:ring-2 active:scale-[0.98] disabled:cursor-not-allowed" disabled={busy || !!pendingSearch || !!pendingSave || !!pendingDraft}>{busy && feedbackTarget === 'outreach_settings' ? 'Saving...' : 'Save offer'}</button>
+        {renderFeedback('outreach_settings')}
+      </form>
+      </details>}
+    </section>
+
+    <section className="card" aria-label="Jobs with this employer">
+      <h3 className="text-lg font-semibold">Jobs</h3>
+      {employerJobs.length ? <ul className="mt-2 space-y-1">{employerJobs.map((job) => <li key={job.id}>{job.title}{job.workGeographyKey ? `, ${job.workGeographyKey}` : ''}</li>)}</ul> : <p className="mt-2 text-neutral-600">No jobs from them yet.</p>}
+      {onAddJob && <button type="button" className="btn-secondary mt-3" disabled={paused} onClick={() => onAddJob(selectedEmployerId)}>Add a job</button>}
+    </section>
+
 
     <section className="card" aria-labelledby="engagement-workspace-heading">
       <h3 id="engagement-workspace-heading" className="text-lg font-semibold">Calls, meetings and next step</h3>
@@ -493,6 +544,7 @@ export function ProgrammeEmployerEngagement({
             <p className="text-sm">{selectedEmployer.sectorKey ?? 'Sector unknown'} · {selectedEmployer.primaryGeographyKey ?? 'Location unknown'}</p>
             <h5 className="mt-2 font-medium">Employer contacts</h5>
             {selectedContacts.length ? <ul className="text-sm">{selectedContacts.map((contact) => <li key={contact.id}>{contact.preferredName}{contact.roleTitle ? ` — ${contact.roleTitle}` : ''}{contact.suppressed ? ' — Suppressed' : ''}</li>)}</ul> : <p className="text-sm text-neutral-600">No employer contacts recorded.</p>}
+            <div className="mt-3 flex flex-wrap gap-3">{onEditEmployer && <button type="button" className="btn-secondary" disabled={paused} onClick={() => onEditEmployer(selectedEmployer.id)}>Edit employer</button>}{onAddContact && <button type="button" className="btn-secondary" disabled={paused} onClick={() => onAddContact(selectedEmployer.id)}>Add a contact</button>}</div>
           </div>
           <form className="grid gap-3 md:grid-cols-2" noValidate onSubmit={(event: FormEvent) => {
             event.preventDefault();
