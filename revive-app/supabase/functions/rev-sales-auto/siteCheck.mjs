@@ -50,8 +50,8 @@ const SOCIAL = { 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'link
 // Words that website builders fill in for you, which only stay on a page by mistake.
 const LEFTOVER = [/lorem ipsum/i, /click on the edit content button to edit\/add the content/i, /your content goes here\. edit or remove this text inline/i, /click (?:the )?edit button to change this text/i, /add your heading text here/i, /just another wordpress site/i, /(?<!e\.?g\.?:? ?|example:? ?|such as |like )\bemail@email\.com\b/i];
 
-/** Faults visible in one page, surest and most useful first. `year` is this year. */
-export function findingsOnPage(html, pageUrl, year) {
+/** Faults visible in one page, surest and most useful first. */
+export function findingsOnPage(html, pageUrl) {
   const base = new URL(pageUrl), all = links(html, base), found = [];
   const add = (kind, subject, lines, evidence) => { if (!found.some(f => f.kind === kind)) found.push({ kind, subject, lines, evidence }); };
   for (const l of all) {
@@ -67,6 +67,9 @@ export function findingsOnPage(html, pageUrl, year) {
       if (/^07\d{9}$/.test(n)) add('whatsapp', 'Your WhatsApp button', ['The WhatsApp button is missing the UK code.', `The number should start with 44${n.slice(1, 4)}.`], { number: n });
     }
   }
+  // A button that promises a booking and has no address at all. '#' is left alone: it may open a pop-up.
+  const dead = [...visible(html).matchAll(/<a\b[^>]*\bhref\s*=\s*(?:""|'')[^>]*>([\s\S]*?)<\/a\s*>/gi)].map(m => decode(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).find(t => t.length <= 40 && /\b(book|appointment)/i.test(t));
+  if (dead) add('book_dead', 'Your booking button', [`The "${dead}" button on your website doesn't open anything.`], { button: dead });
   const text = words(html);
   const filler = LEFTOVER.map(re => text.match(re)?.[0]).find(Boolean);
   if (filler) add('placeholder', 'Leftover text on your website', [`It still has leftover template text on it: "${filler}".`], { says: filler });
@@ -77,10 +80,13 @@ export function findingsOnPage(html, pageUrl, year) {
   }
   if (html.length < MAX_BYTES && /<\/head>/i.test(html) && !/<meta\b[^>]*name\s*=\s*["']?viewport/i.test(html)) add('phones', 'Your website on a phone', ["Your website isn't set up for phones.", 'It opens as a shrunken desktop page, so people have to zoom in to read it.'], { missing: 'viewport' });
   if (base.protocol === 'http:') add('padlock', 'The padlock on your website', ['Your website opens without the padlock.', 'Many browsers show "Not secure" next to your name.'], { opens: base.href });
-  const years = [...text.matchAll(/(?:©|\(c\)|copyright)((?:(?!\b(?:est|established|since|founded|from)\b)[^\d]){0,80}?)((?:19|20)\d{2})(?:\s*[-/]\s*((?:19|20)\d{2}))?/gi)].map(m => Number(m[3] ?? m[2])), last = Math.max(0, ...years);
-  if (last >= 2005 && last <= year - 2) add('old_year', 'The date on your website', [`The bottom of your website still says ${last}.`, "Visitors may wonder if you're still open."], { says: last });
   return found;
 }
+
+/** Trades people normally book by time slot. */
+const BOOKABLE = /\b(MOTs?|garage|car servicing|dental|dentist|aesthetics?|clinic|salon|barbers?|physio\w*)\b/i;
+/** True only when nothing on any page read, including its code, hints at booking online. Any doubt means no claim. */
+export const noBooking = pages => pages.length > 1 && BOOKABLE.test(words(pages[0].html)) && !pages.some(p => /\bbook(?!s?hop|let|keep|mark|s\b)|appointment|schedul|calendly|fresha|pabau|treatwell/i.test(p.html.replace(/facebook/gi, '')));
 
 /** One page, following safe redirects only. status 0 = couldn't be reached. */
 export async function getPage(url, fetcher, wantBody = true) {
@@ -120,7 +126,7 @@ async function brokenLink(all, base, fetcher) {
 }
 
 /** Everything REV needs from the site, or null if it can't be read. */
-export async function checkSite(website, fetcher = fetch, year = new Date().getFullYear(), unread = () => undefined) {
+export async function checkSite(website, fetcher = fetch, unread = () => undefined) {
   let home = await getPage(website, fetcher);
   if (home.status === 0 || home.status >= 500) home = await getPage(website, fetcher);
   if (home.status !== 200 || words(home.html).length < 200) { unread(home.status); return null; }
@@ -130,12 +136,13 @@ export async function checkSite(website, fetcher = fetch, year = new Date().getF
     if (l) { const href = l.url.href.split('#')[0]; seen.add(href); more.push(href); }
   }
   const others = (await Promise.all(more.map(u => getPage(u, fetcher)))).filter(p => p.status === 200 && p.html);
-  const found = findingsOnPage(home.html, home.url, year);
+  const found = findingsOnPage(home.html, home.url);
   const contact = others.find(p => /contact/i.test(p.url));
   // On other pages, only wrong links count: the rest would repeat the homepage.
-  if (contact) for (const f of findingsOnPage(contact.html, contact.url, year)) if (['phone_link', 'email_rings', 'email_link', 'whatsapp'].includes(f.kind) && !found.some(x => x.kind === f.kind)) found.push(f);
-  const order = ['phone_link', 'email_rings', 'email_link', 'whatsapp', 'broken_link', 'placeholder', 'social', 'phones', 'padlock', 'old_year'];
+  if (contact) for (const f of findingsOnPage(contact.html, contact.url)) if (['phone_link', 'email_rings', 'email_link', 'whatsapp'].includes(f.kind) && !found.some(x => x.kind === f.kind)) found.push(f);
+  const order = ['phone_link', 'email_rings', 'email_link', 'whatsapp', 'book_dead', 'broken_link', 'placeholder', 'no_booking', 'social', 'phones', 'padlock'];
   if (!found.some(f => order.indexOf(f.kind) < 4)) { const b = await brokenLink(all, base, fetcher); if (b) found.push(b); }
+  if (noBooking([home, ...others])) found.push({ kind: 'no_booking', subject: 'Booking online', lines: ["I couldn't find a way to book online, so it looks like customers have to ring or email."], evidence: { pages: 1 + others.length } });
   // http is only a fault if the padlocked address doesn't work either.
   if (found.some(f => f.kind === 'padlock') && (await getPage(`https://${base.host}/`, fetcher, false)).status === 200) found.splice(found.findIndex(f => f.kind === 'padlock'), 1);
   found.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));

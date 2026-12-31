@@ -285,9 +285,9 @@ export async function loadSequenceChoices(workspaceId: string): Promise<{ sequen
   return { sequences, onSequence };
 }
 
-export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found' | 'not_approved';
+export type SkipReason = 'no_email' | 'suppressed' | 'not_company' | 'already_enrolled' | 'not_found' | 'not_approved' | 'already_emailed';
 export const SKIP_LABEL: Record<SkipReason, string> = {
-  no_email: 'no email', suppressed: 'on your do-not-contact list', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found', not_approved: 'not approved in Sales yet',
+  no_email: 'no email', suppressed: 'on your do-not-contact list', not_company: 'not marked as a limited company', already_enrolled: 'already on a sequence', not_found: 'not found', not_approved: 'not approved in Sales yet', already_emailed: 'already had a first email from you',
 };
 /** Put leads on a follow-up email sequence. The server checks email, opt-outs and company status again. */
 export async function enrolLeads(workspaceId: string, sequenceId: string, opportunityIds: string[]): Promise<{ enrolled: number; skipped: SkipReason[] }> {

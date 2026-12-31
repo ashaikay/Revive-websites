@@ -133,20 +133,20 @@ export function LiveHome({ workspaceId, pages, user }: { workspaceId: string; pa
 }
 
 const AI_SAYS = {
-  on: 'Checking new leads, writing to them and following up. You step in when someone replies.',
+  on: 'Checking new leads and writing the emails. You read each one and press Approve.',
   practice: 'Checking new leads and writing the emails. It’s in practice, so nothing is sent yet.',
-  off: 'Switched off. Turn it on and it checks new leads, writes to them and follows up.',
+  off: 'Switched off. Turn it on and it checks new leads and writes emails for you to approve.',
 };
 /** Where the AI lives, what it is doing now, and the way in. */
 function RevAi({ auto }: { auto: SalesAuto }) {
   const has = (...s: string[]) => auto.leads.filter(l => s.includes(l.status)).length;
-  const counts: [number, string][] = [[has('practice', 'scheduled'), 'emails written'], [has('sent'), 'sent'], [has('needs_you'), 'need you']];
+  const counts: [number, string][] = [[has('awaiting'), 'waiting for your OK'], [has('practice', 'scheduled'), 'emails written'], [has('sent'), 'sent'], [has('needs_you'), 'need you']];
   return <section aria-label="REV AI" className="rev-ai">
     <StarField />
     <h2>REV AI</h2>
     <p>{AI_SAYS[auto.mode]}</p>
     {counts.some(([n]) => n > 0) && <ul>{counts.filter(([n]) => n > 0).map(([n, what]) => <li key={what}><strong>{n}</strong>{what}</li>)}</ul>}
-    <a href="#customers/sales">{has('practice', 'scheduled') ? 'Read what it wrote' : 'Open REV AI'}</a>
+    <a href="#customers/sales">{has('awaiting') ? 'Read and approve' : has('practice', 'scheduled') ? 'Read what it wrote' : 'Open REV AI'}</a>
   </section>;
 }
 

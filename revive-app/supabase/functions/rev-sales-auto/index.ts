@@ -18,7 +18,7 @@ Deno.serve(async (request) => {
       companiesHouseKey, fetcher: fetch,
       // Same switch as the AI button on a lead. Off or missing: the standard wording is used.
       openAiKey: Deno.env.get('REV_LEAD_AI_ENABLED')?.trim().toLowerCase() === 'true' ? Deno.env.get('OPENAI_API_KEY')?.trim() ?? '' : '',
-      neverSay: async (workspaceId: string) => { const { data } = await service.from('business_profiles').select('never_say').eq('workspace_id', workspaceId).maybeSingle(); return Array.isArray(data?.never_say) ? data.never_say : []; }, year: new Date().getFullYear(),
+      neverSay: async (workspaceId: string) => { const { data } = await service.from('business_profiles').select('never_say').eq('workspace_id', workspaceId).maybeSingle(); return Array.isArray(data?.never_say) ? data.never_say : []; },
       claim: (limit: number) => rpc('claim_rev_sales_auto', { target_limit: limit }),
       finish: (workspaceId: string, opportunityId: string, result: Record<string, unknown>) => rpc('finish_rev_sales_auto', { target_workspace_id: workspaceId, target_opportunity_id: opportunityId, result }),
     }) });
