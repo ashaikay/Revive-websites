@@ -2,7 +2,7 @@ import { callSales, type SalesLead } from '@/services/sales';
 
 /** Autopilot for the Sales page: REV checks, writes and schedules; a person can stop it. */
 export type AutoMode = 'off' | 'practice' | 'on';
-export interface AutoLead { opportunityId: string; business: string; email: string | null; status: 'scheduled' | 'practice' | 'needs_you' | 'stopped' | 'sent'; reason: string | null; subject: string | null; body: string | null; at: string }
+export interface AutoLead { opportunityId: string; business: string; email: string | null; status: 'awaiting' | 'scheduled' | 'practice' | 'needs_you' | 'stopped' | 'sent'; reason: string | null; subject: string | null; body: string | null; at: string; version?: number; later?: { days: number; subject: string; body: string }[] }
 export interface SalesAuto {
   canChange: boolean; mode: AutoMode; dailyNew: number; closing: string | null; version: number; pausedReason: 'bounces' | 'opt_outs' | null; sendingReady: boolean;
   followUps: number; nextMorning: string | null; waiting: number; leads: AutoLead[];
@@ -26,6 +26,8 @@ export const setAuto = (workspaceId: string, a: SalesAuto, mode: AutoMode, daily
 export const stopAuto = (workspaceId: string, id: string) => callSales<{ alreadySent: boolean }>('stop_rev_sales_auto', { target_workspace_id: workspaceId, target_opportunity_id: id });
 export const recheckAuto = (workspaceId: string, id: string) => callSales('recheck_rev_sales_auto', { target_workspace_id: workspaceId, target_opportunity_id: id });
 export const sendSales = (workspaceId: string, lead: SalesLead) => callSales<{ sendAt: string }>('send_rev_sales_email', { target_workspace_id: workspaceId, target_opportunity_id: lead.opportunityId, expected_version: lead.version });
+/** Approves exactly the version on screen. If anyone changed it since, the database refuses. */
+export const approveAuto = (workspaceId: string, l: AutoLead) => callSales<{ sendAt: string }>('send_rev_sales_email', { target_workspace_id: workspaceId, target_opportunity_id: l.opportunityId, expected_version: l.version });
 export const sendDay = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/London' }).replace(',', '');
 /** "Tue 29 Dec from 9am" */
 export const sendWhen = (iso: string) => `${sendDay(iso)} from ${new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Europe/London' }).replace(':00', '').replace(' ', '')}`;

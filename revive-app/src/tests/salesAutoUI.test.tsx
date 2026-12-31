@@ -48,6 +48,13 @@ describe('Sales autopilot', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop the email to Alpha Garage' })); expect(await screen.findByText(/won’t be emailed/)).toBeInTheDocument();
     expect(called('stop_rev_sales_auto')).toEqual([{ target_workspace_id: ws, target_opportunity_id: opp }]);
   });
+  it('nothing goes until you read the emails and approve that exact version', async () => {
+    auto = { ...base, mode: 'on', leads: [autoLead({ status: 'awaiting', version: 7, later: [{ days: 7, subject: 'Second one', body: 'Still here' }] })] }; answers.send_rev_sales_email = { data: { sendAt: '2026-12-29T09:00:00Z' }, error: null }; show();
+    expect(await screen.findByText('Waiting for your OK (1)')).toBeInTheDocument(); expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read the email to Alpha Garage' })); expect(screen.getByText('7 days later, if they haven’t replied')).toBeInTheDocument(); expect(screen.getByText('Still here')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve the email to Alpha Garage' })); expect(await screen.findByText('Approved. It goes to Alpha Garage Tue 29 Dec.')).toBeInTheDocument();
+    expect(called('send_rev_sales_email')).toEqual([{ target_workspace_id: ws, target_opportunity_id: opp, expected_version: 7 }]);
+  });
   it('says why a lead needs you, and why REV paused itself', async () => {
     auto = { ...base, pausedReason: 'bounces', leads: [autoLead({ status: 'needs_you', reason: 'no_company' })] }; show();
     expect(await screen.findByText('Couldn’t prove it’s a limited company.')).toBeInTheDocument(); expect(screen.getByRole('alert')).toHaveTextContent('3 email addresses didn’t exist');

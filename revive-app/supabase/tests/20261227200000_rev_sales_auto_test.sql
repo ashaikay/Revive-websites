@@ -17,6 +17,8 @@ CREATE FUNCTION pg_temp.st(k text) RETURNS text LANGUAGE sql AS $$ SELECT coales
 CREATE FUNCTION pg_temp.why(k text) RETURNS text LANGUAGE sql AS $$ SELECT x->>'reason' FROM jsonb_array_elements(pg_temp.auto()->'leads') x WHERE x->>'opportunityId' = pg_temp.g(k)::text $$;
 CREATE FUNCTION pg_temp.mode(m text, n int DEFAULT 5) RETURNS jsonb LANGUAGE sql AS $$ SELECT public.set_rev_sales_auto(pg_temp.g('ws'), (pg_temp.auto()->>'version')::bigint, m, n, 'I''m Mo, from Fixture. Not interested? Reply "no thanks".') $$;
 CREATE FUNCTION pg_temp.good(k text) RETURNS text LANGUAGE sql AS $$ SELECT public.finish_rev_sales_auto(pg_temp.g('ws'), pg_temp.g(k), jsonb_build_object('companyOk','true','companyNumber','01234567','websiteStatus','needs_work','subject','Your phone link','body','Hello. Reply "no thanks".','observation','x','finding','phone_link','email','found@'||k||'.example')) $$;
+-- Checked and written by autopilot, then approved by the owner.
+CREATE FUNCTION pg_temp.ok(k text) RETURNS text LANGUAGE plpgsql AS $$ BEGIN IF pg_temp.good(k) <> 'awaiting' THEN RETURN 'not awaiting'; END IF; PERFORM public.send_rev_sales_email(pg_temp.g('ws'), pg_temp.g(k), (SELECT version FROM rev_leads_private.lead_sales WHERE opportunity_id = pg_temp.g(k))); RETURN pg_temp.st(k); END $$;
 CREATE FUNCTION pg_temp.lead(k text) RETURNS rev_leads_private.lead_sales LANGUAGE sql AS $$ SELECT l FROM rev_leads_private.lead_sales l WHERE opportunity_id = pg_temp.g(k) $$;
 CREATE FUNCTION pg_temp.go() RETURNS jsonb LANGUAGE sql AS $$ SELECT public.claim_rev_email_sequence_sends(50, pg_temp.g('ws')) $$;
 -- The test runs at any hour on any day: a time zone where it is now the working day, and no quiet days until asked.
@@ -77,11 +79,11 @@ DO $$ DECLARE w uuid := pg_temp.g('ws'); r jsonb; tz text; h int; s uuid; k text
   PERFORM public.save_rev_sales(w, pg_temp.g('i'), (pg_temp.lead('i')).version, '{"emailSubject":"Mine","emailBody":"My own words. Reply no thanks."}');
   r := public.claim_rev_sales_auto(10);
   ASSERT jsonb_array_length(r) = 8 AND pg_temp.why('i') = 'own_draft' AND pg_temp.st('j') = 'none', 'a hold is skipped and a person''s own email is left alone: ' || r;
-  ASSERT pg_temp.good('a') = 'scheduled' AND pg_temp.good('b') = 'scheduled' AND pg_temp.good('c') = 'scheduled' AND pg_temp.good('d') = 'scheduled' AND pg_temp.good('e') = 'scheduled' AND pg_temp.good('a') = 'gone', 'scheduled once';
+  ASSERT pg_temp.ok('a') = 'scheduled' AND pg_temp.ok('b') = 'scheduled' AND pg_temp.ok('c') = 'scheduled' AND pg_temp.ok('d') = 'scheduled' AND pg_temp.ok('e') = 'scheduled' AND pg_temp.good('a') = 'gone', 'scheduled once';
   SELECT * INTO e FROM public.email_sequence_enrolments WHERE opportunity_id = pg_temp.g('a');
   ASSERT e.next_send_at = (((now() AT TIME ZONE tz)::date + 2) + time '09:00') AT TIME ZONE tz, 'skips the quiet day: ' || e.next_send_at;
   ASSERT (SELECT email FROM public.email_sequence_enrolments WHERE opportunity_id = pg_temp.g('b')) = 'found@b.example' AND e.email = 'info@a.example', 'a found address fills a gap, never replaces one';
-  ASSERT pg_temp.st('a') = 'scheduled' AND (pg_temp.lead('a')).email_body = 'Hello. Reply "no thanks".' AND (pg_temp.lead('a')).approval = 'approved' AND (pg_temp.lead('a')).approved_by_user_id IS NULL, 'unchecked research wording replaced; nobody had to approve';
+  ASSERT pg_temp.st('a') = 'scheduled' AND (pg_temp.lead('a')).email_body = 'Hello. Reply "no thanks".' AND (pg_temp.lead('a')).approval = 'approved' AND (pg_temp.lead('a')).approved_by_user_id = pg_temp.g('owner'), 'unchecked research wording replaced, and the owner approved it';
   ASSERT public.finish_rev_sales_auto(w, pg_temp.g('f'), '{"reason":"no_company"}') = 'needs_you' AND pg_temp.why('f') = 'no_company' AND (pg_temp.lead('f')).approval = 'not_approved', 'a failed check waits for a person';
   ASSERT public.finish_rev_sales_auto(w, pg_temp.g('g'), '{"subject":"x","body":"no way out","observation":"x","websiteStatus":"works","companyOk":"true","companyNumber":"01234567"}') = 'needs_you' AND pg_temp.why('g') = 'Opt-out line needed', 'the database checks again';
   UPDATE rev_leads_private.lead_sales SET version = version + 1 WHERE opportunity_id = pg_temp.g('h');
