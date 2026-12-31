@@ -47,8 +47,6 @@ const unescape = s => { try { return decodeURIComponent(s); } catch { return s; 
 const pretty = d => /^02\d{9}$/.test(d) ? `${d.slice(0, 3)} ${d.slice(3, 7)} ${d.slice(7)}` : /^0(?:11|1\d1)\d{8}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}` : d.length >= 10 ? `${d.slice(0, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : d;
 const SOCIAL = { 'facebook.com': 'Facebook', 'instagram.com': 'Instagram', 'linkedin.com': 'LinkedIn', 'x.com': 'X', 'twitter.com': 'Twitter', 'tiktok.com': 'TikTok', 'youtube.com': 'YouTube' };
 
-// Words that website builders fill in for you, which only stay on a page by mistake.
-const LEFTOVER = [/lorem ipsum/i, /click on the edit content button to edit\/add the content/i, /your content goes here\. edit or remove this text inline/i, /click (?:the )?edit button to change this text/i, /add your heading text here/i, /just another wordpress site/i, /(?<!e\.?g\.?:? ?|example:? ?|such as |like )\bemail@email\.com\b/i];
 
 /** Faults visible in one page, surest and most useful first. */
 export function findingsOnPage(html, pageUrl) {
@@ -70,9 +68,7 @@ export function findingsOnPage(html, pageUrl) {
   // A button that promises a booking and has no address at all. '#' is left alone: it may open a pop-up.
   const dead = [...visible(html).matchAll(/<a\b[^>]*\bhref\s*=\s*(?:""|'')[^>]*>([\s\S]*?)<\/a\s*>/gi)].map(m => decode(m[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()).find(t => t.length <= 40 && /\b(book|appointment)/i.test(t));
   if (dead) add('book_dead', 'Your booking button', [`The "${dead}" button on your website doesn't open anything.`], { button: dead });
-  const text = words(html);
-  const filler = LEFTOVER.map(re => text.match(re)?.[0]).find(Boolean);
-  if (filler) add('placeholder', 'Leftover text on your website', [`It still has leftover template text on it: "${filler}".`], { says: filler });
+  // Leftover template text is not used: builders hide it with styling, so the code can hold words no visitor ever sees.
   for (const l of all) {
     const host = l.url?.hostname.replace(/^(www|m|en-gb)\./i, '').toLowerCase(), name = SOCIAL[host];
     if (name && /^https?:$/.test(l.url.protocol) && !l.url.search && (l.url.pathname === '/' || l.url.pathname === '')) add('social', `Your ${name} button`, [`The ${name} button on your website opens ${name}'s own homepage, not your page.`], { opens: l.url.href });
@@ -140,7 +136,7 @@ export async function checkSite(website, fetcher = fetch, unread = () => undefin
   const contact = others.find(p => /contact/i.test(p.url));
   // On other pages, only wrong links count: the rest would repeat the homepage.
   if (contact) for (const f of findingsOnPage(contact.html, contact.url)) if (['phone_link', 'email_rings', 'email_link', 'whatsapp'].includes(f.kind) && !found.some(x => x.kind === f.kind)) found.push(f);
-  const order = ['phone_link', 'email_rings', 'email_link', 'whatsapp', 'book_dead', 'broken_link', 'placeholder', 'no_booking', 'social', 'phones', 'padlock'];
+  const order = ['phone_link', 'email_rings', 'email_link', 'whatsapp', 'book_dead', 'broken_link', 'no_booking', 'social', 'phones', 'padlock'];
   if (!found.some(f => order.indexOf(f.kind) < 4)) { const b = await brokenLink(all, base, fetcher); if (b) found.push(b); }
   if (noBooking([home, ...others])) found.push({ kind: 'no_booking', subject: 'Booking online', lines: ["I couldn't find a way to book online, so it looks like customers have to ring or email."], evidence: { pages: 1 + others.length } });
   // http is only a fault if the padlocked address doesn't work either.

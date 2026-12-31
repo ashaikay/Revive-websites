@@ -32,14 +32,14 @@ test('email, WhatsApp, social, filler and year', () => {
   assert.deepEqual(kinds('<a href="https://wa.me/447528123456">Chat</a>'), []);
   assert.deepEqual(kinds('<a href="https://www.facebook.com/">f</a>'), ['social']);
   assert.deepEqual(kinds('<a href="https://www.facebook.com/alpharoofing">f</a><a href="https://facebook.com/?id=3">g</a>'), []);
-  assert.deepEqual(kinds('<p>Lorem ipsum dolor</p>'), ['placeholder']);
+  assert.deepEqual(kinds('<p>Lorem ipsum dolor</p>'), []);
   assert.deepEqual(kinds('<footer>&copy; 2015 - 2026 Alpha</footer>'), []);
   assert.deepEqual(kinds('<footer>&copy; Alpha Roofing 2021</footer>'), []);
   assert.deepEqual(kinds('<footer>© 2025 Alpha</footer>'), []);
   assert.deepEqual(kinds('<footer>Copyright Alpha Roofing &amp; Maintenance Services Limited 2024. All rights reserved.</footer>'), []);
   assert.deepEqual(kinds('<footer>© Alpha Roofing. Established 1998</footer>'), []);
-  assert.deepEqual(kinds('<p>email@email.com</p>'), ['placeholder']); assert.deepEqual(kinds('<p>Your email, e.g. email@email.com</p>'), []);
-  assert.deepEqual(kinds('<p>Click on the Edit Content button to edit/add the content.</p>'), ['placeholder']);
+  assert.deepEqual(kinds('<p>email@email.com</p>'), []); assert.deepEqual(kinds('<p>Your email, e.g. email@email.com</p>'), []);
+  assert.deepEqual(kinds('<p>Click on the Edit Content button to edit/add the content.</p>'), []);
   assert.deepEqual(findingsOnPage(page('', ''), site).map(f => f.kind), ['phones']);
 });
 test('booking: a dead button counts, and "no online booking" is only said when nothing on the site hints at it', async () => {
@@ -96,7 +96,7 @@ test('emails are normal sentences in short paragraphs, with no forced line break
   const found = html => findingsOnPage(html, site)[0];
   const e = writeEmail(found(page('<a href="tel:01632960058">01632 960 005</a>')), closing);
   assert.equal(e.body, `Hello,\n\nI was looking at your website and noticed something.\n\nYour website shows 01632 960 005, but pressing it rings 01632 960 058. Callers on a phone could be going astray.\n\n${closing}`);
-  for (const html of [page('<a href="mailto:web@designer.co.uk">info@alpharoofing.co.uk</a>'), page('<a href="tel:07528123456">info@alpharoofing.co.uk</a>'), page('<a href="https://wa.me/07528123456">Chat</a>'), page('<p>Lorem ipsum</p>'), page('<a href="https://www.facebook.com/">f</a>'), page('', '')]) {
+  for (const html of [page('<a href="mailto:web@designer.co.uk">info@alpharoofing.co.uk</a>'), page('<a href="tel:07528123456">info@alpharoofing.co.uk</a>'), page('<a href="https://wa.me/07528123456">Chat</a>'), page('<a href="https://www.facebook.com/">f</a>'), page('', '')]) {
     const text = found(html).lines.join(' ');
     assert.ok(/[.]$/.test(text) && !/\n| {2}|\.\./.test(text) && text.length < 220, text);
   }
