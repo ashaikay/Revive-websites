@@ -100,7 +100,7 @@ DO $$ DECLARE w uuid := pg_temp.g('ws'); r jsonb; tz text; h int; s uuid; s2 uui
   PERFORM pg_temp.who('admin'); ASSERT pg_temp.says(format('SELECT public.send_rev_sales_email(%L, %L, %s)', w, pg_temp.g('a'), (pg_temp.lead('a')).version)) = 'Owner required'; PERFORM pg_temp.who('owner');
   PERFORM public.send_rev_sales_email(w, pg_temp.g('a'), (pg_temp.lead('a')).version); ASSERT pg_temp.st('a') = 'scheduled' AND pg_temp.go() = '[]', 'approved, then the next working morning';
   PERFORM public.stop_rev_sales_auto(w, pg_temp.g('c')); ASSERT pg_temp.st('c') = 'stopped' AND (pg_temp.lead('c')).approval = 'not_approved', 'don''t send';
-  INSERT INTO public.contact_suppressions(workspace_id, contact_id, reason, source) SELECT w, contact_id, 'x', 'reply' FROM public.opportunities WHERE id = pg_temp.g('d');
+  INSERT INTO public.contact_suppressions(workspace_id, contact_id, reason, source) SELECT w, contact_id, 'do_not_contact', 'button' FROM public.opportunities WHERE id = pg_temp.g('d');
   ASSERT pg_temp.says(format('SELECT public.send_rev_sales_email(%L, %L, %s)', w, pg_temp.g('d'), (pg_temp.lead('d')).version)) <> 'no error', 'opted out before approval';
 END $$;
 ROLLBACK;
